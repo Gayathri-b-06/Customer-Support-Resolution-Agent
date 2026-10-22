@@ -69,6 +69,9 @@ Important naming note: the repository contains one PRD file, `docs/prd.md`, and 
 | D-19 | Phase 1 uses local processes without Docker: backend 8000, mock services 8100 and Vite 5173; Docker moves to the last phase | 2026-10-21 | Owner |
 | D-20 | Phase 1 includes frontend tasks P1-F1 to P1-F6; its create-complaint screen is a temporary form replaced by chat-first intake in Phase 2 | 2026-10-21 | Owner |
 | D-21 | Groq is the Phase 2 LLM provider; NVIDIA provides embeddings, with Gemini considered later only if needed | 2026-10-21 | Owner |
+| D-22 | Assumptions A1 to A12 in prd.md section 22 are confirmed as written | 2026-10-22 | Owner |
+| D-23 | Use one project-local `.venv` and pip with pinned packages and a committed `pip freeze` lockfile; this supersedes the uv packaging portion of D-18 | 2026-10-22 | Owner |
+| D-24 | Defer P1-F1 to P1-F6 until the Phase 1 backend exit check | 2026-10-22 | Owner |
 
 ## 5. Confirmed assumptions
 
@@ -97,6 +100,12 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 - prd.md has a reviewer-notes endpoint but no table; architecture adds `ticket_notes` (16 tables). The PRD needs a small patch (P0-7).
 - The UI mockup has inconsistencies to fix at build time (design.md section 6.3): reviewer name on a customer screen, "In transit" colored red in one place, a warning icon on a normal state, inconsistent amounts for the same ticket across screens, missing Home in one sidebar.
 - No test or run commands exist yet; once the project is created, record the standard commands in section 9.
+
+## 6.1 Doc patch proposals
+
+- `docs/architecture.md` section 15: replace the open Q1 sentence near the end with the confirmed Groq and NVIDIA choices, and remove its pre-existing trailing whitespace in the approved P0-7 patch.
+- `docs/architecture.md` section 15: replace uv with the approved project-local `.venv` and pip packaging approach.
+- `docs/prd.md`: add the missing `ticket_notes` table reference described above.
 
 ## 7.. Next steps (in order)
 
