@@ -2,7 +2,6 @@
 
 import asyncio
 import logging
-import os
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Literal
@@ -11,6 +10,8 @@ from urllib.parse import urlsplit, urlunsplit
 import httpx
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
+
+from app.config import get_settings
 
 ComponentStatus = Literal["ok", "fail"]
 
@@ -40,10 +41,10 @@ logger = logging.getLogger(__name__)
 
 
 def _load_health_urls() -> tuple[str | None, str | None]:
-    """Read only the temporary P1-1 health settings without exposing them."""
-    # TODO(P1-2): I keep this tiny reader here until Pydantic Settings validates all configuration.
-    database_url = os.environ.get("DATABASE_URL")
-    mock_service_url = os.environ.get("PAYMENT_SERVICE_URL")
+    """Read validated health settings without exposing them."""
+    settings = get_settings()
+    database_url = settings.database_url.get_secret_value()
+    mock_service_url = settings.payment_service_url
     return database_url, mock_service_url
 
 

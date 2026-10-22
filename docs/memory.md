@@ -23,11 +23,11 @@ An AI support system for a fictional online electronics retailer. A customer sta
 
 | Item | State |
 | --- | --- |
-| Current phase | Phase 0 repository setup; Phase 1 not started |
-| Code written | None yet |
-| Repository | Git repository initialized on `p0-10-repository-skeleton`; skeleton awaiting owner review |
-| Current focus | P0-10: repository skeleton |
-| Blocked on | Nothing for P0-10; Q2 remains open for later planning |
+| Current phase | Phase 1 backend foundations |
+| Code written | P1-1 local-run skeleton and P1-2 validated settings |
+| Repository | P1-1 accepted by the owner; P1-2 awaiting live health verification |
+| Current focus | P1-2: settings review |
+| Blocked on | Owner live health check for P1-2 |
 
 ## 3. What is finished so far
 
@@ -154,3 +154,4 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 | 2026-10-20 | Merged the owner's business rules and addendum into the PRD (v1.2). Reviewed two UI design boards and chose a chat-first hybrid. Updated PRD to v1.3 (messages, status mapping, reviewer tabs, endpoints). Wrote architecture.md, design.md (maroon and cream), rules.md, tracker.md and memory.md. No code yet. |
 | 2026-10-21 | Initialized Git on `p0-10-repository-skeleton`, added the architecture folder skeleton with placeholders, added required ignore rules and a README stub, and recorded the approved Phase 1 deviations and frontend tasks. No application code, manifests or Docker files were added. |
 | 2026-10-22 | P1-1 local run skeleton reached REVIEW. The owner verified the live backend health endpoint as healthy with both database and mock-service components reporting `ok`. |
+| 2026-10-23 | P1-2 settings reached REVIEW. Added Pydantic settings loaded from the project-root environment file, with secrets redacted in settings representations and validation errors. Automated checks passed; awaiting the owner's live health check. |
