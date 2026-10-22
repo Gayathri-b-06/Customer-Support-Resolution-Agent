@@ -90,17 +90,15 @@ From architecture.md section 15 (confirmed): Vite with TypeScript, React Router,
 
 From design.md: hex values to confirm against the original image; Source Serif 4 and Lucide as proposed fonts and icons.
 
-## 6. Open questions
 
-- Q2. Is a deadline fixed, or is about 6 weeks (learning included) right?
 
-## 7. Known gaps and issues
+## 6. Known gaps and issues
 
 - prd.md has a reviewer-notes endpoint but no table; architecture adds `ticket_notes` (16 tables). The PRD needs a small patch (P0-7).
 - The UI mockup has inconsistencies to fix at build time (design.md section 6.3): reviewer name on a customer screen, "In transit" colored red in one place, a warning icon on a normal state, inconsistent amounts for the same ticket across screens, missing Home in one sidebar.
 - No test or run commands exist yet; once the project is created, record the standard commands in section 9.
 
-## 8. Next steps (in order)
+## 7.. Next steps (in order)
 
 1. Owner reviews the P0-10 repository skeleton.
 2. Propose and apply the approved specification patches under P0-7.

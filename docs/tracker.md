@@ -59,7 +59,7 @@ Done when: the owner can explain the LLM-versus-code split, idempotency and the 
 | P0-7 | Patch prd.md: add `ticket_notes` (16 tables) and any changes from P0-5 | TODO | P0-5 | Updated prd.md approved by owner |
 | P0-8 | Confirm design token hex values against the original image; update design.md section 3 | TODO | P0-3 | Tokens approved |
 | P0-9 | Owner self-check: explain LLM-versus-code split, idempotency, reconciliation and the status mapping aloud | TODO | P0-1 | Owner says yes |
-| P0-10 | Create the repository: git init, folder skeleton from architecture.md section 3, docs moved to `docs/` (prd_v3 content becomes `docs/prd.md`), `.gitignore`, empty README | TODO | P0-6 | Folders match architecture; first commit made |
+| P0-10 | Create the repository: git init, folder skeleton from architecture.md section 3, docs moved to `docs/` (prd_v3 content becomes `docs/prd.md`), `.gitignore`, empty README | TODO | P0-6 | Folders match architecture; first commit made | DONE
 
 **P0-7 patch proposal note:** Remove the pre-existing trailing space at `docs/architecture.md:662` when the protected specification patches are reviewed and approved. It is intentionally unchanged in P0-10.
 
@@ -167,10 +167,9 @@ Done when: a fresh clone runs by the documented setup and reproduces the eval nu
 
 | # | Question or blocker | Raised by | Status |
 | --- | --- | --- | --- |
-| Q1 | Which LLM provider and embedding model? | prd 22 | Open |
-| Q2 | Is a deadline fixed, or is about 6 weeks correct? | prd 22 | Open |
-| Q3 | Confirm assumptions A1 to A12 (prd 22) | AI | Open |
-| Q4 | Confirm architecture choices 1 to 6 (architecture 15) | AI | Open |
+| Q1 | Which LLM provider and embedding model? | prd 22 |  Groq |
+| Q3 | Confirm assumptions A1 to A12 (prd 22) | AI | Yes confirmed |
+| Q4 | Confirm architecture choices 1 to 6 (architecture 15) | AI | Yes confirmed  |
 
 ## Task log (AI appends; newest last)
 
