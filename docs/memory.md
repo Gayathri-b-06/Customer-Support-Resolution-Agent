@@ -1,0 +1,142 @@
+# Memory: Customer Support Resolution Agent
+
+Owner: Gayathri Bura
+Purpose of this file: the project's running memory. It records what is finished, what was decided and why, what is still open, and where we are now, so the AI tool can pick up the project in any session without re-asking. Tasks live in tracker.md; rules live in rules.md.
+
+Last updated: 2026-10-20
+
+---
+
+## How to maintain this file (for the AI tool)
+
+- Read this file at the start of every session.
+- At the end of every session: update the **Status snapshot**, append to the **Session log**, and add to **Decisions** if anything was decided.
+- Never delete decisions or history. If a decision changes, mark the old one `superseded by D-nn` and add the new one.
+- Record only facts the owner stated or confirmed, and results you actually verified. Do not record guesses.
+- Keep it short and scannable. Details belong in prd.md, architecture.md and design.md.
+
+## 1. Project in one paragraph
+
+An AI support system for a fictional online electronics retailer. A customer starts a complaint in chat (order status, refund request or damaged item). An agent gathers verified facts and policy, deterministic code decides eligibility and computes the amount, a human reviewer approves any refund, and code executes it once through a mock payment service, verifies the result and updates the ticket. Core principle: the model proposes, application code decides. All data is synthetic. It is a portfolio project for Forward Deployed Engineer and AI/ML engineering roles.
+
+## 2. Status snapshot
+
+| Item | State |
+| --- | --- |
+| Current phase | Phase 0 repository setup; Phase 1 not started |
+| Code written | None yet |
+| Repository | Git repository initialized on `p0-10-repository-skeleton`; skeleton awaiting owner review |
+| Current focus | P0-10: repository skeleton |
+| Blocked on | Nothing for P0-10; Q2 remains open for later planning |
+
+## 3. What is finished so far
+
+| Deliverable | Version | State | Notes |
+| --- | --- | --- | --- |
+| Project understanding guide (editable doc in Claude) | 1.0 | Done | Plain-language guide: flow, stack, concepts, phase plan, how to use AI tools safely |
+| prd.md | 1.3 (file named prd_v3.md in this conversation) | Done, pending owner confirmation of assumptions | Business rules R1 to R15, requirements FR-1 to FR-71, status mapping, API list, tests 1 to 33 |
+| architecture.md | 1.0 | Done, pending owner confirmation of proposed choices | Stack, folder layout, layers, workflow graph, database, API flows, refund execution |
+| design.md | 1.0 | Done, pending hex confirmation | Maroon and cream system, components, 12 screens, minimal motion catalog |
+| rules.md | 1.0 | Done | Rules for the AI tool |
+| tracker.md | 1.0 | Done | Phase 0 to 5 task list |
+| memory.md | 1.0 | Done | This file |
+| UI mockup boards | 2 sets | Reviewed | Design 1 (form-based), Design 2 (chat-first), hybrid chosen; maroon variant is the visual reference |
+
+Important naming note: the repository contains one PRD file, `docs/prd.md`, and it identifies itself as version 1.3. No older PRD files are present.
+
+## 4. Decisions
+
+| ID | Decision | Date | Source |
+| --- | --- | --- | --- |
+| D-01 | Build the Customer Support Resolution Agent as the portfolio project, learning each phase before building | 2026-10-18 | Owner |
+| D-02 | Core principle: the model proposes, code decides (identity, dates, amounts, eligibility, approval, execution, statuses) | 2026-10-18 | prd |
+| D-03 | Scope: one fictional store, INR, three complaint types, mock payment, shipping and ticketing, synthetic data only | 2026-10-18 | prd |
+| D-04 | Every refund needs human approval bound to an immutable proposal | 2026-10-18 | prd |
+| D-05 | Stack fixed by PRD: Python 3.11+, FastAPI, Pydantic, PostgreSQL, SQLAlchemy, Alembic, LangGraph, an LLM API, React, pytest, Docker Compose; pgvector optional | 2026-10-20 | Owner's addendum |
+| D-06 | Single-agent baseline first; three specialist agents are an optional later enhancement | 2026-10-20 | prd |
+| D-07 | A separate background worker is not required for V1; recovery is an explicit startup routine | 2026-10-20 | Owner's addendum |
+| D-08 | Business rules merged into the PRD with fixes (NOT_YET_ELIGIBLE outcome, inspection required, code-computed amounts, rule parameters, one active refund per return) | 2026-10-20 | Owner approved merge |
+| D-09 | UI is chat-first with category cards, plus ticket tabs (Overview, Chat, Evidence, Timeline); customer and reviewer are separate users | 2026-10-20 | Owner chose hybrid of two designs |
+| D-10 | Conversation history is per ticket in a `messages` table; no long-term memory across tickets in V1 | 2026-10-20 | prd |
+| D-11 | One status mapping table decides customer wording, ticket status and reviewer tab; refund status text uses fixed server templates | 2026-10-20 | prd 11.5 |
+| D-12 | Reviewer queue has four tabs (Pending, In progress, Completed, Rejected); order-status tickets never appear; escalations are read-only for decisions | 2026-10-20 | prd |
+| D-13 | Frontend and backend are separate top-level folders; agents live inside the backend; mock services are a separate small app | 2026-10-20 | Owner request, architecture |
+| D-14 | Visual direction: maroon and cream with serif headings, pastel status chips, minimal CSS-only motion | 2026-10-20 | Owner chose this design |
+| D-15 | AI tool works under rules.md: one task at a time, plan first, test after every change, no new dependencies without approval, no breaking API changes | 2026-10-20 | Owner |
+| D-16 | Only the owner sets a task to DONE | 2026-10-20 | tracker design |
+| D-17 | Assumptions A1 to A12 in prd.md section 22 are accepted as written | 2026-10-21 | Owner |
+| D-18 | Architecture choices are approved: Vite with TypeScript, React Router, TanStack Query, plain CSS, uv, ruff, mypy, sync SQLAlchemy with psycopg, JWT cookie auth with argon2, import-linter and in-process agents | 2026-10-21 | Owner |
+| D-19 | Phase 1 uses local processes without Docker: backend 8000, mock services 8100 and Vite 5173; Docker moves to the last phase | 2026-10-21 | Owner |
+| D-20 | Phase 1 includes frontend tasks P1-F1 to P1-F6; its create-complaint screen is a temporary form replaced by chat-first intake in Phase 2 | 2026-10-21 | Owner |
+| D-21 | Groq is the Phase 2 LLM provider; NVIDIA provides embeddings, with Gemini considered later only if needed | 2026-10-21 | Owner |
+
+## 5. Confirmed assumptions
+
+From prd.md section 22:
+- A1 Approval expires after 24 hours.
+- A2 Shipping and other fees are not refunded in V1.
+- A3 Policy version is chosen by order purchase date.
+- A4 Business dates use Asia/Kolkata.
+- A5 Photo evidence is stored only; no image analysis.
+- A6 Damaged-item resolutions are refund or escalate; no replacements.
+- A7 New outcome NOT_YET_ELIGIBLE exists.
+- A8 A reason is required on reject, optional on approve.
+- A9 Escalated tickets are read-only for decisions; reviewer adds a note and marks handled.
+- A10 UI polls every 3 to 5 seconds.
+- A11 Evidence: JPEG or PNG, up to 5 MB, local volume.
+- A12 Any reviewer may open any pending item.
+
+From architecture.md section 15 (confirmed): Vite with TypeScript, React Router, TanStack Query and plain CSS; uv for Python packaging with ruff and mypy; synchronous SQLAlchemy with psycopg; JWT in an httpOnly cookie with argon2; import-linter for layer rules; agents in-process in the backend.
+
+From design.md: hex values to confirm against the original image; Source Serif 4 and Lucide as proposed fonts and icons.
+
+## 6. Open questions
+
+- Q2. Is a deadline fixed, or is about 6 weeks (learning included) right?
+
+## 7. Known gaps and issues
+
+- prd.md has a reviewer-notes endpoint but no table; architecture adds `ticket_notes` (16 tables). The PRD needs a small patch (P0-7).
+- The UI mockup has inconsistencies to fix at build time (design.md section 6.3): reviewer name on a customer screen, "In transit" colored red in one place, a warning icon on a normal state, inconsistent amounts for the same ticket across screens, missing Home in one sidebar.
+- No test or run commands exist yet; once the project is created, record the standard commands in section 9.
+
+## 8. Next steps (in order)
+
+1. Owner reviews the P0-10 repository skeleton.
+2. Propose and apply the approved specification patches under P0-7.
+3. Confirm design tokens (P0-8) and complete the owner concept self-check (P0-9).
+4. Begin Phase 1 with P1-1 as a local-process skeleton without Docker.
+
+## 9. Working notes (fill in as the project grows)
+
+- Standard commands: _not yet defined_ (backend tests, frontend tests, lint, type check, migrations, seed, run). Record them here when created.
+- Seeded demo accounts: _not yet created_. Record the emails here (never passwords with real value; use the documented fake ones).
+- Eval results: _none yet_. Record measured numbers only.
+
+## 10. Owner preferences that affect the work
+
+- Wants to understand the whole project before and while it is built; does not want blind permissions for tools; wants a plan before code.
+- Code comments in a natural first-person human voice.
+- Honest representation of skills and results; no inflated claims in the README or resume text.
+
+## 11. Glossary
+
+| Term | Meaning |
+| --- | --- |
+| Proposal | A saved, immutable suggested action (for example a refund) with evidence and policy citations |
+| Approval | A reviewer's recorded decision bound to one proposal |
+| Idempotency key | A stable identifier that makes the payment provider treat repeated requests as the same refund |
+| Reservation | Amount held against the refundable balance before the payment call, committed to the database first |
+| Reconciliation | Asking the payment provider what really happened after an uncertain outcome, before retrying |
+| Run | One workflow execution for a ticket; has a run status |
+| Ticket status | Customer-facing summary status, set only by code from verified state |
+| Checkpoint | LangGraph's saved workflow state; not the financial ledger |
+| NOT_YET_ELIGIBLE | Outcome for a return that is in transit or awaiting inspection; no proposal now |
+
+## 12. Session log (AI appends; newest last)
+
+| Date | What happened |
+| --- | --- |
+| 2026-10-18 | Chose the project and wrote a plain-language understanding guide and phase plan. First PRD drafted. |
+| 2026-10-20 | Merged the owner's business rules and addendum into the PRD (v1.2). Reviewed two UI design boards and chose a chat-first hybrid. Updated PRD to v1.3 (messages, status mapping, reviewer tabs, endpoints). Wrote architecture.md, design.md (maroon and cream), rules.md, tracker.md and memory.md. No code yet. |
+| 2026-10-21 | Initialized Git on `p0-10-repository-skeleton`, added the architecture folder skeleton with placeholders, added required ignore rules and a README stub, and recorded the approved Phase 1 deviations and frontend tasks. No application code, manifests or Docker files were added. |

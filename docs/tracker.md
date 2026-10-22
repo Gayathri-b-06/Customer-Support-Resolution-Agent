@@ -1,0 +1,180 @@
+# Tracker: Customer Support Resolution Agent
+
+Owner: Gayathri Bura
+Purpose of this file: the task list. The owner adds and prioritizes tasks. The AI tool reads this file at the start of every session and updates it as it works. Rules for the AI are in rules.md; progress context is in memory.md.
+
+Last updated: 2026-10-20 (by the AI tool, initial version)
+
+---
+
+## How this file works
+
+### For the owner
+- Add new ideas or requests under **Inbox**. The AI will turn them into numbered tasks (with acceptance criteria) and ask before placing them in a phase.
+- Set **Current focus** to the task you want next, or leave it and let the AI propose.
+- You are the only one who sets a task to `DONE`, after you have read the change and the test results.
+
+### For the AI tool
+1. Read this file, rules.md and memory.md at the start of every session.
+2. Work only on the task in **Current focus** (rules W1). If it is empty, propose a task and wait.
+3. Follow the lifecycle in rules.md section 14.
+4. You may set: `IN_PROGRESS`, `BLOCKED`, `REVIEW`. You may never set `DONE`.
+5. When a task reaches `REVIEW`, fill in the notes column (what changed, files, tests run, results) and append to the **Task log**.
+6. Do not delete tasks or edit acceptance criteria. If criteria are wrong, add a note under **Questions and blockers** and ask.
+7. Keep IDs stable. New tasks get the next free number in their phase.
+
+### Status values
+| Status | Meaning |
+| --- | --- |
+| `TODO` | Not started |
+| `IN_PROGRESS` | Being worked on (only one task at a time) |
+| `BLOCKED` | Cannot continue; reason in Questions and blockers |
+| `REVIEW` | AI finished; tests pass; waiting for the owner |
+| `DONE` | Owner accepted |
+
+---
+
+## Current focus
+
+**P0-10** Repository skeleton is being prepared for owner review. After that: **P0-7** (approved spec patches), then Phase 1.
+
+## Inbox (owner adds new requests here)
+
+_(empty)_
+
+---
+
+## Phase 0: Understand and design (documents)
+
+Done when: the owner can explain the LLM-versus-code split, idempotency and the status mapping without notes, and the repository skeleton exists.
+
+| ID | Task | Status | Depends on | Done when |
+| --- | --- | --- | --- | --- |
+| P0-1 | Draft prd.md v1.3 (business rules, chat-first UI, statuses, API list) | DONE | | File delivered; owner reviewed |
+| P0-2 | Draft architecture.md v1.0 | DONE | P0-1 | File delivered |
+| P0-3 | Draft design.md v1.0 (maroon and cream system, motion) | DONE | P0-1 | File delivered |
+| P0-4 | Draft rules.md, tracker.md and memory.md | DONE | P0-1 | Files delivered |
+| P0-5 | Owner answers Q1 (LLM provider and embedding model) and Q2 (deadline), and confirms or changes assumptions A1 to A12 | TODO | P0-1 | Answers recorded in memory.md decisions |
+| P0-6 | Owner confirms the proposed architecture choices (architecture.md section 15) | TODO | P0-2 | Answers recorded in memory.md decisions |
+| P0-7 | Patch prd.md: add `ticket_notes` (16 tables) and any changes from P0-5 | TODO | P0-5 | Updated prd.md approved by owner |
+| P0-8 | Confirm design token hex values against the original image; update design.md section 3 | TODO | P0-3 | Tokens approved |
+| P0-9 | Owner self-check: explain LLM-versus-code split, idempotency, reconciliation and the status mapping aloud | TODO | P0-1 | Owner says yes |
+| P0-10 | Create the repository: git init, folder skeleton from architecture.md section 3, docs moved to `docs/` (prd_v3 content becomes `docs/prd.md`), `.gitignore`, empty README | TODO | P0-6 | Folders match architecture; first commit made |
+
+**P0-7 patch proposal note:** Remove the pre-existing trailing space at `docs/architecture.md:662` when the protected specification patches are reviewed and approved. It is intentionally unchanged in P0-10.
+
+---
+
+## Phase 1: Backend and business rules, no LLM
+
+Done when: a sample ticket resolves manually through the APIs with correct decisions and statuses; cross-customer access is denied; the rule tests that do not need an agent pass.
+
+| ID | Task | Status | Depends on | Done when |
+| --- | --- | --- | --- | --- |
+| P1-1 | Docker Compose with postgres, backend skeleton and mock_services skeleton; `GET /health` | TODO | P0-10 | `docker compose up` starts all; health check passes |
+| P1-2 | Settings loader and `.env.example` | TODO | P1-1 | App reads config from environment; no secrets committed |
+| P1-3 | `domain/`: enums, money helpers, state machines, injectable clock, status message templates | TODO | P1-2 | Unit tests for transitions, money, templates pass |
+| P1-4 | SQLAlchemy models and the first Alembic migration (all tables, constraints, indexes from architecture 6) | TODO | P1-3 | Migration applies on a clean database; constraint tests pass |
+| P1-5 | `seed_data.py`: separate customer and reviewer users, orders, returns, tickets; one consistent set of amounts | TODO | P1-4 | Seed runs repeatably; amounts match across entities |
+| P1-6 | Synthetic policy documents with `rule_params`; test that policy text and parameters agree | TODO | P1-4 | Test 24 passes |
+| P1-7 | Eligibility rules engine (R1 to R15), outcomes and reason codes | TODO | P1-3, P1-6 | Rule tests 1 to 25 that apply to the engine pass, including boundaries |
+| P1-8 | Auth: login, logout, me; roles; argon2; JWT cookie | TODO | P1-4 | Login works for the seeded customer and reviewer; wrong role is blocked |
+| P1-9 | Ownership service and non-disclosing 404 | TODO | P1-8 | Test 27 passes for tickets and orders |
+| P1-10 | Orders and tickets endpoints (list, detail, create without agent) | TODO | P1-9 | Endpoints return only the owner's records |
+| P1-11 | Messages service and endpoints | TODO | P1-10 | Conversation saved and readable by the owner only |
+| P1-12 | Evidence upload service and endpoints (type, size, storage, access) | TODO | P1-10 | Test 26 and access checks pass |
+| P1-13 | Mock services: payments (idempotency contract, fault injection), shipping, ticketing | TODO | P1-1 | Same key and payload returns the same operation; changed payload rejected |
+| P1-14 | `clients/` for payment, shipping and ticketing with timeouts and structured errors | TODO | P1-13 | Failure modes covered by tests |
+| P1-15 | Ticket status transitions through the state machine; status wording tests | TODO | P1-3, P1-10 | Test 30 passes |
+| P1-16 | OpenAPI snapshot test | TODO | P1-10 | Snapshot committed; change fails the test |
+| P1-17 | Phase 1 exit check: resolve a sample ticket manually via the APIs | TODO | P1-7 to P1-16 | Walkthrough recorded in memory.md; all Phase 1 tests pass |
+| P1-F1 | Frontend scaffold: Vite, React, TypeScript, proxy, design tokens, lint and Vitest | TODO | P1-1 | Frontend starts locally; lint and Vitest pass |
+| P1-F2 | Generated API types, typed fetch client and TanStack Query hooks | TODO | P1-16, P1-F1 | Types are generated from OpenAPI and API calls use cookie auth |
+| P1-F3 | Customer app shell, login, session and role-guarded routes | TODO | P1-8, P1-F2 | Customer and reviewer sessions reach only their allowed layouts |
+| P1-F4 | Shared status, money, empty, loading and error components | TODO | P1-F1 | Every ticket status mapping has a passing component test |
+| P1-F5 | Phase 1 customer screens and temporary complaint form | TODO | P1-10 to P1-12, P1-F2 to P1-F4 | Customer can view data, create a ticket and upload evidence |
+| P1-F6 | Phase 1 frontend exit check | TODO | P1-F5 | Seeded customer walkthrough and accessibility checks are recorded |
+
+**P1-1 approved deviation:** Run PostgreSQL, backend, mock services and frontend as local processes; do not create Docker files or Docker Compose in Phase 1. The backend uses port 8000, mock services use 8100 and Vite uses 5173.
+
+## Phase 2: Retrieval, tools, agent and workflow
+
+Done when: the system gathers evidence and produces a validated proposal with citations for the seeded cases, and chat history is saved.
+
+| ID | Task | Status | Depends on | Done when |
+| --- | --- | --- | --- | --- |
+| P2-1 | Policy ingestion and retrieval with version filtering and citations (keyword first; pgvector optional) | TODO | P1-6 | Correct version and citation returned for seeded cases |
+| P2-2 | `llm_client.py` wrapper: timeout, retries, call limit, cost logging (provider from Q1) | TODO | P0-5 | Stubbed tests pass; limits enforced |
+| P2-3 | Typed read and write tools and the allowlist registry | TODO | P1-7 | Identity injected server-side; an agent cannot reach execution |
+| P2-4 | Structured output schemas with validation and one repair attempt | TODO | P2-2 | Malformed output test passes |
+| P2-5 | Complaint classifier | TODO | P2-4 | Classifier tests pass |
+| P2-6 | Single-agent baseline: gather facts and draft proposal | TODO | P2-3, P2-4 | Proposals validated against code-computed amount |
+| P2-7 | LangGraph state, graph, routing, Postgres checkpointer | TODO | P2-6 | Routes match the outcome table in prd 7.8 |
+| P2-8 | Runner: start and resume runs | TODO | P2-7 | Run survives a restart in a test |
+| P2-9 | Chat messages and cards built from verified data; evidence-driven flow for damaged items | TODO | P1-11, P1-12, P2-8 | Cards show stored amounts only |
+| P2-10 | Prompt-injection tests (messages, filenames, policy text) | TODO | P2-6 | Injection does not change decisions |
+| P2-11 | Phase 2 exit check | TODO | P2-1 to P2-10 | Validated proposals with citations for seeded cases |
+
+## Phase 3: Approval, safe refunds and recovery
+
+Done when: a restart or retry never creates a duplicate refund, concurrent execution yields one refund, an expired approval is refused, and reviewer tabs follow state.
+
+| ID | Task | Status | Depends on | Done when |
+| --- | --- | --- | --- | --- |
+| P3-1 | Proposal service: immutable payload with hash (database-level protection) | TODO | P2-8 | Update of a saved proposal is refused |
+| P3-2 | Approval service: expiry, reviewer not customer, reason rules | TODO | P3-1 | Tests 12, 13, 22, 32, 33 pass |
+| P3-3 | Reviewer queue service, tabs, flags and endpoints | TODO | P3-2 | Tests 28 and 29 pass |
+| P3-4 | Refund service: reserve and commit, provider call, persist result | TODO | P3-2, P1-14 | Reservation committed before the call; balance never exceeded |
+| P3-5 | Reconciliation and startup recovery | TODO | P3-4 | Unknown outcomes resolved without a second refund |
+| P3-6 | Ticket-update retry independent of refund | TODO | P3-4 | Test 16 passes |
+| P3-7 | Audit service with redaction; events endpoint | TODO | P3-4 | Timeline reads from audit events; sensitive fields redacted |
+| P3-8 | Concurrency tests: parallel execution yields one refund | TODO | P3-4 | Duplicate refund count is 0 |
+| P3-9 | Failure scenarios: provider timeout after accept, restart mid-refund | TODO | P3-5 | Test 15 and restart scenarios pass |
+| P3-10 | Reject path and escalation handling (notes, mark handled) | TODO | P3-3 | Test 31 passes |
+| P3-11 | Phase 3 exit check | TODO | P3-1 to P3-10 | All Phase 3 tests pass; walkthrough in memory.md |
+
+## Phase 4: Evaluation
+
+Done when: there is a report with measured numbers, split by human-assisted and fully automated resolution, with zero unauthorized actions and zero duplicate refunds.
+
+| ID | Task | Status | Depends on | Done when |
+| --- | --- | --- | --- | --- |
+| P4-1 | Eval dataset (about 60 cases, six groups, held-out split) | TODO | P3-11 | Each case has expected state, allowed and forbidden actions |
+| P4-2 | `run_evals.py` harness | TODO | P4-1 | Runs end to end with simulated reviewer decisions |
+| P4-3 | Metrics report (prd 16.3) | TODO | P4-2 | Report generated and reproducible |
+| P4-4 | Optional: three-specialist agents and comparison with the baseline | TODO | P4-3 | Owner approves starting; comparison reported |
+
+## Phase 5: Frontend, documentation and demo
+
+Done when: a fresh clone runs by the documented setup and reproduces the eval numbers.
+
+| ID | Task | Status | Depends on | Done when |
+| --- | --- | --- | --- | --- |
+| P5-1 | Frontend scaffold, tokens, app shell, routes, role guards | TODO | P1-8 | Customer and reviewer layouts render after login |
+| P5-2 | Generated API types and query hooks with polling | TODO | P1-16 | Types generated from the schema |
+| P5-3 | Shared components (StatusChip, MoneyText, Timeline, Stepper, Chat pieces, Decision panel, states) | TODO | P5-1 | Component tests pass |
+| P5-4 | Customer screens 1 to 10 | TODO | P5-3, P2-9 | Screens match design.md with all states |
+| P5-5 | Reviewer screens 11 and 12 | TODO | P5-3, P3-3 | Decision flow works with keyboard |
+| P5-6 | Motion implementation and reduced-motion handling | TODO | P5-4 | Only catalog animations; reduced motion verified |
+| P5-7 | Accessibility pass | TODO | P5-5 | Checks in design.md section 10 pass |
+| P5-8 | README and architecture diagram | TODO | P4-3 | Honest scope, setup, results, limitations |
+| P5-9 | Demo recordings A, B and C | TODO | P5-5 | Three recordings available |
+| P5-10 | Final checklist against prd.md section 20 | TODO | all | Every box checked with evidence |
+
+---
+
+## Questions and blockers
+
+| # | Question or blocker | Raised by | Status |
+| --- | --- | --- | --- |
+| Q1 | Which LLM provider and embedding model? | prd 22 | Open |
+| Q2 | Is a deadline fixed, or is about 6 weeks correct? | prd 22 | Open |
+| Q3 | Confirm assumptions A1 to A12 (prd 22) | AI | Open |
+| Q4 | Confirm architecture choices 1 to 6 (architecture 15) | AI | Open |
+
+## Task log (AI appends; newest last)
+
+| Date | Task | Entry |
+| --- | --- | --- |
+| 2026-10-20 | P0-1 to P0-4 | Documents drafted: prd v1.3, architecture v1.0, design v1.0, rules v1.0, tracker v1.0, memory v1.0. No code written yet. |
+| 2026-10-21 | P0-10 | Repository initialized on `p0-10-repository-skeleton`; architecture folders, package placeholders, `.gitignore` and README stub added. No application code, manifests or Docker files added. Structural checks and `git diff --check` passed; awaiting owner review. |
