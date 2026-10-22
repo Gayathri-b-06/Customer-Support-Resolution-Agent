@@ -116,7 +116,13 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 
 ## 9. Working notes (fill in as the project grows)
 
-- Standard commands: _not yet defined_ (backend tests, frontend tests, lint, type check, migrations, seed, run). Record them here when created.
+- Backend: `\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 --env-file .env`
+- Mock services: `\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir mock_services --host 127.0.0.1 --port 8100`
+- Health check: `Invoke-RestMethod http://127.0.0.1:8000/health`
+- Backend tests: `Push-Location backend; ..\.venv\Scripts\python.exe -m pytest tests -q; Pop-Location`
+- Backend lint: `Push-Location backend; ..\.venv\Scripts\python.exe -m ruff check .; Pop-Location`
+- Backend type check: `Push-Location backend; ..\.venv\Scripts\python.exe -m mypy app tests; Pop-Location`
+- Backend import layers: `Push-Location backend; ..\.venv\Scripts\lint-imports.exe; Pop-Location`
 - Seeded demo accounts: _not yet created_. Record the emails here (never passwords with real value; use the documented fake ones).
 - Eval results: _none yet_. Record measured numbers only.
 
@@ -147,3 +153,4 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 | 2026-10-18 | Chose the project and wrote a plain-language understanding guide and phase plan. First PRD drafted. |
 | 2026-10-20 | Merged the owner's business rules and addendum into the PRD (v1.2). Reviewed two UI design boards and chose a chat-first hybrid. Updated PRD to v1.3 (messages, status mapping, reviewer tabs, endpoints). Wrote architecture.md, design.md (maroon and cream), rules.md, tracker.md and memory.md. No code yet. |
 | 2026-10-21 | Initialized Git on `p0-10-repository-skeleton`, added the architecture folder skeleton with placeholders, added required ignore rules and a README stub, and recorded the approved Phase 1 deviations and frontend tasks. No application code, manifests or Docker files were added. |
+| 2026-10-22 | P1-1 local run skeleton reached REVIEW. The owner verified the live backend health endpoint as healthy with both database and mock-service components reporting `ok`. |

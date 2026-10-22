@@ -71,7 +71,7 @@ Done when: a sample ticket resolves manually through the APIs with correct decis
 
 | ID | Task | Status | Depends on | Done when |
 | --- | --- | --- | --- | --- |
-| P1-1 | Docker Compose with postgres, backend skeleton and mock_services skeleton; `GET /health` | TODO | P0-10 | `docker compose up` starts all; health check passes |
+| P1-1 | Docker Compose with postgres, backend skeleton and mock_services skeleton; `GET /health` | REVIEW | P0-10 | `docker compose up` starts all; health check passes |
 | P1-2 | Settings loader and `.env.example` | TODO | P1-1 | App reads config from environment; no secrets committed |
 | P1-3 | `domain/`: enums, money helpers, state machines, injectable clock, status message templates | TODO | P1-2 | Unit tests for transitions, money, templates pass |
 | P1-4 | SQLAlchemy models and the first Alembic migration (all tables, constraints, indexes from architecture 6) | TODO | P1-3 | Migration applies on a clean database; constraint tests pass |
@@ -96,6 +96,8 @@ Done when: a sample ticket resolves manually through the APIs with correct decis
 | P1-F6 | Phase 1 frontend exit check | TODO | P1-F5 | Seeded customer walkthrough and accessibility checks are recorded |
 
 **P1-1 approved deviation:** Run PostgreSQL, backend, mock services and frontend as local processes; do not create Docker files or Docker Compose in Phase 1. The backend uses port 8000, mock services use 8100 and Vite uses 5173.
+
+**Owner scheduling note (2026-10-22):** P1-F1 to P1-F6 remain `TODO` and are deferred until the P1-17 backend exit check.
 
 ## Phase 2: Retrieval, tools, agent and workflow
 
@@ -177,3 +179,4 @@ Done when: a fresh clone runs by the documented setup and reproduces the eval nu
 | --- | --- | --- |
 | 2026-10-20 | P0-1 to P0-4 | Documents drafted: prd v1.3, architecture v1.0, design v1.0, rules v1.0, tracker v1.0, memory v1.0. No code written yet. |
 | 2026-10-21 | P0-10 | Repository initialized on `p0-10-repository-skeleton`; architecture folders, package placeholders, `.gitignore` and README stub added. No application code, manifests or Docker files added. Structural checks and `git diff --check` passed; awaiting owner review. |
+| 2026-10-22 | P1-1 | Local backend and mock-service skeleton completed under the approved no-Docker deviation. `/health` checks the database and mock service without exposing secrets. Validation: 3 pytest tests passed (1 third-party deprecation warning); Ruff, strict mypy, and import-linter passed. Owner verified the live health endpoint as healthy. |

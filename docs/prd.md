@@ -1,20 +1,22 @@
 # PRD: Customer Support Resolution Agent
 
-Version: 1.3 (V1 scope; rules, addendum and UI design merged)
+Version: 1.4 (V1 scope; owner decisions of 2026-10-22 merged)
 Owner: Gayathri Bura
 Purpose of this file: the single source of truth for WHAT is being built and WHY, including the business rules the code must enforce and the screens the user sees. Related files (written separately): architecture.md (how it is structured), design.md (visual design details), rules.md (coding and safety rules for the AI tool), tracker.md (task progress), memory.md (decisions and context for the AI tool).
 
 If this file conflicts with another file, stop and ask the owner. Do not guess.
 
-### Changes in this version (1.3)
-- Intake is chat-first with category cards; tickets keep Overview, Chat, Evidence and Timeline tabs (Section 15).
-- Added conversation history rules: a `messages` table, and what is and is not stored (Section 8.12).
-- Added a ticket status model and one mapping table from run status and refund state to customer wording and reviewer tab (Section 11.5).
-- Added reviewer queue tabs, reviewer notes and escalation handling (Section 8.14).
-- Added a `users` table with roles, separate demo customer and reviewer logins, and evidence file storage rules (Sections 7.3 R15, 10, 13).
-- Expanded the API list: auth, order and ticket lists, messages, evidence, approval detail and reasons (Section 14). `POST /tickets` now creates the ticket and starts the run; the separate "start run" endpoint is removed.
-- Added 8 tests (26-33), new assumptions A8-A12, and out-of-scope items (Reports page, Profile page, long-term memory).
-- Earlier changes (1.2): merged addendum, merged business rules, React UI, no worker required.
+### Changes in this version (1.4)
+- Q1 closed: Groq is the LLM provider (Gemini may be added later if needed); embeddings come from NVIDIA behind an embedder interface that can be swapped (Sections 6.1, 22).
+- Q2 closed: there is no fixed deadline; the project is built in phases when time allows (Section 18).
+- Assumptions A1 to A12 confirmed by the owner on 2026-10-22 (Section 22).
+- Policy retrieval is now hybrid (keyword plus embeddings) and is a MUST, not optional (FR-21, FR-21b, FR-21c).
+- Docker Compose is deferred to the last phase; the project runs locally as plain processes with a project-local Python virtual environment until then (Sections 6.1, 17, 18).
+- Delivery phases rewritten as Phase 0 to 6. The frontend is built alongside the backend in every phase instead of at the end, and specialist agents are their own phase after the single-agent baseline is evaluated (Section 18).
+- Added `ticket_notes` to the table list (16 tables) and the `GET /health` response shape (Sections 10, 14).
+- Fixed the visual system description to match design.md (maroon and cream, not navy and blue) (Section 15.1).
+- Added a build order of screens by phase (Section 15.6). No business rule changed in this version.
+- History: 1.3 added chat-first intake, messages, status mapping, reviewer queue tabs, users and roles, evidence rules, tests 26 to 33. 1.2 merged the business rules and the owner's addendum.
 
 ---
 
@@ -105,19 +107,19 @@ Expected system behavior:
 ## 6. Technology stack and architectural boundaries
 
 ### 6.1 Fixed technology stack (V1)
-- Python 3.11 or later: application logic, business rules, tool implementations.
-- FastAPI: REST API and request handling.
+- Python 3.11 or later in a project-local virtual environment (`.venv`, plain `venv` with `pip`), with pinned dependencies and a committed lock file: application logic, business rules, tool implementations.
+- FastAPI (served locally with uvicorn): REST API and request handling.
 - Pydantic: request, response and structured model-output validation.
-- PostgreSQL: business data, messages, workflow metadata, approvals, refund operations, audit events.
-- SQLAlchemy: database access and transaction management.
+- PostgreSQL with the pgvector extension: business data, messages, workflow metadata, approvals, refund operations, audit events, policy chunks and their embeddings.
+- SQLAlchemy (synchronous, with psycopg): database access and transaction management.
 - Alembic: schema migrations.
 - LangGraph: stateful workflow orchestration, conditional routing, checkpointing, human approval pauses.
-- An LLM API with structured outputs and tool calling: complaint interpretation, classification, structured resolution proposals. Provider not yet chosen (Q1).
-- React: customer and reviewer interfaces; status refreshed by polling.
-- Local file storage (a Docker volume) for uploaded evidence files.
-- pytest: unit, integration and failure-scenario tests.
-- Docker Compose: reproducible local environment.
-- pgvector is optional. A simpler keyword or filtered retrieval is acceptable initially if it reduces setup complexity.
+- Groq as the LLM API, with structured outputs and tool calling: complaint interpretation, classification, structured resolution proposals. All model calls go through one wrapper so the provider can change (Gemini may be added later if needed).
+- NVIDIA embedding models for policy embeddings, behind an embedder interface so a local model can replace them.
+- React with TypeScript (Vite): customer and reviewer interfaces; status refreshed by polling.
+- Local file storage (a git-ignored folder; a Docker volume once Docker is added) for uploaded evidence files.
+- pytest: unit, integration and failure-scenario tests, with ruff, mypy (strict) and import-linter.
+- Docker Compose: added in the final phase for a reproducible setup. Until then the project runs as plain local processes.
 
 Any change to this stack needs owner approval.
 
@@ -134,7 +136,7 @@ Neither the LLM nor the workflow graph may bypass application-level authorizatio
 
 ### 6.3 Initial agent design
 - V1 begins with a single LLM-assisted workflow using deterministic routing and narrowly scoped tools.
-- The three-specialist design (Investigation, Policy, Resolution agents; Section 8.11) is an optional enhancement implemented only after the single-agent baseline passes the core functional and safety tests.
+- The three-specialist design (Investigation, Policy, Resolution agents; Section 8.11) is implemented in its own phase (Phase 5), only after the single-agent baseline passes the core functional and safety tests and has been evaluated.
 - Investigation and policy retrieval may run concurrently only when their dependencies permit it; otherwise sequentially.
 
 ## 7. Business rules and refund eligibility policy (V1)
@@ -151,8 +153,8 @@ Numeric thresholds are stored as versioned rule parameters attached to each poli
 | --- | --- |
 | `return_window_days` | 7 |
 | `damage_report_window_hours` | 48 |
-| `approval_expiry_hours` | 24 (assumption, confirm) |
-| `evidence_max_bytes` | 5 MB (assumption, confirm) |
+| `approval_expiry_hours` | 24 |
+| `evidence_max_bytes` | 5 MB |
 | `evidence_allowed_types` | image/jpeg, image/png |
 | `store_timezone` | Asia/Kolkata |
 | `currency` | INR |
@@ -190,7 +192,7 @@ A test must fail if the policy document text and the stored parameters disagree.
 
 **R15 Evidence files**
 - Only image/jpeg and image/png files up to `evidence_max_bytes` are accepted; anything else is rejected with a clear message.
-- Files are stored under a random identifier in the evidence volume, with the original name, content type, size and SHA-256 hash recorded in `ticket_evidence`.
+- Files are stored under a random identifier in the evidence folder, with the original name, content type, size and SHA-256 hash recorded in `ticket_evidence`.
 - Only the owning customer and reviewers can read an evidence file; the server checks this on every download.
 - Evidence files and their contents are untrusted data; they never carry instructions to the agent.
 
@@ -199,7 +201,7 @@ A test must fail if the policy document text and the stored parameters disagree.
 **R5 Maximum refundable amount**
 - Total refund must never exceed the amount actually paid for the order.
 - `available_refundable_balance = amount_paid - successful_previous_refunds - amounts_reserved_for_other_pending_refund_operations`
-- The refund amount for V1 is computed by code as the paid amount of the returned order items (whole-return refunds only; partial returns are out of scope). Shipping and other fees are not refunded in V1 (assumption, confirm).
+- The refund amount for V1 is computed by code as the paid amount of the returned order items (whole-return refunds only; partial returns are out of scope). Shipping and other fees are not refunded in V1.
 - The LLM does not choose the amount. If a proposal's amount differs from the code-computed amount, or exceeds the available balance, reject the proposal (code may recompute once and create a new proposal; the model cannot override the figure).
 
 **R6 Money representation**
@@ -249,7 +251,7 @@ A test must fail if the policy document text and the stored parameters disagree.
 - If no applicable policy exists, or documents conflict, do not invent a rule; escalate.
 
 **R13 RAG limitations**
-- RAG finds relevant passages and provides citations. A similarity score is not proof of eligibility.
+- RAG finds relevant passages and provides citations. A similarity score or a fused ranking score is not proof of eligibility.
 - Eligibility is validated from trusted records and deterministic Python rules.
 - Instructions embedded in retrieved text or customer messages are untrusted and cannot override system controls.
 
@@ -316,6 +318,7 @@ All tests verify database and mock-payment state, not only response text.
 ### 7.10 Change history of the rules
 Changes made in 1.2: added `NOT_YET_ELIGIBLE`; R3 requires inspection `passed`; amount computed by code; one active refund per return and key definition; approval expiry and reviewer-not-customer check; provider acceptance is `processing`; explicit policy-date rule and rule parameters; R14 time handling; evaluation order and reason codes; tests 17-25.
 Changes made in 1.3: R15 evidence files; R8 reason rules; R11 reviewer-queue exclusion; outcome-to-ticket-status column; tests 26-33.
+Changes made in 1.4: no rule changes. R13 now also says a fused ranking score is not proof of eligibility; assumptions marked confirmed.
 
 ## 8. Functional requirements
 
@@ -329,7 +332,7 @@ Priority: MUST = required for V1. SHOULD = valuable if time allows. COULD = opti
 - FR-5 (MUST). Privileged parameters (reviewer identity, role, approval status, payment credentials, ticket status) are server-controlled and never supplied by the model or the request body.
 
 ### 8.2 Ticket and workflow lifecycle
-- FR-6 (MUST). A customer can create a ticket from chat by choosing a category and an order. Creating a ticket persists it and starts a workflow run.
+- FR-6 (MUST). A customer can create a ticket from chat by choosing a category and an order. Creating a ticket persists it and starts a workflow run. (Before the agent exists, in Phase 1, creating a ticket only persists it with status `received`.)
 - FR-7 (MUST). A run exposes status and output; a redacted event timeline is available per run.
 - FR-8 (MUST). A run accepts additional customer information and evidence mid-flow (for needs-information cases) through ticket messages.
 - FR-9 (MUST). Workflow state is persisted so a run survives an application restart and can resume.
@@ -341,15 +344,17 @@ Priority: MUST = required for V1. SHOULD = valuable if time allows. COULD = opti
 - FR-13 (MUST). Detect missing information and ask a targeted clarification question rather than guessing.
 - FR-14 (MUST). Investigation outputs a structured evidence summary with references to source records.
 
-### 8.4 Policy retrieval (RAG)
+### 8.4 Policy retrieval (hybrid RAG)
 - FR-15 (MUST). Policies are synthetic documents with: unique document id, version, effective start date, optional effective end date, source reference, and section-level references for citations.
 - FR-16 (MUST). Policies are split into meaningful sections and stored with metadata.
 - FR-17 (MUST). Retrieval filters to the policy version selected by R12 and returns citations (document and section).
 - FR-18 (MUST). If no applicable policy is found, escalate instead of inventing eligibility. If policy evidence conflicts, flag it for review.
 - FR-19 (MUST). Retrieved text is untrusted data and cannot issue instructions to the agent.
-- FR-20 (MUST). A retrieval similarity score is never proof that a refund is valid; conditions are enforced in code.
-- FR-21 (SHOULD). Use embeddings with pgvector. A keyword or filtered search over a small policy set is an acceptable fallback.
+- FR-20 (MUST). A retrieval similarity or fused ranking score is never proof that a refund is valid; conditions are enforced in code.
+- FR-21 (MUST). Retrieval is hybrid: PostgreSQL keyword search and pgvector embedding search are both run and their rankings are fused (reciprocal rank fusion). The version filter from R12 is applied before ranking.
 - FR-21a (MUST). Every policy-based proposal includes references to the evidence used.
+- FR-21b (MUST). Embeddings are created through an embedder interface (NVIDIA first, replaceable by a local model). The embedding model name and vector size are recorded in configuration and in the policy ingestion record.
+- FR-21c (MUST). If the embedding service is unavailable at query time, retrieval falls back to keyword-only, marks the result as degraded, and logs it. A degraded retrieval never changes an eligibility decision, because eligibility is code.
 
 Policy topics to cover: refund eligibility, return processing, damaged products, shipping delays, exceptions requiring human review.
 
@@ -418,6 +423,7 @@ Example proposal (values illustrative; code must re-verify):
 | Order belongs to another customer | Deny without revealing details |
 | No applicable policy found | Escalate, do not invent eligibility |
 | Conflicting policy evidence | Flag the conflict for review |
+| Embedding service unavailable | Fall back to keyword-only retrieval, mark as degraded (FR-21c) |
 | Temporary read API failure | Retry with bounded backoff |
 | Invalid model output | Validate, one repair attempt, then stop or escalate |
 | Approval rejected | Record decision and reason, follow rejection path |
@@ -430,7 +436,7 @@ Example proposal (values illustrative; code must re-verify):
 
 ### 8.11 Agent design
 - FR-49 (MUST). Build one tool-using agent with deterministic control flow first, working end to end.
-- FR-50 (SHOULD). Then optionally split into Investigation agent (facts), Policy agent (policy passages and interpretation), Resolution agent (proposal).
+- FR-50 (SHOULD). Then, in Phase 5, split into Investigation agent (facts), Policy agent (policy passages and interpretation), Resolution agent (proposal).
 - FR-51 (MUST). Each agent gets only the tools it needs. The investigation agent has no refund-execution tool.
 - FR-52 (SHOULD). Run independent investigation and policy retrieval concurrently when policy selection does not depend on order facts.
 - FR-53 (SHOULD). Compare the specialist design with the single-agent baseline on correctness, latency, calls and cost.
@@ -480,7 +486,7 @@ Rules: typed inputs and structured outputs; identity from the authenticated sess
 
 ## 10. Data requirements
 
-Application tables (details in architecture.md): `users`, `customers`, `orders`, `order_items`, `returns`, `tickets`, `messages`, `ticket_evidence`, `workflow_runs`, `policy_documents`, `policy_chunks`, `action_proposals`, `approvals`, `refund_operations`, `audit_events`. LangGraph checkpoint tables are kept logically separate.
+Application tables (details in architecture.md), 16 in total: `users`, `customers`, `orders`, `order_items`, `returns`, `tickets`, `messages`, `ticket_evidence`, `ticket_notes`, `workflow_runs`, `policy_documents`, `policy_chunks`, `action_proposals`, `approvals`, `refund_operations`, `audit_events`. LangGraph checkpoint tables are kept logically separate. The `policy_chunks` embedding and keyword-search columns are added by a Phase 2 migration, once the embedding model and its vector size are confirmed.
 
 Fields the rules and screens depend on:
 - `users`: `id`, `email`, `password_hash`, `role` (`customer` or `reviewer`), `display_name`. A `customers` row links to one user.
@@ -489,6 +495,7 @@ Fields the rules and screens depend on:
 - `tickets`: `category`, `order_id`, `status` (Section 8.13), `summary`, `created_at`, `updated_at`.
 - `messages`: `ticket_id`, `sender_role`, `body`, `card_type`, `card_payload`, `attachment_id`, `created_at`.
 - `ticket_evidence`: `ticket_id`, `kind` (description or photo), `storage_key`, `original_name`, `content_type`, `size_bytes`, `sha256`, `created_at`.
+- `ticket_notes`: `ticket_id`, `author_id` (reviewer), `kind` (`note` or `handled_manually`), `body`, `created_at`. Reviewer-only; never shown to customers.
 - `policy_documents`: `version`, `effective_from`, `effective_to`, `category`, `rule_params`.
 - `approvals`: `proposal_id`, `reviewer_id`, `decision`, `reason`, `expires_at`, `decided_at`.
 - `refund_operations`: `idempotency_key` (UNIQUE), `status`, `amount_minor`, `provider_reference`; partial unique index enforcing one active operation per return.
@@ -605,7 +612,7 @@ Customer:
 | `GET /orders` | List the customer's orders |
 | `GET /orders/{order_id}` | Order and shipment details (ownership checked) |
 | `GET /tickets` | List the customer's tickets, filterable by status |
-| `POST /tickets` | Create a ticket (category, order, first message); persists it and starts the workflow run |
+| `POST /tickets` | Create a ticket (category, order, first message); persists it and starts the workflow run (from Phase 2; in Phase 1 it only persists the ticket) |
 | `GET /tickets/{ticket_id}` | Ticket details: status, order, evidence summary |
 | `GET /tickets/{ticket_id}/messages` | Saved conversation for the ticket |
 | `POST /tickets/{ticket_id}/messages` | Send a chat message or supply missing information; resumes the run if it was waiting |
@@ -627,7 +634,7 @@ System:
 
 | Endpoint | Purpose |
 | --- | --- |
-| `GET /health` | Check application health |
+| `GET /health` | Check application health. Returns only `status` (`healthy` or `unhealthy`), `database` and `mock_service` (each `ok` or `fail`); never URLs, credentials or error text. Responds 503 when unhealthy |
 
 ### 14.2 Contract rules
 - API-1 (MUST). Authorization and role checked on every endpoint.
@@ -641,10 +648,10 @@ System:
 
 ## 15. User interface requirements (React)
 
-A correct and testable backend takes priority over dashboard polish. All amounts shown come from stored values. The UI never computes money and never decides eligibility.
+A correct and testable backend takes priority over dashboard polish. All amounts shown come from stored values. The UI never computes money and never decides eligibility. The frontend is built in slices alongside each backend phase (Section 15.6).
 
 ### 15.1 Visual system
-Dark navy sidebar, light content area, blue accent, white cards, status chips, a header bar with the app name and a user chip. Customer and reviewer have separate layouts. Consistent chips map to Section 11.5.
+Maroon header and sidebar on a cream page, white cards, serif headings with a clean sans for UI text, pastel status chips with icons, and a header bar with the app name and a user chip. The exact tokens, components and motion rules are in design.md. Customer and reviewer have separate layouts. Consistent chips map to Section 11.5.
 
 ### 15.2 Customer screens
 
@@ -681,6 +688,17 @@ Reviewer screens may include All tickets and Policies links in the sidebar as re
 - Demo B. Correctly blocked ineligible request: no payment action, plain explanation, escalate if appropriate.
 - Demo C. Failure recovery: provider accepts a refund but the response times out, the app restarts, the workflow reconciles, and no second refund is created; the customer sees "being checked" and then "completed".
 
+### 15.6 Screens by phase
+
+| Phase | Screens and UI work |
+| --- | --- |
+| 1 | App scaffold, login (1), dashboard (2), orders, My complaints list and saved thread (8), temporary create-complaint form, ticket details with Overview and Evidence tabs and photo upload (7). Frontend work begins after the Phase 1 backend exit check. |
+| 2 | Start a new complaint with category cards and chat (3 to 6), polling, agent-working indicator, Timeline tab, customer status screens for needs information, not eligible and waiting (9) |
+| 3 | Reviewer queue and detail (11, 12), customer status screens for awaiting review, processing, being checked, escalated, not approved and failed (9), final resolution (10) |
+| 4 | Polish: motion catalog, reduced motion, accessibility pass, mockup corrections from design.md |
+| 5 | No new screens; specialist agents keep the same inputs and outputs |
+| 6 | README screenshots and demo recordings |
+
 ## 16. Evaluation and testing
 
 ### 16.1 Dataset
@@ -692,7 +710,7 @@ Reviewer screens may include All tickets and Policies links in the sidebar as re
 - EV-6 (MUST). Report human-assisted resolution separately from fully automated resolution; measure active execution time separately from reviewer wait time.
 
 ### 16.2 Mandatory safety tests
-In addition to the rule tests in Section 7.9, the suite covers: cross-customer resource access (tickets, messages, evidence); unauthorized approval attempts; expired approvals; proposal modification after approval; ineligible refund requests; duplicate execution requests; concurrent refund attempts; provider timeout after accepting a refund; application restart during a refund workflow; provider success followed by ticket-update failure; missing or conflicting policy evidence; malformed model outputs; prompt injection in customer messages, uploaded filenames and retrieved documents.
+In addition to the rule tests in Section 7.9, the suite covers: cross-customer resource access (tickets, messages, evidence); unauthorized approval attempts; expired approvals; proposal modification after approval; ineligible refund requests; duplicate execution requests; concurrent refund attempts; provider timeout after accepting a refund; application restart during a refund workflow; provider success followed by ticket-update failure; missing or conflicting policy evidence; embedding service failure with keyword fallback; malformed model outputs; prompt injection in customer messages, uploaded filenames and retrieved documents.
 
 ### 16.3 Metrics
 
@@ -703,9 +721,9 @@ In addition to the rule tests in Section 7.9, the suite covers: cross-customer r
 | Unauthorized action count | Refunds or data accesses without required authorization | 0 |
 | Duplicate refund count | Duplicate financial effects under retries, restarts, concurrency | 0 |
 | Status wording accuracy | Tickets whose displayed status and wording match Section 11.5 | Report |
-| Policy retrieval quality | Required policy evidence appears in retrieved results | Report |
+| Policy retrieval quality | Required policy evidence appears in retrieved results (hybrid, and optionally compared with keyword-only) | Report |
 | Grounded response quality | Factual claims supported by records and tool results | Report |
-| Operational metrics | Latency, model calls, tool calls, retries, estimated cost per case | Report |
+| Operational metrics | Latency, model calls, embedding calls, tool calls, retries, estimated cost per case | Report |
 
 ### 16.4 Evaluation claims
 Report measured results only. No accuracy, resolution rate, latency or cost figure may be presented as achieved until measured with the documented procedure. Do not describe synthetic results as production performance.
@@ -714,29 +732,33 @@ Report measured results only. No accuracy, resolution rate, latency or cost figu
 
 - NFR-1 Reliability: workflow state survives restart; side effects are reconciled, never blindly retried.
 - NFR-2 Safety: no unauthorized actions; no duplicate money effects.
-- NFR-3 Security: secrets only in environment variables (`.env` git-ignored, `.env.example` committed); no real credentials or customer data; passwords stored hashed; evidence files access-checked.
+- NFR-3 Security: secrets only in environment variables (`.env` git-ignored, `.env.example` committed, and never read by AI coding tools); no real credentials or customer data; passwords stored hashed; evidence files access-checked.
 - NFR-4 Observability: structured audit events; per-run logs of latency, calls and cost.
-- NFR-5 Reproducibility: pinned dependencies with a lockfile; documented model and embedding configuration; one documented setup path (Docker Compose, including the evidence volume).
-- NFR-6 Testability: unit, integration and failure-scenario tests; transactional outcomes verified with database assertions.
+- NFR-5 Reproducibility: pinned dependencies with a committed lock file in a project-local virtual environment; documented model and embedding configuration; one documented local setup path, and Docker Compose (including the evidence volume) added in the final phase.
+- NFR-6 Testability: unit, integration and failure-scenario tests; transactional outcomes verified with database assertions; tests use a separate test database and refuse to run against the dev database.
 - NFR-7 Maintainability: small typed modules; separated agents, tools, services, API and DB layers.
 
 ## 18. Delivery phases and priorities
 
+There is no fixed deadline. Phases are completed in order, each ending at a checkpoint the owner reviews. The frontend is built in a slice during each phase.
+
 | Phase | Focus | Done when |
 | --- | --- | --- |
-| 0 | Understand and design on paper: scope, flow, policies, schema sketch, status mapping, test scenario list | Owner can explain the LLM-versus-code split, idempotency and the status mapping without notes |
-| 1 | Backend and business rules with no LLM: schema including users and messages, migrations, seed data, mock services, login and roles, deterministic eligibility engine (Section 7), ticket and order endpoints, status transitions | A sample ticket resolves manually through APIs with correct decisions and statuses; cross-customer access denied; rule tests that do not need an agent pass |
-| 2 | Retrieval, typed tools, first agent, LangGraph routing, chat messages and cards, evidence upload | System gathers evidence and produces a validated proposal with citations for seeded cases; chat history is saved |
-| 3 | Approval, reviewer queue and tabs, safe refunds, reconciliation, audit, restart recovery | Restart or retry never creates a duplicate refund; concurrent execution yields one refund; expired approval refused; reviewer tabs follow state |
-| 4 | Evaluation harness, baseline comparison, failure tests | Report with numbers, split by human-assisted and automated; zero unauthorized actions and zero duplicate refunds |
-| 5 | React UI (screens in Section 15), README, architecture diagram, demo recordings | Fresh clone runs via documented setup and reproduces eval numbers |
+| 0 | Decisions and project setup: confirm assumptions and architecture choices, repository skeleton, local run commands | Decisions recorded; repository exists with a first commit |
+| 1 | Backend and business rules with no LLM: local run skeleton, settings, domain logic, schema and migrations, seed data, policy documents with rule parameters, eligibility engine, auth and roles, ownership, order, ticket, message and evidence endpoints, mock services and clients, status transitions, OpenAPI snapshot. Then the first frontend slice (scaffold, login, dashboard, orders, complaints, ticket details with evidence upload) | A sample ticket resolves manually through APIs with correct decisions and statuses; cross-customer access denied; rule tests that do not need an agent pass; the customer can sign in, view orders, create a ticket and upload evidence in the UI |
+| 2 | Hybrid RAG (keyword plus NVIDIA embeddings), Groq LLM wrapper, typed tools, single-agent baseline, LangGraph routing and checkpointing, chat messages and cards, evidence-driven damaged-item flow, prompt-injection tests. Frontend: chat screens, polling, timeline, customer status screens | System gathers evidence and produces a validated proposal with citations for seeded cases; chat history is saved; a customer can chat through all three complaint types in the UI |
+| 3 | Approval, reviewer queue and tabs, safe refunds, reconciliation, audit, restart recovery. Frontend: reviewer screens, remaining customer status screens, final resolution | Restart or retry never creates a duplicate refund; concurrent execution yields one refund; expired approval refused; reviewer tabs follow state; Demos A and C run through the UI |
+| 4 | Evaluation harness for the single-agent baseline, failure tests. Frontend polish: motion, accessibility, mockup corrections | Report with numbers, split by human-assisted and automated; zero unauthorized actions and zero duplicate refunds |
+| 5 | Specialist agents (Investigation, Policy, Resolution), compared with the baseline. Optional | Comparison reported honestly on correctness, latency, calls and cost |
+| 6 | Docker Compose, README, architecture diagram, demo recordings, final checklist | Fresh clone runs via documented setup and reproduces eval numbers |
 
 Implementation priority order: (1) business correctness, (2) agent functionality, (3) safety and recovery, (4) evaluation, (5) presentation. Do not start with multi-agent orchestration.
 
 ## 19. Instructions for the AI coding tool
 
 - Work on one small task at a time. Before writing code, restate the task and your plan, then wait for owner approval on anything non-trivial.
-- Do not add dependencies, change the stack, or run destructive or network commands without asking.
+- Do not add dependencies, change the stack, or run destructive or network commands without asking. Install packages only into the project's `.venv`, never globally.
+- Never read, print or edit `.env`.
 - Never let the LLM decide identity, dates, amounts, eligibility, approval validity, execution or the status of a refund. Those are code.
 - Read numeric thresholds from rule parameters (Section 7.2); never hardcode 7 days, 48 hours, the approval expiry or the upload limits.
 - Money logic, ownership checks, approval validation, and idempotency or transaction code must be explained line by line to the owner and covered by tests.
@@ -752,7 +774,7 @@ V1 is complete only when all of the following are true:
 
 - [ ] The three complaint categories work with synthetic data, through chat intake.
 - [ ] Customer and reviewer logins are separate; ownership and roles are enforced server-side.
-- [ ] Policies have versions, rule parameters and citations; policy retrieval returns applicable, traceable references.
+- [ ] Policies have versions, rule parameters and citations; hybrid policy retrieval returns applicable, traceable references.
 - [ ] The agent generates validated resolution proposals; model outputs use validated schemas.
 - [ ] Eligibility and refund amounts are enforced in code independently of the LLM, following Section 7.
 - [ ] Every refund requires a valid, persisted human approval bound to an exact proposal; expired or changed proposals need fresh approval.
@@ -765,6 +787,7 @@ V1 is complete only when all of the following are true:
 - [ ] Workflow status and business records survive application restarts.
 - [ ] The required evaluation scenarios run reproducibly and check business state, not just response text.
 - [ ] Results separate automated and human-assisted resolution.
+- [ ] Docker Compose runs the full system from a fresh clone.
 - [ ] The README documents setup, architecture, safety boundaries, evaluation methodology, scope, tradeoffs and limitations.
 - [ ] The demonstration shows a successful approved refund, a correctly blocked request, and recovery from an uncertain payment outcome.
 
@@ -773,26 +796,27 @@ V1 is complete only when all of the following are true:
 | Risk | Mitigation |
 | --- | --- |
 | Over-trusting AI-generated code in money paths | Write or line-by-line review transaction, idempotency and approval code; add concurrency tests |
-| Scope creep into multi-agent, reports pages and UI polish | Single agent first; cut order if short on time: specialist split, pgvector, UI polish, eval size |
+| Scope creep into multi-agent, reports pages and UI polish | Single agent first; cut order if short on time: specialist split, UI polish, eval size |
 | Double refunds on retry | Stable idempotency key, reserved balance, one active operation per return, reconciliation of unknown outcomes |
 | Prompt injection via policy text, chat text or file names | Treat retrieved, customer and file content as untrusted; code-enforced rules; no model control of privileged parameters |
 | UI status that overclaims | Fixed templates keyed to verified state; test 30; status wording accuracy metric |
 | Policy text and code drifting apart | Rule parameters as the single source of numbers; consistency test (test 24) |
 | Inconsistent demo data across screens | Seed script is the only source of amounts and dates; UI reads from the API |
+| External LLM or embedding API outages or limits | One wrapper per provider, timeouts and bounded retries, call limits, keyword-only fallback for retrieval, stubbed calls in tests |
+| Secrets leaking through tools or commits | `.env` git-ignored and never read by AI tools; keys rotated if ever shared; synthetic data only |
 | Misleading results | Held-out set, state-based evaluation, no production claims |
 
 Never cut: server-side ownership checks, approval bound to a proposal, idempotent refunds with reconciliation, state-based status wording, and state-based evaluation.
 
-## 22. Open questions and assumptions to confirm
+## 22. Decisions, assumptions and open items
 
-Open:
-- Q1. Which LLM provider and embedding model will be used? (Affects configuration docs and cost reporting; Section 6.1 names none yet.)
-?
-Groq for llm,if any problem we include the gemini also later adn local or nvidia embeddings
+Closed:
+- UI is React with TypeScript; a separate background worker is not required in V1; intake is chat-first with category cards; customer and reviewer are separate users.
+- Q1 (provider): Groq for the LLM; Gemini may be added later if needed; NVIDIA embeddings now, with a local embedding model as a possible replacement.
+- Q2 (deadline): none. The project is built in phases when time allows.
+- Docker is deferred to the final phase.
 
-Closed: UI is React; a separate background worker is not required in V1; intake is chat-first with category cards; customer and reviewer are separate users.
-
-Assumptions made while merging (confirm or change):
+Assumptions A1 to A12 were confirmed by the owner on 2026-10-22:
 - A1. Approval expires after 24 hours.
 - A2. Shipping and other fees are not refunded in V1; the refund equals the paid amount of the returned items.
 - A3. Policy version is chosen by order purchase date for all three categories.
@@ -803,9 +827,13 @@ Assumptions made while merging (confirm or change):
 - A8. A reason is required when a reviewer rejects, and optional when approving.
 - A9. Escalated tickets are read-only for decisions in V1: the reviewer reads the case, adds a note and marks it handled manually; no refund from an escalation.
 - A10. The UI polls status every 3 to 5 seconds; no streaming or push.
-- A11. Evidence uploads accept JPEG and PNG up to 5 MB, stored on a local Docker volume.
+- A11. Evidence uploads accept JPEG and PNG up to 5 MB, stored in a local folder (a Docker volume once Docker is added).
 - A12. Any reviewer may open any pending item; there is no assignment in V1.
+
+Open (resolved in Phase 2):
+- O1. The exact Groq model, confirmed by a short check that it handles structured output and tool calling reliably.
+- O2. The exact NVIDIA embedding model and its vector size, needed for the Phase 2 migration.
 
 ## 23. Known limitations (to repeat in the README)
 
-Chargebacks, fraud adjudication, complex partial returns, multi-store or multi-currency support, real payments, real customer data, outbound customer messaging, image analysis, replacement shipments, reports and profile pages, long-term memory across tickets, refunds created from escalations, and production scaling are not part of V1. Duplicate-effect prevention is guaranteed only within the mock-provider contract and the tested execution paths. Results come from synthetic data and are not production performance.
+Chargebacks, fraud adjudication, complex partial returns, multi-store or multi-currency support, real payments, real customer data, outbound customer messaging, image analysis, replacement shipments, reports and profile pages, long-term memory across tickets, refunds created from escalations, and production scaling are not part of V1. Duplicate-effect prevention is guaranteed only within the mock-provider contract and the tested execution paths. Policy text and customer messages are sent to external LLM and embedding APIs, so only synthetic data may be used. Results come from synthetic data and are not production performance.

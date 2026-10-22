@@ -1,0 +1,57 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "customer-support-resolution-agent-backend"
+version = "0.1.0"
+description = "Backend API for the Customer Support Resolution Agent"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi==0.159.1",
+    "httpx==0.28.1",
+    "psycopg[binary]==3.3.6",
+    "pydantic==2.14.1",
+    "python-dotenv==1.2.4",
+    "SQLAlchemy==2.1.6",
+    "uvicorn==0.54.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "import-linter==2.15",
+    "mypy==2.4.0",
+    "pytest==9.1.1",
+    "ruff==0.17.1",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["app", "tests"]
+
+[tool.importlinter]
+root_package = "app"
+
+[[tool.importlinter.contracts]]
+name = "domain is independent"
+type = "forbidden"
+source_modules = ["app.domain"]
+forbidden_modules = ["app.api", "app.services", "app.db", "app.clients", "app.agents", "app.workflows"]
+
+[[tool.importlinter.contracts]]
+name = "agents cannot reach protected layers"
+type = "forbidden"
+source_modules = ["app.agents"]
+forbidden_modules = ["app.db", "app.services", "app.clients"]

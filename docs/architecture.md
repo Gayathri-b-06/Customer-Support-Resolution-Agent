@@ -1,23 +1,33 @@
 # Architecture: Customer Support Resolution Agent
 
-Version: 1.0 (derived from prd.md v1.3)
+Version: 1.1 (derived from prd.md v1.4)
 Owner: Gayathri Bura
 Purpose of this file: HOW the system is structured: tech stack, repository layout, backend layers, agents and workflow, API flows, database, and frontend. WHAT the system must do and the business rules live in prd.md. If this file conflicts with prd.md, stop and ask the owner. Do not guess.
 
 Related files (written separately): prd.md, design.md, rules.md, tracker.md, memory.md.
 
+### Changes in this version (1.1)
+- Docker is deferred to Phase 6. Until then every part runs as a plain local process, with a project-local `.venv` (Sections 1, 2.3, 3, 11).
+- Python packaging is a plain `venv` with `pip`, exact pins in `pyproject.toml` and a lock file made with `pip freeze`; `uv` is no longer used (Section 2.1).
+- Groq is the LLM provider and NVIDIA the embedding provider; retrieval is hybrid (keyword plus embeddings), described in the new Section 6.3 (Sections 2.1, 5, 6.2, 6.3).
+- All proposed choices from the earlier Section 15 are confirmed (Section 15).
+- `/health` returns per-component status without leaking details (Section 8.2).
+- Added `embedding_client.py` for the embedding API, and noted that the rules for external calls need a matching update (Sections 3, 4.2, 9).
+- The frontend styling choice is plain CSS with design tokens (Section 2.2). Build order is mapped to Phases 0 to 6 (Section 14).
+- Removed a stray trailing space and rewrote the old "Open from the PRD" line.
+
 ---
 
 ## 1. Architecture at a glance
 
-Three deployable parts plus the database, all run locally with Docker Compose:
+Three deployable parts plus the database. Through Phase 5 they run locally as plain processes in separate terminals; Docker Compose is added in Phase 6.
 
 ```
                         ┌─────────────────────────────┐
                         │  frontend (React + TS)      │
                         │  customer UI + reviewer UI  │
                         └──────────────┬──────────────┘
-                                       │ HTTPS/JSON, cookie auth, polling
+                                       │ HTTP/JSON, cookie auth, polling
                         ┌──────────────▼──────────────┐
                         │  backend (FastAPI, Python)  │
                         │                             │
@@ -27,72 +37,78 @@ Three deployable parts plus the database, all run locally with Docker Compose:
                         │            │  tools)        │
                         │  agents + workflows         │
                         │  (LangGraph, LLM, RAG)      │
-                        └───┬──────────────────┬──────┘
-                            │                  │
-             ┌──────────────▼───┐      ┌───────▼─────────────────┐
-             │ PostgreSQL       │      │ mock_services (FastAPI) │
-             │ app schema       │      │ payments, shipping,     │
-             │ langgraph schema │      │ ticketing               │
-             │ (+ pgvector)     │      └─────────────────────────┘
-             └──────────────────┘
-                  + evidence volume (uploaded photos)
+                        └───┬──────────┬───────────┬──┘
+                            │          │           │
+         ┌──────────────────▼──┐  ┌────▼─────────┐ │ ┌──────────────────────────┐
+         │ PostgreSQL          │  │ mock_services│ └►│ LLM (Groq) and embedding │
+         │ app schema          │  │ (FastAPI)    │   │ (NVIDIA) APIs            │
+         │ langgraph schema    │  │ payments,    │   │ via one wrapper each     │
+         │ + pgvector          │  │ shipping,    │   └──────────────────────────┘
+         └─────────────────────┘  │ ticketing    │
+                  + evidence      └──────────────┘
+                    folder (uploaded photos)
 ```
 
 Core principle carried from the PRD: **the model proposes, application code decides.** The agents package can only read data and draft proposals. Everything that decides or moves money lives in `services/`, behind the API and the workflow's code nodes.
 
 ### 1.1 Separation rules
-- **Frontend** never talks to the database, the LLM or the mock services. It only calls the backend API.
+- **Frontend** never talks to the database, the LLM, the embedding service or the mock services. It only calls the backend API.
 - **Backend** owns all business rules, authentication, authorization, statuses and customer-facing status wording.
 - **Agents** live inside the backend as a package (`backend/app/agents`) and workflow package (`backend/app/workflows`). They are not a separate service in V1.
 - **Mock services** are a separate small FastAPI app that simulates external systems. The backend reaches them only through client classes in `backend/app/clients`.
 
 ## 2. Technology stack
 
-Items marked (proposed) are choices not fixed by the PRD. Confirm before building.
+All choices below are confirmed by the owner (2026-10-22) unless marked as open.
 
 ### 2.1 Backend
 
 | Concern | Choice | Notes |
 | --- | --- | --- |
-| Language | Python 3.11 or later | Type hints everywhere |
+| Language | Python 3.11 or later | Type hints everywhere; the newest stable installed version is used |
+| Environment | Project-local `.venv` at the repository root, plain `venv` | Shared by the backend and the mock services; never install globally |
 | Web framework | FastAPI | Typed routers, dependency injection for auth |
-| Validation | Pydantic v2 | API schemas, agent output schemas, settings |
-| Database | PostgreSQL | pgvector image if embeddings are used |
-| ORM and migrations | SQLAlchemy 2.x, Alembic | Sync or async must be chosen once (proposed: sync SQLAlchemy with psycopg for simpler transactions and locking) |
+| Server | uvicorn, started with `--env-file .env` | python-dotenv loads the file at runtime; AI tools never open `.env` |
+| Validation and settings | Pydantic v2 (and pydantic-settings from P1-2) | API schemas, agent output schemas, settings |
+| Database | PostgreSQL with the pgvector extension | Installed locally |
+| ORM and migrations | SQLAlchemy 2.x (synchronous) with psycopg 3, Alembic | Sync chosen for simpler transactions and locking |
 | Workflow | LangGraph | Checkpointer in Postgres (separate schema), `interrupt()` and `Command(resume=...)` |
-| LLM | Provider not chosen yet (Q1) | Wrapped behind one client class so the provider can change |
-| Retrieval | Keyword or filtered search first; pgvector optional | Policies are few and small |
-| HTTP client | httpx | Calls to mock services, with timeouts |
-| Auth | Signed JWT in an httpOnly cookie, passwords hashed with argon2 (proposed) | Role claim: customer or reviewer |
-| Testing | pytest, pytest-asyncio if async, httpx test client | Real Postgres in tests |
-| Packaging | pyproject.toml with a lockfile (proposed: uv) | Pinned dependencies |
-| Lint and types | ruff, mypy (proposed) | Run in CI and before commits |
+| LLM | Groq, behind `agents/llm_client.py` | Exact model confirmed in Phase 2 after a structured-output and tool-calling check; Gemini may be added later behind the same wrapper |
+| Embeddings | NVIDIA embedding model, behind an embedder interface | Exact model and vector size confirmed in Phase 2; a local model can replace it |
+| Retrieval | Hybrid: PostgreSQL full-text search plus pgvector, fused with reciprocal rank fusion | Section 6.3 |
+| HTTP client | httpx | Calls to mock services and to the embedding API, with timeouts |
+| Auth | Signed JWT (PyJWT) in an httpOnly cookie, passwords hashed with argon2 | Role claim: customer or reviewer |
+| Testing | pytest, httpx test client | Real PostgreSQL test database in tests |
+| Packaging | `pyproject.toml` with exact pins, plus a lock file from `pip freeze --exclude-editable` | Committed |
+| Lint and types | ruff, mypy (strict), import-linter | Run before every task goes to review |
 
 ### 2.2 Frontend
 
 | Concern | Choice | Notes |
 | --- | --- | --- |
-| Framework | React with TypeScript (proposed: Vite) | Fixed by PRD: React |
-| Routing | React Router (proposed) | Role-guarded route groups |
-| Server state and polling | TanStack Query (proposed) | `refetchInterval` for 3 to 5 second polling |
-| API types | Generated from the backend OpenAPI schema (proposed) | Avoids hand-written drift |
-| Styling | CSS modules or Tailwind (proposed, pick one) | Match design.md |
-| Testing | Vitest and React Testing Library (proposed) | Component tests for status rendering |
+| Framework | React with TypeScript, built with Vite | Fixed by PRD: React |
+| Routing | React Router | Role-guarded route groups |
+| Server state and polling | TanStack Query | `refetchInterval` for 3 to 5 second polling |
+| API types | Generated from the backend OpenAPI schema | Avoids hand-written drift; generated files are never hand-edited |
+| Styling | Plain CSS with design tokens in `styles/tokens.css` | Matches design.md; no CSS framework |
+| Icons | Lucide | Outline set from design.md |
+| Testing | Vitest and React Testing Library | Component tests for status rendering |
 
 ### 2.3 Infrastructure
 
 | Concern | Choice |
 | --- | --- |
-| Local environment | Docker Compose (postgres, backend, mock_services, frontend) |
-| File storage | Docker volume mounted at the evidence path |
-| Configuration | Environment variables; `.env.example` committed, `.env` git-ignored |
+| Local environment (Phases 0 to 5) | Plain processes in separate terminals: backend on 8000, mock services on 8100, frontend on 5173; PostgreSQL installed locally |
+| Local environment (Phase 6) | Docker Compose (postgres with pgvector, backend, mock_services, frontend) |
+| File storage | A git-ignored local folder (`EVIDENCE_DIR`); a Docker volume mounted at the same path in Phase 6 |
+| Configuration | Environment variables; `.env.example` committed, `.env` git-ignored and never read by AI tools |
 
 ## 3. Repository layout
 
-One monorepo with clearly separated top-level folders.
+One monorepo with clearly separated top-level folders. The root is the project folder itself (there is no extra wrapper folder).
 
 ```
-customer-support-resolution-agent/
+<project root>/
 ├── docs/
 │   ├── prd.md
 │   ├── architecture.md
@@ -118,11 +134,11 @@ customer-support-resolution-agent/
 │   │   │       └── detail/            proposal, evidence, checklist, decision form
 │   │   ├── components/                shared UI: status chip, money text, timeline, layout shells
 │   │   ├── lib/                       formatters (display only), constants
-│   │   └── styles/
+│   │   └── styles/                    tokens.css and component styles
 │   ├── public/
 │   ├── package.json
 │   ├── vite.config.ts
-│   └── Dockerfile
+│   └── Dockerfile                     added in Phase 6
 │
 ├── backend/                           Python application (API + agents + workflow)
 │   ├── app/
@@ -152,13 +168,14 @@ customer-support-resolution-agent/
 │   │   │   └── clock.py               injectable clock
 │   │   │
 │   │   ├── services/                  business logic; the only place that decides
+│   │   │   ├── health_service.py      database and mock service checks (generic results only)
 │   │   │   ├── auth_service.py
 │   │   │   ├── ownership.py           ownership checks used by every service
 │   │   │   ├── eligibility.py         deterministic rules engine (prd section 7)
 │   │   │   ├── policy_params.py       rule parameter loading and version selection
 │   │   │   ├── ticket_service.py      ticket lifecycle and status updates
 │   │   │   ├── message_service.py     saved conversation and cards
-│   │   │   ├── evidence_service.py     upload validation, storage, access checks
+│   │   │   ├── evidence_service.py    upload validation, storage, access checks
 │   │   │   ├── proposal_service.py    immutable proposals, payload hash
 │   │   │   ├── approval_service.py    approvals, expiry, reviewer checks
 │   │   │   ├── refund_service.py      reserve, execute, verify, reconcile
@@ -171,15 +188,16 @@ customer-support-resolution-agent/
 │   │   │   ├── models/                SQLAlchemy models, one file per table group
 │   │   │   └── repositories/          queries; no business decisions
 │   │   │
-│   │   ├── clients/                   adapters to external systems (mocks in V1)
+│   │   ├── clients/                   adapters to external systems
 │   │   │   ├── payment_client.py      idempotent refund calls, status lookup
 │   │   │   ├── shipping_client.py
-│   │   │   └── ticketing_client.py
+│   │   │   ├── ticketing_client.py
+│   │   │   └── embedding_client.py    NVIDIA embedding API behind an embedder interface (Phase 2)
 │   │   │
 │   │   ├── policies/                  RAG support
 │   │   │   ├── documents/             synthetic policy files with versions
-│   │   │   ├── ingest.py              chunking and storing
-│   │   │   └── retrieval.py           version-filtered search with citations
+│   │   │   ├── ingest.py              chunking, embedding and storing
+│   │   │   └── retrieval.py           version-filtered hybrid search with citations
 │   │   │
 │   │   ├── tools/                     typed tools the agents may call
 │   │   │   ├── read_tools.py          get_order, get_return_status, get_payment_status,
@@ -190,14 +208,14 @@ customer-support-resolution-agent/
 │   │   │   └── results.py             structured success and failure results
 │   │   │
 │   │   ├── agents/                    LLM-facing code only
-│   │   │   ├── llm_client.py          provider wrapper, retries, call limits, cost logging
+│   │   │   ├── llm_client.py          Groq wrapper, retries, call limits, cost logging
 │   │   │   ├── prompts/               versioned prompt files
 │   │   │   ├── schemas.py             structured outputs (classification, evidence, proposal)
 │   │   │   ├── classifier.py
 │   │   │   ├── single_agent.py        V1 baseline
-│   │   │   ├── investigation_agent.py optional specialist
-│   │   │   ├── policy_agent.py        optional specialist
-│   │   │   └── resolution_agent.py    optional specialist
+│   │   │   ├── investigation_agent.py specialist (Phase 5)
+│   │   │   ├── policy_agent.py        specialist (Phase 5)
+│   │   │   └── resolution_agent.py    specialist (Phase 5)
 │   │   │
 │   │   └── workflows/                 LangGraph orchestration
 │   │       ├── state.py               typed workflow state
@@ -210,7 +228,8 @@ customer-support-resolution-agent/
 │   ├── migrations/                    Alembic versions
 │   ├── scripts/
 │   │   ├── seed_data.py               customers, reviewers, orders, returns, tickets
-│   │   └── ingest_policies.py
+│   │   ├── ingest_policies.py
+│   │   └── phase1_walkthrough.py      Phase 1 exit check
 │   ├── evals/
 │   │   ├── datasets/                  about 60 cases, with held-out split
 │   │   ├── run_evals.py
@@ -220,8 +239,9 @@ customer-support-resolution-agent/
 │   │   ├── integration/               API and database
 │   │   └── failure_scenarios/         timeouts, crashes, concurrency, injection
 │   ├── pyproject.toml
+│   ├── requirements.lock              pinned versions from pip freeze
 │   ├── alembic.ini
-│   └── Dockerfile
+│   └── Dockerfile                     added in Phase 6
 │
 ├── mock_services/                     separate FastAPI app simulating external systems
 │   ├── app/
@@ -230,9 +250,11 @@ customer-support-resolution-agent/
 │   │   ├── shipping/
 │   │   └── ticketing/
 │   ├── pyproject.toml
-│   └── Dockerfile
+│   └── Dockerfile                     added in Phase 6
 │
-├── docker-compose.yml
+├── .venv/                             project-local Python environment (git-ignored)
+├── evidence_store/                    uploaded evidence files (git-ignored)
+├── docker-compose.yml                 added in Phase 6
 ├── .env.example
 ├── .gitignore
 └── README.md
@@ -244,7 +266,7 @@ customer-support-resolution-agent/
 
 ```
 api/routers   ──►  services  ──►  db/repositories
-                      │       ──►  clients  ──►  mock_services
+                      │       ──►  clients  ──►  mock_services, embedding API
                       │       ──►  domain (pure)
 workflows/nodes ──►  tools ──►  services
 workflows/nodes ──►  agents (LLM calls)
@@ -259,10 +281,10 @@ agents ──►  tools (allowlisted only)
 - R-A5. No agent has `execute_approved_refund`. Execution is a code node in the workflow that calls `refund_service` directly after approval validation.
 - R-A6. Only `services/` write ticket status, and only through `domain/state_machines.py`.
 - R-A7. Customer-facing status text comes only from `domain/status_messages.py`.
-- R-A8. Every external call goes through `clients/` with a timeout and structured errors.
+- R-A8. Every external call goes through `clients/` with a timeout and structured errors. The one exception is the LLM provider, which is reached only through `agents/llm_client.py` with the same timeout and error rules. The embedding API is reached only through `clients/embedding_client.py`.
 - R-A9. `domain/` has no I/O and no imports from other app layers.
 
-Optional enforcement: an import-linter configuration that fails the build when these directions are violated (proposed).
+Enforcement: an import-linter configuration fails the build when these directions are violated.
 
 ## 5. Agents and workflow (inside the backend)
 
@@ -273,7 +295,8 @@ Optional enforcement: an import-linter configuration that fails the build when t
 | Authenticate, load user | Code | api deps, run start |
 | Classify complaint | LLM (structured output) | `agents/classifier.py` |
 | Gather order, return, payment facts | Code via tools (agent chooses which tools, allowlisted) | `tools/read_tools.py` |
-| Retrieve policy passages | Code via tool | `policies/retrieval.py` |
+| Embed the retrieval query | Embedding API through code | `clients/embedding_client.py` |
+| Retrieve policy passages (hybrid) | Code via tool | `policies/retrieval.py` |
 | Check missing information | Code (rules engine) | `services/eligibility.py` |
 | Run eligibility rules and compute amount | Code | `services/eligibility.py` |
 | Draft resolution proposal | LLM (structured output) | `agents/single_agent.py` |
@@ -300,7 +323,7 @@ classify (LLM)
 gather_facts (agent + read tools)
   │
   ▼
-retrieve_policy (tool)
+retrieve_policy (tool, hybrid search)
   │
   ▼
 run_rules (code)  ── outcome + reason codes + computed amount
@@ -338,7 +361,7 @@ run_rules (code)  ── outcome + reason codes + computed amount
 Notes:
 - `wait_for_approval` contains only the `interrupt()` call. All persistence happens in `save_proposal` before it, because an interrupted node restarts from its beginning when resumed.
 - Order-status tickets run the same graph but end after `run_rules` with an answer; they never reach `draft_proposal`.
-- The single-agent baseline implements `gather_facts` and `draft_proposal` as one tool-using agent. The optional specialist split replaces them with Investigation, Policy and Resolution agents, with the same inputs and outputs.
+- The single-agent baseline implements `gather_facts` and `draft_proposal` as one tool-using agent. The Phase 5 specialist split replaces them with Investigation, Policy and Resolution agents, with the same inputs and outputs.
 
 ### 5.3 Workflow state (typed)
 
@@ -360,7 +383,7 @@ State holds ids and small structured facts. Money truth lives in database tables
 
 ## 6. Database design
 
-PostgreSQL with two schemas: `app` (business tables, below) and `langgraph` (checkpointer tables, created by the library).
+PostgreSQL with two schemas: `app` (business tables, below) and `langgraph` (checkpointer tables, created by the library). The pgvector extension is enabled in the database.
 
 ### 6.1 Conventions
 - Primary keys: UUID. Human-readable `display_id` where users see ids (for example ORD102, TKT-102), unique.
@@ -369,8 +392,9 @@ PostgreSQL with two schemas: `app` (business tables, below) and `langgraph` (che
 - Enumerations: Postgres enums or text with CHECK constraints, mirrored by `domain/enums.py`.
 - Every table has `created_at`; mutable tables have `updated_at`.
 - Schema changes only through Alembic migrations.
+- Two databases are used locally: a dev database and a test database. Tests refuse to run if both URLs are the same.
 
-### 6.2 Tables
+### 6.2 Tables (16)
 
 | Table | Key columns | Notes |
 | --- | --- | --- |
@@ -381,17 +405,33 @@ PostgreSQL with two schemas: `app` (business tables, below) and `langgraph` (che
 | `returns` | id, order_id, status, requested_at, received_at, inspection_status | Status and inspection enums per PRD |
 | `tickets` | id, display_id, customer_id, order_id, category, status, summary, created_at, updated_at | Status set only by code |
 | `messages` | id, ticket_id, sender_role (`customer`, `agent`, `system`), body, card_type, card_payload (jsonb), attachment_id, created_at | The saved conversation |
-| `ticket_evidence` | id, ticket_id, kind, storage_key, original_name, content_type, size_bytes, sha256, created_at | File itself is on the volume |
+| `ticket_evidence` | id, ticket_id, kind, storage_key, original_name, content_type, size_bytes, sha256, created_at | File itself is in the evidence folder |
 | `ticket_notes` | id, ticket_id, author_id (reviewer), kind (`note`, `handled_manually`), body, created_at | Reviewer-only; not shown to customers |
-| `workflow_runs` | id, ticket_id, thread_id, status, started_at, completed_at, metrics (jsonb) | Metrics: model calls, tool calls, retries, latency, estimated cost |
+| `workflow_runs` | id, ticket_id, thread_id, status, started_at, completed_at, metrics (jsonb) | Metrics: model calls, embedding calls, tool calls, retries, latency, estimated cost |
 | `policy_documents` | id, document_key, version, category, effective_from, effective_to, source_uri, rule_params (jsonb) | Rule parameters per version |
-| `policy_chunks` | id, document_id, section_ref, content, embedding (optional vector), metadata (jsonb) | For citations |
+| `policy_chunks` | id, document_id, section_ref, content, metadata (jsonb); embedding and keyword-search columns added in Phase 2 (Section 6.3) | For citations |
 | `action_proposals` | id, run_id, action_type, payload (jsonb), payload_hash, status, created_at | Immutable payload |
 | `approvals` | id, proposal_id, status (`pending`, `approved`, `rejected`, `expired`, `superseded`), reviewer_id, decision, reason, expires_at, decided_at | Bound to one proposal |
 | `refund_operations` | id, order_id, return_id, proposal_id, amount_minor, currency, idempotency_key (unique), provider_reference, status, created_at, updated_at | The financial ledger |
 | `audit_events` | id, run_id, ticket_id, actor, event_type, redacted_payload (jsonb), created_at | Append-only |
 
-Gap found while writing this file: prd.md v1.3 defines a reviewer notes endpoint but lists no table for it. This architecture adds `ticket_notes`. The PRD table list should be patched to match (16 tables).
+`messages` and `audit_events` follow the redaction rules in Section 9: no raw prompts, credentials or stack traces.
+
+### 6.3 Hybrid retrieval storage (added by a Phase 2 migration)
+
+The Phase 1 migration creates `policy_chunks` without any embedding column, because the embedding model and its vector size are not confirmed until Phase 2. The Phase 2 migration adds:
+- `embedding`: a pgvector column whose size equals the chosen NVIDIA model's output size.
+- `search_vector`: a generated full-text search column over `content`, with a GIN index.
+- Columns or metadata recording the embedding model name used for each chunk.
+
+How retrieval works (`policies/retrieval.py`):
+1. Code selects the policy version for the order's purchase date (rule R12). Only chunks of that version are searched.
+2. Keyword search ranks the chunks with PostgreSQL full-text search.
+3. The query is embedded through `clients/embedding_client.py` and chunks are ranked by vector similarity. The policy set is small, so an exact scan is enough and no approximate index is needed.
+4. The two rankings are fused with reciprocal rank fusion. The fusion constant and the number of results are retrieval settings, not business thresholds.
+5. Results return the passage text plus its citation: document, version and section.
+6. If the embedding call fails, retrieval runs keyword-only, marks the result as degraded and logs it. This never changes an eligibility decision.
+Embedding models that distinguish queries from passages are called with the matching input type at query time and ingest time.
 
 ### 6.4 Key constraints and indexes
 
@@ -416,7 +456,7 @@ Gap found while writing this file: prd.md v1.3 defines a reviewer notes endpoint
 Order-status tickets, `not_eligible` and `waiting` tickets never appear. Flags: Expired (a previous approval expired), Reconciling (`unknown` or `pending_reconciliation`), Failed (`failed`), Escalated (with reason code).
 
 ### 6.6 Evidence files
-Stored on a Docker volume under a random `storage_key`. The database holds the metadata. Downloads go through the API, which checks ownership or reviewer role every time.
+Stored in the git-ignored evidence folder (`EVIDENCE_DIR`; a Docker volume in Phase 6) under a random `storage_key`. The database holds the metadata. Downloads go through the API, which checks ownership or reviewer role every time.
 
 ### 6.7 Seed data
 `scripts/seed_data.py` creates separate customer and reviewer users, orders, returns and tickets covering the PRD scenarios. It is the only source of demo amounts and dates; the UI reads everything from the API.
@@ -484,14 +524,16 @@ Error conventions: 401 not signed in; 403 wrong role; 404 for records the user d
 | `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` | auth | `auth_service` |
 | `GET /orders`, `GET /orders/{id}` | orders | `ownership` plus order queries, `shipping_client` |
 | `GET /tickets`, `GET /tickets/{id}` | tickets | `ticket_service` |
-| `POST /tickets` | tickets | `ticket_service` then `workflows.runner.start` |
-| `GET /tickets/{id}/messages`, `POST /tickets/{id}/messages` | messages | `message_service`, runner resume |
+| `POST /tickets` | tickets | `ticket_service`, then `workflows.runner.start` from Phase 2 (Phase 1 only persists the ticket) |
+| `GET /tickets/{id}/messages`, `POST /tickets/{id}/messages` | messages | `message_service`, runner resume (from Phase 2) |
 | `POST /tickets/{id}/evidence`, `GET /tickets/{id}/evidence/{eid}` | evidence | `evidence_service` |
 | `GET /runs/{id}`, `GET /runs/{id}/events` | runs | `run_service`, `audit_service` |
 | `GET /approvals`, `GET /approvals/{id}` | approvals | `queue_service`, `approval_service` |
 | `POST /approvals/{id}/decision` | approvals | `approval_service` then runner resume |
 | `POST /tickets/{id}/notes` | tickets | `ticket_service` (reviewer only) |
-| `GET /health` | health | database and mock service ping |
+| `GET /health` | health | `health_service` |
+
+`GET /health` runs `SELECT 1` against the database with a short connect timeout and calls the mock service's own `/health` (built from the scheme, host and port of `PAYMENT_SERVICE_URL`). It returns only `status` (`healthy` or `unhealthy`), `database` and `mock_service` (`ok` or `fail`), with HTTP 503 when unhealthy. It never returns URLs, credentials or exception text; the server logs only the exception class name.
 
 ### 8.3 Flow: customer creates a refund ticket
 
@@ -565,18 +607,19 @@ The frontend polls `GET /runs/{id}` and `GET /tickets/{id}` every 3 to 5 seconds
 
 ## 9. Security design
 
-- Authentication: login verifies an argon2 hash and sets a signed JWT in an httpOnly, SameSite cookie with short expiry. The frontend is served same-origin (through a dev proxy or reverse proxy) to keep cookie handling simple.
+- Authentication: login verifies an argon2 hash and sets a signed JWT in an httpOnly, SameSite cookie with short expiry. The frontend is served same-origin (through the Vite dev proxy locally) to keep cookie handling simple.
 - Authorization: role guard in routers, plus ownership and role checks inside services. The LLM never receives or supplies user ids.
 - Reviewer integrity: approval requires the reviewer role and a user id different from the ticket's customer.
-- Secrets: environment variables only. No real keys or customer data.
+- Secrets: environment variables only, loaded from a git-ignored `.env`. AI coding tools never read `.env`. No real keys or customer data. Keys that were ever shared in a chat are rotated.
+- Data sent to third parties: customer text, order facts and policy passages are sent to the Groq and NVIDIA APIs, so only synthetic data may be used. Prompts never contain secrets, password hashes or other users' data.
 - Evidence: type and size limits, random storage keys, access checked on every download, content treated as untrusted.
 - Prompt injection: customer text, file names and policy text are passed as quoted data; critical decisions are code; tool arguments are validated; privileged values are injected server-side.
-- Audit and logs: redaction function in `audit_service` removes sensitive fields; logs never contain prompts with secrets, stack traces for users, or card-like data.
+- Audit and logs: redaction function in `audit_service` removes sensitive fields; logs never contain prompts with secrets, stack traces for users, or card-like data. Health and error responses never include connection details.
 
 ## 10. Frontend architecture
 
 ### 10.1 Structure
-Feature folders under `frontend/src/features`, shared components under `components/`, one typed API client under `api/`. Customer and reviewer areas are separate route groups with separate layouts.
+Feature folders under `frontend/src/features`, shared components under `components/`, one typed API client under `api/`. Customer and reviewer areas are separate route groups with separate layouts. Visual tokens, components and motion follow design.md.
 
 ### 10.2 Routes
 
@@ -585,10 +628,10 @@ Feature folders under `frontend/src/features`, shared components under `componen
 | `/login` | public | Login |
 | `/` | customer | Dashboard |
 | `/orders` | customer | My orders |
-| `/complaints/new` | customer | Start a new complaint (category cards and chat) |
+| `/complaints/new` | customer | Start a new complaint (a plain form in Phase 1, category cards and chat from Phase 2) |
 | `/complaints` | customer | My complaints and conversation history |
 | `/complaints/:id` | customer | Ticket details (tabs: Overview, Chat, Evidence, Timeline) |
-| `/reviewer` | reviewer | Queue with tabs |
+| `/reviewer` | reviewer | Queue with tabs (a placeholder page until Phase 3) |
 | `/reviewer/:approvalId` | reviewer | Reviewer detail and decision |
 
 Route guards read `GET /auth/me`. A customer hitting a reviewer route, or the reverse, is redirected.
@@ -602,72 +645,85 @@ Route guards read `GET /auth/me`. A customer hitting a reviewer route, or the re
 
 ## 11. Configuration and deployment (local)
 
-### 11.1 Docker Compose services
+### 11.1 Running locally (Phases 0 to 5)
+
+| Process | How it runs | Port | Notes |
+| --- | --- | --- | --- |
+| PostgreSQL | Installed locally with pgvector | 5432 | Dev and test databases |
+| `backend` | uvicorn from the project `.venv`, with `--env-file .env` | 8000 | Migrations are run by hand with Alembic |
+| `mock_services` | uvicorn from the same `.venv` | 8100 | Payments, shipping, ticketing |
+| `frontend` | Vite dev server | 5173 | Proxies `/api` to the backend |
+
+The exact PowerShell commands live in memory.md section 9.
+
+### 11.2 Docker Compose (added in Phase 6)
 
 | Service | Image or build | Port | Notes |
 | --- | --- | --- | --- |
-| `postgres` | postgres (pgvector variant if used) | 5432 | Volume for data; healthcheck |
-| `backend` | `backend/Dockerfile` | 8000 | Runs migrations then the API; mounts evidence volume |
+| `postgres` | postgres with pgvector | 5432 | Volume for data; healthcheck |
+| `backend` | `backend/Dockerfile` | 8000 | Runs migrations then the API; mounts the evidence volume |
 | `mock_services` | `mock_services/Dockerfile` | 8100 | Payments, shipping, ticketing |
 | `frontend` | `frontend/Dockerfile` | 5173 or 3000 | Proxies `/api` to the backend |
 
-### 11.2 Environment variables (`.env.example`)
-`DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRY_MINUTES`, `EVIDENCE_DIR`, `PAYMENT_SERVICE_URL`, `SHIPPING_SERVICE_URL`, `TICKETING_SERVICE_URL`, `PROVIDER_TIMEOUT_SECONDS`, `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL`, `EMBEDDING_MODEL` (if used), `MAX_WORKFLOW_STEPS`, `MAX_MODEL_CALLS_PER_RUN`, `MAX_RETRIES`, `POLL_INTERVAL_HINT_SECONDS`.
+### 11.3 Environment variables (`.env.example`)
+`DATABASE_URL`, `TEST_DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRY_MINUTES`, `BACKEND_PORT`, `EVIDENCE_DIR`, `PAYMENT_SERVICE_URL`, `SHIPPING_SERVICE_URL`, `TICKETING_SERVICE_URL`, `PROVIDER_TIMEOUT_SECONDS`, `LLM_PROVIDER`, `GROQ_API_KEY`, `LLM_MODEL`, `EMBEDDING_PROVIDER`, `NVIDIA_API_KEY`, `EMBEDDING_MODEL`, `MAX_WORKFLOW_STEPS`, `MAX_MODEL_CALLS_PER_RUN`, `MAX_RETRIES`, `POLL_INTERVAL_HINT_SECONDS`.
 
 Numeric business thresholds (7 days, 48 hours, approval expiry, upload limits) are not environment variables; they live in versioned rule parameters in `policy_documents.rule_params` (prd section 7.2).
 
-### 11.3 Setup path
-One documented flow: copy `.env.example`, `docker compose up`, run migrations, run `seed_data.py` and `ingest_policies.py`, open the frontend. Another developer must be able to reproduce eval results from a fresh clone.
+### 11.4 Setup path
+Local path (Phases 0 to 5): create `.venv`, install the pinned dependencies, copy `.env.example` to `.env` and fill it in, create the dev and test databases with the pgvector extension, run migrations, run `seed_data.py` and (from Phase 2) `ingest_policies.py`, start the mock services, the backend and the frontend. Phase 6 replaces this with one `docker compose up` flow. Another developer must be able to reproduce eval results from a fresh clone.
 
 ## 12. Observability
 
 - Audit events for every significant step (actor, event type, redacted payload). The Timeline tab and `GET /runs/{id}/events` read from them.
-- `workflow_runs.metrics` stores model calls, tool calls, retries, active time, reviewer wait time and estimated cost per run.
+- `workflow_runs.metrics` stores model calls, embedding calls, tool calls, retries, active time, reviewer wait time and estimated cost per run.
 - Structured JSON logs with a request id and run id on every line.
-- A run's model and prompt versions are recorded for reproducibility.
+- A run's model, embedding model and prompt versions are recorded for reproducibility.
 
 ## 13. Testing and evaluation architecture
 
-- `tests/unit`: eligibility rules and boundaries, money helpers, state machines, status message templates, payload hashing, import-direction rules.
-- `tests/integration`: API plus real Postgres; ownership, roles, queue tabs, evidence rules.
-- `tests/failure_scenarios`: provider timeout, crash and restart, concurrent execution, duplicate requests, ticket update failure, expired approvals, prompt injection.
+- `tests/unit`: eligibility rules and boundaries, money helpers, state machines, status message templates, payload hashing, rank fusion with a stub embedder, import-direction rules.
+- `tests/integration`: API plus real PostgreSQL; ownership, roles, queue tabs, evidence rules, retrieval with version filtering.
+- `tests/failure_scenarios`: provider timeout, crash and restart, concurrent execution, duplicate requests, ticket update failure, expired approvals, embedding failure with keyword fallback, prompt injection.
+- Tests use `TEST_DATABASE_URL` only and refuse to run if it equals `DATABASE_URL`.
 - Fault injection through the payment mock admin endpoint; the clock is injectable (`domain/clock.py`).
 - `evals/`: dataset of about 60 cases with a held-out split; `run_evals.py` seeds a scenario, runs the workflow, supplies a simulated reviewer decision, then asserts on database and mock-provider state and expected ticket status and wording. Results are reported separately for human-assisted and fully automated resolution.
 - LLM judges may grade wording only; money and authorization use deterministic assertions.
-- LLM calls in tests use recorded or stubbed responses; live-model runs are limited to evals.
+- LLM and embedding calls in tests use recorded or stubbed responses; live-model runs are limited to evals.
 
 ## 14. Build order mapped to PRD phases
 
-| Phase | Folders mainly touched |
-| --- | --- |
-| 0 Design | docs only |
-| 1 Backend without LLM | `backend/app/domain`, `services`, `db`, `api`, `clients`, `migrations`, `scripts`, `mock_services`, `tests/unit`, `tests/integration` |
-| 2 Retrieval and first agent | `policies`, `tools`, `agents`, `workflows`, message and evidence services |
-| 3 Approval and safe refunds | `approval_service`, `refund_service`, `queue_service`, recovery in `run_service`, `tests/failure_scenarios` |
-| 4 Evaluation | `backend/evals`, baseline comparison |
-| 5 UI and docs | `frontend/`, README, demo recordings |
+| Phase | Backend folders mainly touched | Frontend slice |
+| --- | --- | --- |
+| 0 Decisions and setup | docs only, repository skeleton | none |
+| 1 Backend without LLM | `backend/app/domain`, `services`, `db`, `api`, `clients`, `migrations`, `scripts`, `mock_services`, `tests/unit`, `tests/integration` | After the backend exit check: scaffold, login, dashboard, orders, complaints, ticket details with evidence upload |
+| 2 Hybrid RAG and first agent | `policies`, `tools`, `agents`, `workflows`, `clients/embedding_client.py`, message and evidence services, Phase 2 migration | Chat screens, polling, timeline, customer status screens |
+| 3 Approval and safe refunds | `approval_service`, `refund_service`, `queue_service`, recovery in `run_service`, `tests/failure_scenarios` | Reviewer screens, remaining status screens, final resolution |
+| 4 Evaluation | `backend/evals` | Polish: motion, accessibility, mockup corrections |
+| 5 Specialist agents (optional) | `agents/investigation_agent.py`, `policy_agent.py`, `resolution_agent.py` | none |
+| 6 Docker and presentation | Dockerfiles, `docker-compose.yml`, README | Screenshots and demo recordings |
 
-Frontend work can start against the Phase 1 API using seeded data, but the full screens depend on the Phase 2 and 3 endpoints.
+## 15. Decisions and open items
 
-## 15. Decisions to confirm and known gaps
-
-Confirm (proposed, not fixed by the PRD):
-1. Vite and TypeScript, React Router, TanStack Query for the frontend.
-2. uv for Python packaging, ruff and mypy for checks.
-3. Sync SQLAlchemy with psycopg.
-4. JWT in an httpOnly cookie with argon2 password hashing.
+Confirmed by the owner (2026-10-22):
+1. Vite and TypeScript, React Router, TanStack Query, plain CSS with tokens for the frontend.
+2. A project-local `.venv` with pip and a pinned lock file (replacing uv); ruff, mypy (strict) and import-linter for checks.
+3. Synchronous SQLAlchemy with psycopg.
+4. JWT (PyJWT) in an httpOnly cookie with argon2 password hashing.
 5. Import-linter to enforce the layer rules.
 6. Agents run in-process inside the backend (no separate agent service) for V1.
+7. Groq for the LLM, NVIDIA for embeddings, hybrid retrieval, Docker in the last phase, frontend built alongside the backend.
 
-Open from the PRD: Q1 LLM provider and embedding model (the `llm_client.py` wrapper isolates this); 
+Open (resolved in Phase 2): the exact Groq model, and the exact NVIDIA embedding model with its vector size. The `llm_client.py` and `embedding_client.py` wrappers isolate both choices.
 
-Known gaps to patch in prd.md: add `ticket_notes` to the table list; state that `messages` and `audit_events` use the redaction rules above; confirm where reviewer notes appear in the reviewer detail screen.
+Process notes for the rules file (rules.md is changed only by the owner): S3 and D2 should be updated to name the embedding API and the dependencies approved so far (PyJWT, argon2-cffi, python-dotenv, uvicorn, psycopg).
 
 ## 16. Instructions for the AI coding tool
 
 - Follow the folder layout and layer rules exactly. If a change needs a new folder or breaks a dependency rule, ask first.
-- Put code in the layer it belongs to: rules in `services/eligibility.py`, status text in `domain/status_messages.py`, LLM calls only in `agents/`.
+- Put code in the layer it belongs to: rules in `services/eligibility.py`, status text in `domain/status_messages.py`, LLM calls only in `agents/`, the embedding API only in `clients/embedding_client.py`.
 - Never give an agent the refund execution path, a database session, or a user id parameter.
 - Use migrations for every schema change; never edit tables by hand.
+- Install packages only into the project `.venv`, and never read, print or edit `.env`.
 - Add or update tests with every service change; money, approval and idempotency code needs tests before it is considered done.
 - Build one phase at a time in the order in section 14, and keep tracker.md updated.
