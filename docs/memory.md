@@ -24,10 +24,10 @@ An AI support system for a fictional online electronics retailer. A customer sta
 | Item | State |
 | --- | --- |
 | Current phase | Phase 1 backend foundations |
-| Code written | P1-1 local-run skeleton and P1-2 validated settings |
-| Repository | P1-1 accepted by the owner; P1-2 awaiting live health verification |
-| Current focus | P1-2: settings review |
-| Blocked on | Owner live health check for P1-2 |
+| Code written | P1-1 local-run skeleton, P1-2 validated settings, and P1-3 domain package |
+| Repository | P1-1 and P1-2 accepted by the owner; P1-3 awaiting review |
+| Current focus | P1-3: domain package review |
+| Blocked on | Owner review for P1-3 |
 
 ## 3. What is finished so far
 
@@ -72,6 +72,8 @@ Important naming note: the repository contains one PRD file, `docs/prd.md`, and 
 | D-22 | Assumptions A1 to A12 in prd.md section 22 are confirmed as written | 2026-10-22 | Owner |
 | D-23 | Use one project-local `.venv` and pip with pinned packages and a committed `pip freeze` lockfile; this supersedes the uv packaging portion of D-18 | 2026-10-22 | Owner |
 | D-24 | Defer P1-F1 to P1-F6 until the Phase 1 backend exit check | 2026-10-22 | Owner |
+| D-25 | Run status `waiting` is not allowed. A ticket in `waiting` has a completed run; a later return-status change starts a new run and moves the ticket to investigating. The owner approved the ticket and run transition tables recorded for P1-3. | 2026-10-23 | Owner |
+| D-26 | `subtract_paise` may return zero but rejects negative results; refund and proposal amounts use `require_positive_amount`. | 2026-10-23 | Owner |
 
 ## 5. Confirmed assumptions
 
@@ -106,6 +108,9 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 - `docs/architecture.md` section 15: replace the open Q1 sentence near the end with the confirmed Groq and NVIDIA choices, and remove its pre-existing trailing whitespace in the approved P0-7 patch.
 - `docs/architecture.md` section 15: replace uv with the approved project-local `.venv` and pip packaging approach.
 - `docs/prd.md`: add the missing `ticket_notes` table reference described above.
+- `docs/prd.md` section 11.5: in the “Return in transit or inspection pending” row, make the run status `completed` only; `waiting` is not an API run status.
+- `docs/architecture.md`: add the owner-approved ticket and run transition tables implemented in `domain/state_machines.py`.
+- `docs/architecture.md`: document that retry after a failed refund is not defined for V1; `failed` and `escalated` are terminal ticket and run states.
 
 ## 7.. Next steps (in order)
 
@@ -155,3 +160,4 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 | 2026-10-21 | Initialized Git on `p0-10-repository-skeleton`, added the architecture folder skeleton with placeholders, added required ignore rules and a README stub, and recorded the approved Phase 1 deviations and frontend tasks. No application code, manifests or Docker files were added. |
 | 2026-10-22 | P1-1 local run skeleton reached REVIEW. The owner verified the live backend health endpoint as healthy with both database and mock-service components reporting `ok`. |
 | 2026-10-23 | P1-2 settings reached REVIEW. Added Pydantic settings loaded from the project-root environment file, with secrets redacted in settings representations and validation errors. Automated checks passed; awaiting the owner's live health check. |
+| 2026-10-23 | P1-3 domain package reached REVIEW. Added pure domain logic and tests, including owner-approved transition tables and an explicit tzdata pin for fresh Windows clones. All automated checks passed. |

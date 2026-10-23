@@ -72,8 +72,8 @@ Done when: a sample ticket resolves manually through the APIs with correct decis
 | ID | Task | Status | Depends on | Done when |
 | --- | --- | --- | --- | --- |
 | P1-1 | Docker Compose with postgres, backend skeleton and mock_services skeleton; `GET /health` | Done | P0-10 | `docker compose up` starts all; health check passes |
-| P1-2 | Settings loader and `.env.example` | REVIEW | P1-1 | App reads config from environment; no secrets committed |
-| P1-3 | `domain/`: enums, money helpers, state machines, injectable clock, status message templates | TODO | P1-2 | Unit tests for transitions, money, templates pass |
+| P1-2 | Settings loader and `.env.example` | Done  | P1-1 | App reads config from environment; no secrets committed |
+| P1-3 | `domain/`: enums, money helpers, state machines, injectable clock, status message templates | REVIEW | P1-2 | Unit tests for transitions, money, templates pass |
 | P1-4 | SQLAlchemy models and the first Alembic migration (all tables, constraints, indexes from architecture 6) | TODO | P1-3 | Migration applies on a clean database; constraint tests pass |
 | P1-5 | `seed_data.py`: separate customer and reviewer users, orders, returns, tickets; one consistent set of amounts | TODO | P1-4 | Seed runs repeatably; amounts match across entities |
 | P1-6 | Synthetic policy documents with `rule_params`; test that policy text and parameters agree | TODO | P1-4 | Test 24 passes |
@@ -181,3 +181,4 @@ Done when: a fresh clone runs by the documented setup and reproduces the eval nu
 | 2026-10-21 | P0-10 | Repository initialized on `p0-10-repository-skeleton`; architecture folders, package placeholders, `.gitignore` and README stub added. No application code, manifests or Docker files added. Structural checks and `git diff --check` passed; awaiting owner review. |
 | 2026-10-22 | P1-1 | Local backend and mock-service skeleton completed under the approved no-Docker deviation. `/health` checks the database and mock service without exposing secrets. Validation: 3 pytest tests passed (1 third-party deprecation warning); Ruff, strict mypy, and import-linter passed. Owner verified the live health endpoint as healthy. |
 | 2026-10-23 | P1-2 | Added validated Pydantic settings with an absolute project-root environment-file path, secret redaction, and health-service integration. Tests use monkeypatched environment values with file loading disabled. Validation: 20 pytest tests passed (1 third-party deprecation warning); Ruff, strict mypy, and import-linter passed. Awaiting owner live health check. |
+| 2026-10-23 | P1-3 | Added pure domain enums (only PRD-defined values), integer-paise helpers, approved refund/ticket/run state machines, fixed status messages, and injectable Asia/Kolkata clocks. Added a direct tzdata pin and strengthened the domain import boundary. Validation: 355 pytest tests passed (1 third-party deprecation warning); Ruff, strict mypy, import-linter, and `git diff --check` passed. |

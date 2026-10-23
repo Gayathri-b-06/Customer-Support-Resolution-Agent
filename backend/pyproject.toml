@@ -15,6 +15,7 @@ dependencies = [
     "pydantic-settings==2.16.1",
     "python-dotenv==1.2.4",
     "SQLAlchemy==2.1.6",
+    "tzdata==2026.5",
     "uvicorn==0.54.0",
 ]
 
@@ -44,12 +45,28 @@ files = ["app", "tests"]
 
 [tool.importlinter]
 root_package = "app"
+include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "domain is independent"
 type = "forbidden"
 source_modules = ["app.domain"]
-forbidden_modules = ["app.api", "app.services", "app.db", "app.clients", "app.agents", "app.workflows"]
+forbidden_modules = [
+    "app.api",
+    "app.services",
+    "app.db",
+    "app.clients",
+    "app.agents",
+    "app.workflows",
+    "app.config",
+    "app.schemas",
+    "app.tools",
+    "app.main",
+    "sqlalchemy",
+    "fastapi",
+    "httpx",
+    "psycopg",
+]
 
 [[tool.importlinter.contracts]]
 name = "agents cannot reach protected layers"
