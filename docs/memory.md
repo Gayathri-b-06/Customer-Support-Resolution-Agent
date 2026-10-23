@@ -161,3 +161,4 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 | 2026-10-22 | P1-1 local run skeleton reached REVIEW. The owner verified the live backend health endpoint as healthy with both database and mock-service components reporting `ok`. |
 | 2026-10-23 | P1-2 settings reached REVIEW. Added Pydantic settings loaded from the project-root environment file, with secrets redacted in settings representations and validation errors. Automated checks passed; awaiting the owner's live health check. |
 | 2026-10-23 | P1-3 domain package reached REVIEW. Added pure domain logic and tests, including owner-approved transition tables and an explicit tzdata pin for fresh Windows clones. All automated checks passed. |
+| 2026-10-23 | P1-3 enum follow-up added the approved complaint-category, approval-status, and reviewer-decision enums. P1-3 remains in REVIEW pending owner acceptance. |

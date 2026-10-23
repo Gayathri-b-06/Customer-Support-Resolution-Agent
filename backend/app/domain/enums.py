@@ -8,6 +8,25 @@ class Role(StrEnum):
     REVIEWER = "reviewer"
 
 
+class ComplaintCategory(StrEnum):
+    ORDER_STATUS = "order_status"
+    REFUND_REQUEST = "refund_request"
+    DAMAGED_ITEM = "damaged_item"
+
+
+class ApprovalStatus(StrEnum):
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    EXPIRED = "expired"
+    SUPERSEDED = "superseded"
+
+
+class ReviewerDecision(StrEnum):
+    APPROVE = "approve"
+    REJECT = "reject"
+
+
 class TicketStatus(StrEnum):
     RECEIVED = "received"
     INVESTIGATING = "investigating"

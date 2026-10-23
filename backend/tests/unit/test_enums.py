@@ -3,6 +3,8 @@
 from enum import StrEnum
 
 from app.domain.enums import (
+    ApprovalStatus,
+    ComplaintCategory,
     EligibilityOutcome,
     EvidenceKind,
     InspectionStatus,
@@ -11,6 +13,7 @@ from app.domain.enums import (
     ReasonCode,
     RefundOperationStatus,
     ReturnStatus,
+    ReviewerDecision,
     Role,
     RunStatus,
     TicketStatus,
@@ -23,6 +26,15 @@ def _values(enum_type: type[StrEnum]) -> set[str]:
 
 def test_domain_enums_match_prd_values() -> None:
     assert _values(Role) == {"customer", "reviewer"}
+    assert _values(ComplaintCategory) == {"order_status", "refund_request", "damaged_item"}
+    assert _values(ApprovalStatus) == {
+        "pending",
+        "approved",
+        "rejected",
+        "expired",
+        "superseded",
+    }
+    assert _values(ReviewerDecision) == {"approve", "reject"}
     assert _values(TicketStatus) == {
         "received",
         "investigating",
