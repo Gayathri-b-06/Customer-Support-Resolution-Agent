@@ -76,7 +76,7 @@ Done when: a sample ticket resolves manually through the APIs with correct decis
 | P1-3 | `domain/`: enums, money helpers, state machines, injectable clock, status message templates | Done | P1-2 | Unit tests for transitions, money, templates pass |
 | P1-4 | SQLAlchemy models and the first Alembic migration (all tables, constraints, indexes from architecture 6) | Done | P1-3 | 16-table `app` schema, migration upgrade/downgrade and constraint tests pass on the guarded local test database; no dev migration applied |
 | P1-5 | `seed_data.py`: separate customer and reviewer users, orders, returns, tickets; one consistent set of amounts | Done| P1-4 | Seed runs repeatably; amounts match across entities |
-| P1-6 | Synthetic policy documents with `rule_params`; test that policy text and parameters agree | TODO | P1-4 | Test 24 passes |
+| P1-6 | Synthetic policy documents with `rule_params`; test that policy text and parameters agree | REVIEW | P1-4 | Test 24 passes |
 | P1-7 | Eligibility rules engine (R1 to R15), outcomes and reason codes | TODO | P1-3, P1-6 | Rule tests 1 to 25 that apply to the engine pass, including boundaries |
 | P1-8 | Auth: login, logout, me; roles; argon2; JWT cookie | TODO | P1-4 | Login works for the seeded customer and reviewer; wrong role is blocked |
 | P1-9 | Ownership service and non-disclosing 404 | TODO | P1-8 | Test 27 passes for tickets and orders |
@@ -185,3 +185,4 @@ Done when: a fresh clone runs by the documented setup and reproduces the eval nu
 | 2026-10-23 | P1-3 follow-up | Added the approved complaint-category, approval-status, and reviewer-decision enums with exact-value tests. P1-3 remains in REVIEW. |
 | 2026-10-24 | P1-4 | Added typed SQLAlchemy models, an initial Alembic migration, and guarded real-PostgreSQL tests for migration and constraints. Validation: 379 pytest tests passed (1 third-party deprecation warning); Ruff, strict mypy, import-linter, and `git diff --check` passed. P1-4 is in REVIEW; no dev migration was applied. |
 | 2026-10-25 | P1-5 | Added repeatable synthetic seed data, fake Argon2-hashed demo accounts, and guarded real-PostgreSQL seed tests. The seed uses Kolkata calendar dates for return-window boundaries and exact timestamps for damage boundaries. Validation: 392 pytest tests passed (1 third-party deprecation warning); Ruff, strict mypy, import-linter, and `git diff --check` passed. P1-5 is in REVIEW; the dev database was not seeded. |
+| 2026-10-25 | P1-6 | Added versioned synthetic policy documents, pure text/parameter consistency checks for PRD test 24, and guarded policy-ingest tests. No development database ingest was run. Validation pending final full-suite checks. |

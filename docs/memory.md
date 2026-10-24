@@ -78,6 +78,7 @@ Important naming note: the repository contains one PRD file, `docs/prd.md`, and 
 | D-28 | Alembic keeps its version table in `app`; the initial migration downgrade removes its tables, trigger and function but leaves the empty `app` schema for Alembic bookkeeping. | 2026-10-24 | Owner |
 | D-29 | P1-5 may seed ticket statuses directly as a seed-only exception while ticket services do not yet exist; no test treats this as service behavior. | 2026-10-25 | Owner |
 | D-30 | P1-7 will use `tickets.created_at` as the damage-report time for its deterministic eligibility facts. | 2026-10-25 | Owner |
+| D-31 | Phase 2 retrieval for damaged-item tickets should also retrieve the `exceptions-human-review` policy document. | 2026-10-25 | Owner |
 
 ## 5. Confirmed assumptions
 
@@ -171,3 +172,4 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 | 2026-10-23 | P1-3 enum follow-up added the approved complaint-category, approval-status, and reviewer-decision enums. P1-3 remains in REVIEW pending owner acceptance. |
 | 2026-10-24 | P1-4 reached REVIEW. Added the initial typed `app` schema migration and guarded `csra_test` migration/constraint tests; no migration was applied to the dev database. |
 | 2026-10-25 | P1-5 reached REVIEW. Added repeatable synthetic seed data and Argon2 password helpers. Seed tests ran only on guarded `csra_test`; no seed was run on the dev database. |
+| 2026-10-25 | P1-6 reached REVIEW. Added synthetic versioned policy documents, pure policy consistency checks, and guarded policy-ingest tests. The dev database was not ingested. |
