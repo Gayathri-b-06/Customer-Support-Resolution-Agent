@@ -29,7 +29,13 @@ def _safe_test_database_url() -> str:
         raise pytest.UsageError("TEST_DATABASE_URL must be set")
 
     test_url = test_database_url.get_secret_value()
-    if test_url == settings.database_url.get_secret_value():
+    _validate_test_database_url(test_url, settings.database_url.get_secret_value())
+    return test_url
+
+
+def _validate_test_database_url(test_url: str, database_url: str) -> None:
+    """Reject unsafe test targets without including either URL in an error message."""
+    if test_url == database_url:
         raise pytest.UsageError("TEST_DATABASE_URL must not equal DATABASE_URL")
 
     parsed_test_url = make_url(test_url)
@@ -38,8 +44,6 @@ def _safe_test_database_url() -> str:
         raise pytest.UsageError("TEST_DATABASE_URL database name must contain 'test'")
     if parsed_test_url.host not in LOCAL_DATABASE_HOSTS:
         raise pytest.UsageError("TEST_DATABASE_URL host must be local")
-
-    return test_url
 
 
 @dataclass(frozen=True)

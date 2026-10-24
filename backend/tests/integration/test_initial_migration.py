@@ -24,7 +24,7 @@ from app.domain.enums import (
     RunStatus,
     TicketStatus,
 )
-from tests.integration.conftest import MigrationControl
+from tests.integration.conftest import MigrationControl, _validate_test_database_url
 
 pytestmark = pytest.mark.integration
 
@@ -165,6 +165,7 @@ def _insert_refund(
     return_id: UUID | None = None,
     amount_minor: int = 249900,
     currency: str = "INR",
+    status: str = "created",
 ) -> None:
     connection.execute(
         text(
@@ -174,7 +175,7 @@ def _insert_refund(
             )
             VALUES (
                 :order_id, :return_id, :proposal_id, :amount_minor, :currency, :idempotency_key,
-                'created'
+                :status
             )
             """
         ),
@@ -185,6 +186,7 @@ def _insert_refund(
             "amount_minor": amount_minor,
             "currency": currency,
             "idempotency_key": idempotency_key,
+            "status": status,
         },
     )
 
@@ -312,6 +314,28 @@ def test_database_rejects_second_active_refund_for_a_return(migrated_engine: Eng
             _insert_refund(connection, graph, idempotency_key="second-active-key")
 
 
+@pytest.mark.parametrize("terminal_status", ["failed", "cancelled"])
+def test_database_allows_new_refund_after_a_terminal_refund(
+    migrated_engine: Engine, terminal_status: str
+) -> None:
+    with migrated_engine.begin() as connection:
+        graph = _insert_graph(connection)
+        _insert_refund(
+            connection,
+            graph,
+            idempotency_key=f"{terminal_status}-refund-key",
+            status=terminal_status,
+        )
+        _insert_refund(connection, graph, idempotency_key="replacement-refund-key")
+
+        refund_count = connection.execute(
+            text("SELECT count(*) FROM app.refund_operations WHERE return_id = :return_id"),
+            {"return_id": graph["return_id"]},
+        ).scalar_one()
+
+    assert refund_count == 2
+
+
 @pytest.mark.parametrize("amount_minor", [0, -1])
 def test_refund_operations_require_positive_amount(
     migrated_engine: Engine, amount_minor: int
@@ -417,6 +441,42 @@ def test_database_blocks_action_proposal_payload_changes(migrated_engine: Engine
             )
 
 
+def test_database_blocks_action_proposal_hash_changes(migrated_engine: Engine) -> None:
+    with migrated_engine.begin() as connection:
+        graph = _insert_graph(connection)
+        with pytest.raises(DatabaseError):
+            connection.execute(
+                text("UPDATE app.action_proposals SET payload_hash = :payload_hash WHERE id = :id"),
+                {"id": graph["proposal_id"], "payload_hash": "c" * 64},
+            )
+
+
+def test_database_allows_action_proposal_status_updates(migrated_engine: Engine) -> None:
+    with migrated_engine.begin() as connection:
+        graph = _insert_graph(connection)
+        connection.execute(
+            text("UPDATE app.action_proposals SET status = 'reviewed' WHERE id = :id"),
+            {"id": graph["proposal_id"]},
+        )
+        status = connection.execute(
+            text("SELECT status FROM app.action_proposals WHERE id = :id"),
+            {"id": graph["proposal_id"]},
+        ).scalar_one()
+
+    assert status == "reviewed"
+
+
+def test_delivered_order_allows_a_missing_delivered_at(migrated_engine: Engine) -> None:
+    with migrated_engine.begin() as connection:
+        graph = _insert_graph(connection)
+        delivered_at = connection.execute(
+            text("SELECT delivered_at FROM app.orders WHERE id = :id"),
+            {"id": graph["order_id"]},
+        ).scalar_one()
+
+    assert delivered_at is None
+
+
 def test_database_rejects_orphan_foreign_keys(migrated_engine: Engine) -> None:
     with migrated_engine.begin() as connection:
         with pytest.raises(IntegrityError):
@@ -424,3 +484,30 @@ def test_database_rejects_orphan_foreign_keys(migrated_engine: Engine) -> None:
                 text("INSERT INTO app.customers (user_id, name) VALUES (:user_id, 'Orphan')"),
                 {"user_id": uuid4()},
             )
+
+
+@pytest.mark.parametrize(
+    ("test_database_url", "database_url", "error_message"),
+    [
+        (
+            "postgresql+psycopg://user:synthetic@localhost:5432/csra_test",
+            "postgresql+psycopg://user:synthetic@localhost:5432/csra_test",
+            "must not equal",
+        ),
+        (
+            "postgresql+psycopg://user:synthetic@localhost:5432/csra",
+            "postgresql+psycopg://user:synthetic@localhost:5432/support_agent",
+            "must contain 'test'",
+        ),
+        (
+            "postgresql+psycopg://user:synthetic@example.test:5432/csra_test",
+            "postgresql+psycopg://user:synthetic@localhost:5432/support_agent",
+            "host must be local",
+        ),
+    ],
+)
+def test_test_database_guard_rejects_unsafe_configuration(
+    test_database_url: str, database_url: str, error_message: str
+) -> None:
+    with pytest.raises(pytest.UsageError, match=error_message):
+        _validate_test_database_url(test_database_url, database_url)
