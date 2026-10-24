@@ -76,6 +76,8 @@ Important naming note: the repository contains one PRD file, `docs/prd.md`, and 
 | D-26 | `subtract_paise` may return zero but rejects negative results; refund and proposal amounts use `require_positive_amount`. | 2026-10-23 | Owner |
 | D-27 | P1-4 integration tests load `TEST_DATABASE_URL` through the project Settings, reject unsafe targets before resetting only the test `app` schema, and never print either database URL. | 2026-10-24 | Owner |
 | D-28 | Alembic keeps its version table in `app`; the initial migration downgrade removes its tables, trigger and function but leaves the empty `app` schema for Alembic bookkeeping. | 2026-10-24 | Owner |
+| D-29 | P1-5 may seed ticket statuses directly as a seed-only exception while ticket services do not yet exist; no test treats this as service behavior. | 2026-10-25 | Owner |
+| D-30 | P1-7 will use `tickets.created_at` as the damage-report time for its deterministic eligibility facts. | 2026-10-25 | Owner |
 
 ## 5. Confirmed assumptions
 
@@ -131,7 +133,9 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 - Backend lint: `Push-Location backend; ..\.venv\Scripts\python.exe -m ruff check .; Pop-Location`
 - Backend type check: `Push-Location backend; ..\.venv\Scripts\python.exe -m mypy app tests; Pop-Location`
 - Backend import layers: `Push-Location backend; ..\.venv\Scripts\lint-imports.exe; Pop-Location`
-- Seeded demo accounts: _not yet created_. Record the emails here (never passwords with real value; use the documented fake ones).
+- Seed development data (owner-run only): `Push-Location backend; ..\.venv\Scripts\python.exe -m scripts.seed_data; Pop-Location`
+- Seeded fake demo accounts: `ananya.customer@example.test` / `FakeCustomerOne!2026`, `bharat.customer@example.test` / `FakeCustomerTwo!2026`, and `reena.reviewer@example.test` / `FakeReviewer!2026`. These are synthetic demo passwords only, never real credentials.
+- Seed limitation: the get-or-create seed never refreshes an existing row, so a later re-run preserves its original dates.
 - Eval results: _none yet_. Record measured numbers only.
 
 ## 10. Owner preferences that affect the work
@@ -166,3 +170,4 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 | 2026-10-23 | P1-3 domain package reached REVIEW. Added pure domain logic and tests, including owner-approved transition tables and an explicit tzdata pin for fresh Windows clones. All automated checks passed. |
 | 2026-10-23 | P1-3 enum follow-up added the approved complaint-category, approval-status, and reviewer-decision enums. P1-3 remains in REVIEW pending owner acceptance. |
 | 2026-10-24 | P1-4 reached REVIEW. Added the initial typed `app` schema migration and guarded `csra_test` migration/constraint tests; no migration was applied to the dev database. |
+| 2026-10-25 | P1-5 reached REVIEW. Added repeatable synthetic seed data and Argon2 password helpers. Seed tests ran only on guarded `csra_test`; no seed was run on the dev database. |
