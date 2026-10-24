@@ -31,6 +31,9 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
+markers = [
+    "integration: uses the guarded local PostgreSQL test database",
+]
 
 [tool.ruff]
 target-version = "py312"

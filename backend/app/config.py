@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     )
 
     database_url: SecretStr
+    test_database_url: SecretStr | None = None
     jwt_secret: SecretStr
     jwt_expiry_minutes: PositiveInteger
     evidence_dir: Path

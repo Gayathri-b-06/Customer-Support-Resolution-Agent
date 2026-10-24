@@ -24,10 +24,10 @@ An AI support system for a fictional online electronics retailer. A customer sta
 | Item | State |
 | --- | --- |
 | Current phase | Phase 1 backend foundations |
-| Code written | P1-1 local-run skeleton, P1-2 validated settings, and P1-3 domain package |
-| Repository | P1-1 and P1-2 accepted by the owner; P1-3 awaiting review |
-| Current focus | P1-3: domain package review |
-| Blocked on | Owner review for P1-3 |
+| Code written | P1-1 local-run skeleton, P1-2 validated settings, P1-3 domain package, and P1-4 schema migration |
+| Repository | P1-1 to P1-3 accepted by the owner; P1-4 awaiting review |
+| Current focus | P1-4: models and first migration review |
+| Blocked on | Owner review for P1-4 |
 
 ## 3. What is finished so far
 
@@ -74,6 +74,8 @@ Important naming note: the repository contains one PRD file, `docs/prd.md`, and 
 | D-24 | Defer P1-F1 to P1-F6 until the Phase 1 backend exit check | 2026-10-22 | Owner |
 | D-25 | Run status `waiting` is not allowed. A ticket in `waiting` has a completed run; a later return-status change starts a new run and moves the ticket to investigating. The owner approved the ticket and run transition tables recorded for P1-3. | 2026-10-23 | Owner |
 | D-26 | `subtract_paise` may return zero but rejects negative results; refund and proposal amounts use `require_positive_amount`. | 2026-10-23 | Owner |
+| D-27 | P1-4 integration tests load `TEST_DATABASE_URL` through the project Settings, reject unsafe targets before resetting only the test `app` schema, and never print either database URL. | 2026-10-24 | Owner |
+| D-28 | Alembic keeps its version table in `app`; the initial migration downgrade removes its tables, trigger and function but leaves the empty `app` schema for Alembic bookkeeping. | 2026-10-24 | Owner |
 
 ## 5. Confirmed assumptions
 
@@ -111,6 +113,7 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 - `docs/prd.md` section 11.5: in the “Return in transit or inspection pending” row, make the run status `completed` only; `waiting` is not an API run status.
 - `docs/architecture.md`: add the owner-approved ticket and run transition tables implemented in `domain/state_machines.py`.
 - `docs/architecture.md`: document that retry after a failed refund is not defined for V1; `failed` and `escalated` are terminal ticket and run states.
+- `docs/architecture.md` section 6.2: add `orders.shipment_status` (`processing`, `in_transit`, `delivered`) and nullable `orders.estimated_delivery`, as required by PRD section 10.
 
 ## 7.. Next steps (in order)
 
@@ -162,3 +165,4 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 | 2026-10-23 | P1-2 settings reached REVIEW. Added Pydantic settings loaded from the project-root environment file, with secrets redacted in settings representations and validation errors. Automated checks passed; awaiting the owner's live health check. |
 | 2026-10-23 | P1-3 domain package reached REVIEW. Added pure domain logic and tests, including owner-approved transition tables and an explicit tzdata pin for fresh Windows clones. All automated checks passed. |
 | 2026-10-23 | P1-3 enum follow-up added the approved complaint-category, approval-status, and reviewer-decision enums. P1-3 remains in REVIEW pending owner acceptance. |
+| 2026-10-24 | P1-4 reached REVIEW. Added the initial typed `app` schema migration and guarded `csra_test` migration/constraint tests; no migration was applied to the dev database. |

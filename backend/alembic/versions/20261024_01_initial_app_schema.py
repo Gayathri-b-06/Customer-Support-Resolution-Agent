@@ -412,4 +412,3 @@ def downgrade() -> None:
     op.drop_table("orders", schema=APP_SCHEMA)
     op.drop_table("customers", schema=APP_SCHEMA)
     op.drop_table("users", schema=APP_SCHEMA)
-    op.execute("DROP SCHEMA app")
