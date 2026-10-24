@@ -73,7 +73,7 @@ Done when: a sample ticket resolves manually through the APIs with correct decis
 | --- | --- | --- | --- | --- |
 | P1-1 | Docker Compose with postgres, backend skeleton and mock_services skeleton; `GET /health` | Done | P0-10 | `docker compose up` starts all; health check passes |
 | P1-2 | Settings loader and `.env.example` | Done  | P1-1 | App reads config from environment; no secrets committed |
-| P1-3 | `domain/`: enums, money helpers, state machines, injectable clock, status message templates | REVIEW | P1-2 | Unit tests for transitions, money, templates pass |
+| P1-3 | `domain/`: enums, money helpers, state machines, injectable clock, status message templates | Done | P1-2 | Unit tests for transitions, money, templates pass |
 | P1-4 | SQLAlchemy models and the first Alembic migration (all tables, constraints, indexes from architecture 6) | TODO | P1-3 | Migration applies on a clean database; constraint tests pass |
 | P1-5 | `seed_data.py`: separate customer and reviewer users, orders, returns, tickets; one consistent set of amounts | TODO | P1-4 | Seed runs repeatably; amounts match across entities |
 | P1-6 | Synthetic policy documents with `rule_params`; test that policy text and parameters agree | TODO | P1-4 | Test 24 passes |
