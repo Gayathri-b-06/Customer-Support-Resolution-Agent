@@ -14,6 +14,7 @@ from app.config import Settings, get_settings
 from app.db.models.models import User
 from app.db.repositories import user_repository
 from app.db.session import get_database_engine
+from app.domain.clock import Clock, SystemClock
 from app.domain.enums import Role
 from app.services.auth_service import AUTH_COOKIE_NAME, InvalidAuthTokenError, decode_access_token
 from app.services.ownership import CustomerProfileMissingError, customer_for_user
@@ -35,6 +36,11 @@ def get_db_session() -> Iterator[Session]:
 
 def get_app_settings() -> Settings:
     return get_settings()
+
+
+def get_clock() -> Clock:
+    """Provide the system clock; tests can replace it with a fixed clock."""
+    return SystemClock()
 
 
 def get_current_user(

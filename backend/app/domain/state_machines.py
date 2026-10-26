@@ -112,6 +112,11 @@ RESERVED_REFUND_STATUSES = frozenset(
 )
 
 
+def initial_ticket_status() -> TicketStatus:
+    """Return the only status used when a customer first creates a ticket."""
+    return TicketStatus.RECEIVED
+
+
 def transition_refund_operation(
     current_status: RefundOperationStatus, next_status: RefundOperationStatus
 ) -> RefundOperationStatus:

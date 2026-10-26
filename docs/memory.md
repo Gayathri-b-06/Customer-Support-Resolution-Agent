@@ -3,7 +3,7 @@
 Owner: Gayathri Bura
 Purpose of this file: the project's running memory. It records what is finished, what was decided and why, what is still open, and where we are now, so the AI tool can pick up the project in any session without re-asking. Tasks live in tracker.md; rules live in rules.md.
 
-Last updated: 2026-10-26
+Last updated: 2026-10-27
 
 ---
 
@@ -24,10 +24,10 @@ An AI support system for a fictional online electronics retailer. A customer sta
 | Item | State |
 | --- | --- |
 | Current phase | Phase 1 backend foundations |
-| Code written | P1-1 through P1-9: backend foundations, eligibility facts and engine, authentication, and ownership checks |
-| Repository | P1-6, P1-7, and P1-8 owner-marked Done |
-| Current focus | P1-9: shared ownership service and non-disclosing 404 responses, awaiting owner review |
-| Blocked on | Owner review of P1-9 |
+| Code written | P1-1 through P1-10: backend foundations, eligibility, authentication, ownership, orders, and tickets |
+| Repository | P1-6 through P1-9 owner-marked Done |
+| Current focus | P1-10: orders and tickets endpoints, awaiting owner review |
+| Blocked on | Owner review of P1-10 |
 
 ## 3. What is finished so far
 
@@ -122,6 +122,8 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 - README: document that V1 login has no rate limiting or account lockout.
 - Later auth task: add an Origin check or CSRF token for state-changing requests; `SameSite=Lax` is the V1 cookie setting.
 - Phase 3 decision: whether reviewers may access tickets, evidence, and orders. Until then, reviewers get 403 on customer routes.
+- P1-10 documentation proposal: clarify that a repeated ticket submission creates a separate ticket in V1; submission idempotency is not implemented.
+- P1-10 documentation proposal: update `docs/architecture.md` order-read flow to say P1-10 returns stored shipment status and estimated-delivery fields; live shipping-service reads are a later integration decision.
 
 ## 8. Session log
 
@@ -129,6 +131,7 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 | --- | --- | --- |
 | 2026-10-26 | P1-8 | Added auth endpoints, database-loaded role guards, fixed HS256 JWT validation, secure-configurable httpOnly cookie, structured errors, and guarded auth integration tests. PostgreSQL integration suite passed: 84 tests. Full suite passed: 515 tests from backend and project root; each reported one Starlette/httpx deprecation warning. Ruff, strict mypy, import-linter, and `git diff --check` passed. Test DB was local `csra_test`; `.env` was not read. P1-8 is in REVIEW, not DONE. |
 | 2026-10-26 | P1-9 | Added shared customer ownership queries/services for orders, tickets, evidence, and messages; a per-request customer-profile dependency; fixed non-disclosing 404s; and eligibility-loader integration through the shared service. Test settings supplied the guarded local PostgreSQL test target without putting its URL in commands or output. Full suite: 535 passed from backend and root (1 Starlette/httpx warning each); Ruff `check .`, mypy, import-linter, and `git diff --check` passed. P1-9 is in REVIEW, not DONE. |
+| 2026-10-27 | P1-10 | Added customer-only order and ticket reads, ticket creation with the first customer message in one transaction, fixed-clock timestamps, numeric display-ID allocation and narrow collision retries. Guarded PostgreSQL tests cover ownership, customer-only totals, validation, rollback and retry behavior. Both full suites passed: 549 tests each, with 7 framework warnings each; Ruff, strict mypy, import-linter and diff-check passed. Timestamp-format and test-count corrections are recorded in `docs/system-failures.md`. P1-10 is in REVIEW, not DONE. |
 
 ## 7.. Next steps (in order)
 

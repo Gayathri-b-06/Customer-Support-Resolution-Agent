@@ -1,0 +1,115 @@
+"""Customer ticket list, detail, and creation endpoints."""
+
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query, status
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_clock, get_db_session, get_signed_in_customer_id, require_customer
+from app.db.models.models import Ticket
+from app.domain.clock import Clock
+from app.domain.enums import EvidenceKind, TicketStatus
+from app.domain.status_messages import StatusMessageError, customer_status_message
+from app.schemas.tickets import (
+    EvidenceSummary,
+    TicketCreateRequest,
+    TicketCreateResponse,
+    TicketDetailResponse,
+    TicketListItem,
+    TicketListResponse,
+)
+from app.services import ticket_service
+
+
+def build_tickets_router() -> APIRouter:
+    router = APIRouter(
+        prefix="/tickets", tags=["tickets"], dependencies=[Depends(require_customer)]
+    )
+
+    @router.get("", response_model=TicketListResponse)
+    def list_tickets(
+        status_filter: TicketStatus | None = Query(default=None, alias="status"),
+        limit: int = Query(default=20, ge=1, le=100),
+        offset: int = Query(default=0, ge=0),
+        session: Session = Depends(get_db_session),
+        customer_id: UUID = Depends(get_signed_in_customer_id),
+    ) -> TicketListResponse:
+        rows, total = ticket_service.list_tickets(
+            session,
+            customer_id,
+            limit,
+            offset,
+            status_filter.value if status_filter is not None else None,
+        )
+        return TicketListResponse(
+            items=[
+                _ticket_list_item(ticket, order_display_id)
+                for ticket, order_display_id in rows
+            ],
+            total=total,
+            limit=limit,
+            offset=offset,
+        )
+
+    @router.post("", response_model=TicketCreateResponse, status_code=status.HTTP_201_CREATED)
+    def create_ticket(
+        body: TicketCreateRequest,
+        session: Session = Depends(get_db_session),
+        customer_id: UUID = Depends(get_signed_in_customer_id),
+        clock: Clock = Depends(get_clock),
+    ) -> TicketCreateResponse:
+        ticket, order_display_id = ticket_service.create_ticket(
+            session,
+            customer_id,
+            body.category,
+            body.order_id,
+            body.message,
+            clock,
+        )
+        return TicketCreateResponse(
+            display_id=ticket.display_id,
+            category=ticket.category,  # type: ignore[arg-type]
+            status=ticket.status,  # type: ignore[arg-type]
+            status_text=customer_status_message(TicketStatus(ticket.status)),
+            summary=ticket.summary or "",
+            order_id=order_display_id,
+            created_at=ticket.created_at,
+            updated_at=ticket.updated_at,
+        )
+
+    @router.get("/{display_id}", response_model=TicketDetailResponse)
+    def get_ticket(
+        display_id: str,
+        session: Session = Depends(get_db_session),
+        customer_id: UUID = Depends(get_signed_in_customer_id),
+    ) -> TicketDetailResponse:
+        ticket, order_display_id, counts = ticket_service.get_ticket(
+            session, customer_id, display_id
+        )
+        base = _ticket_list_item(ticket, order_display_id)
+        return TicketDetailResponse(
+            **base.model_dump(),
+            evidence=[
+                EvidenceSummary(kind=EvidenceKind(kind), count=count)
+                for kind, count in sorted(counts.items())
+            ],
+        )
+
+    return router
+
+
+def _ticket_list_item(ticket: Ticket, order_display_id: str) -> TicketListItem:
+    try:
+        status_text = customer_status_message(TicketStatus(ticket.status))
+    except StatusMessageError:
+        status_text = None
+    return TicketListItem(
+        display_id=ticket.display_id,
+        category=ticket.category,  # type: ignore[arg-type]
+        status=ticket.status,  # type: ignore[arg-type]
+        status_text=status_text,
+        summary=ticket.summary,
+        order_id=order_display_id,
+        created_at=ticket.created_at,
+        updated_at=ticket.updated_at,
+    )

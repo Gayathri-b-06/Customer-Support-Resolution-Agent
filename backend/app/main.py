@@ -14,6 +14,8 @@ from app.api.errors import (
 )
 from app.api.routers.auth import build_auth_router
 from app.api.routers.health import build_health_router
+from app.api.routers.orders import build_orders_router
+from app.api.routers.tickets import build_tickets_router
 from app.services.health_service import HealthChecker, check_dependencies
 from app.services.ownership import NotFoundError
 
@@ -27,6 +29,8 @@ def create_app(health_checker: HealthChecker = check_dependencies) -> FastAPI:
     app.add_exception_handler(Exception, unexpected_error_handler)
     app.include_router(build_health_router(health_checker))
     app.include_router(build_auth_router())
+    app.include_router(build_orders_router())
+    app.include_router(build_tickets_router())
     return app
 
 
