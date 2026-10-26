@@ -76,7 +76,7 @@ Done when: a sample ticket resolves manually through the APIs with correct decis
 | P1-3 | `domain/`: enums, money helpers, state machines, injectable clock, status message templates | Done | P1-2 | Unit tests for transitions, money, templates pass |
 | P1-4 | SQLAlchemy models and the first Alembic migration (all tables, constraints, indexes from architecture 6) | Done | P1-3 | 16-table `app` schema, migration upgrade/downgrade and constraint tests pass on the guarded local test database; no dev migration applied |
 | P1-5 | `seed_data.py`: separate customer and reviewer users, orders, returns, tickets; one consistent set of amounts | Done| P1-4 | Seed runs repeatably; amounts match across entities |
-| P1-6 | Synthetic policy documents with `rule_params`; test that policy text and parameters agree | REVIEW | P1-4 | Test 24 passes |
+| P1-6 | Synthetic policy documents with `rule_params`; test that policy text and parameters agree | Done | P1-4 | Test 24 passes |
 | P1-7 | Eligibility rules engine (R1 to R15), outcomes and reason codes | TODO | P1-3, P1-6 | Rule tests 1 to 25 that apply to the engine pass, including boundaries |
 | P1-8 | Auth: login, logout, me; roles; argon2; JWT cookie | TODO | P1-4 | Login works for the seeded customer and reviewer; wrong role is blocked |
 | P1-9 | Ownership service and non-disclosing 404 | TODO | P1-8 | Test 27 passes for tickets and orders |
