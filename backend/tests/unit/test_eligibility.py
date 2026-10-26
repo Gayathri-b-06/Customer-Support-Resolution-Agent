@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import cast
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -355,3 +356,116 @@ def test_engine_does_not_define_business_threshold_values() -> None:
     assert "timedelta(days=7)" not in contents
     assert "return_window_days = 7" not in contents
     assert "damage_report_window_hours = 48" not in contents
+
+
+def test_day_eight_return_expires_before_inspection_pending() -> None:
+    facts = _facts(
+        delivered_at=datetime(2026, 1, 1, 18, 29, 59, tzinfo=UTC),
+        requested_at=datetime(2026, 1, 8, 18, 30, tzinfo=UTC),
+        ticket_created_at=datetime(2026, 1, 8, 18, 30, tzinfo=UTC),
+        received_at=datetime(2026, 1, 9, 18, 30, tzinfo=UTC),
+        inspection_status=InspectionStatus.NOT_INSPECTED,
+    )
+
+    result = _evaluate(facts)
+
+    assert result.outcome is EligibilityOutcome.INELIGIBLE
+    assert result.reason is ReasonCode.RETURN_WINDOW_EXPIRED
+
+
+def test_damage_window_expiry_precedes_missing_photo() -> None:
+    delivered_at = datetime(2026, 1, 1, 0, 0, tzinfo=UTC)
+    facts = _facts(
+        category=ComplaintCategory.DAMAGED_ITEM,
+        delivered_at=delivered_at,
+        requested_at=None,
+        ticket_created_at=delivered_at + timedelta(hours=48, microseconds=1),
+        received_at=delivered_at + timedelta(days=2),
+        photo_count=0,
+    )
+
+    result = _evaluate(facts)
+
+    assert result.outcome is EligibilityOutcome.ESCALATE
+    assert result.reason is ReasonCode.DAMAGE_WINDOW_EXPIRED
+
+
+@pytest.mark.parametrize(
+    ("inspection_status", "outcome", "reason"),
+    [
+        (
+            InspectionStatus.UNKNOWN,
+            EligibilityOutcome.ESCALATE,
+            ReasonCode.CONDITION_UNKNOWN,
+        ),
+        (
+            InspectionStatus.NOT_INSPECTED,
+            EligibilityOutcome.NOT_YET_ELIGIBLE,
+            ReasonCode.INSPECTION_PENDING,
+        ),
+    ],
+)
+def test_damaged_inspection_status_outcomes(
+    inspection_status: InspectionStatus,
+    outcome: EligibilityOutcome,
+    reason: ReasonCode,
+) -> None:
+    result = _evaluate(
+        _facts(
+            category=ComplaintCategory.DAMAGED_ITEM,
+            inspection_status=inspection_status,
+        )
+    )
+
+    assert result.outcome is outcome
+    assert result.reason is reason
+
+
+@pytest.mark.parametrize(
+    "facts",
+    [
+        pytest.param(
+            _facts(requested_at=datetime(2026, 9, 30, tzinfo=UTC)),
+            id="return-requested-before-delivery",
+        ),
+        pytest.param(
+            _facts(return_status=ReturnStatus.RECEIVED, received_at=None),
+            id="received-return-missing-received-at",
+        ),
+        pytest.param(
+            _facts(
+                delivered_at=REFERENCE_TIME + timedelta(microseconds=1),
+                requested_at=None,
+                return_status=ReturnStatus.NOT_REQUESTED,
+                received_at=None,
+            ),
+            id="delivery-after-now",
+        ),
+    ],
+)
+def test_each_facts_conflict_has_its_own_case(facts: EligibilityFacts) -> None:
+    result = _evaluate(facts)
+
+    assert result.outcome is EligibilityOutcome.ESCALATE
+    assert result.reason is ReasonCode.FACTS_CONFLICT
+
+
+def test_zero_item_amount_is_rejected() -> None:
+    with pytest.raises(ValueError, match="must be positive"):
+        _evaluate(_facts(item_amounts_paise=(0,)))
+
+
+def test_non_integer_item_amount_is_rejected() -> None:
+    item_amounts = cast(tuple[int, ...], (249900.5,))
+
+    with pytest.raises(TypeError, match="must be an integer"):
+        _evaluate(_facts(item_amounts_paise=item_amounts))
+
+
+def test_order_paid_amount_below_item_sum_escalates() -> None:
+    result = _evaluate(
+        _facts(item_amounts_paise=(250000,), order_paid_amount_paise=249900)
+    )
+
+    assert result.outcome is EligibilityOutcome.ESCALATE
+    assert result.reason is ReasonCode.AMOUNT_EXCEEDS_BALANCE
