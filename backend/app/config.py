@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     test_database_url: SecretStr | None = None
     jwt_secret: SecretStr
     jwt_expiry_minutes: PositiveInteger
+    auth_cookie_secure: bool = False
     evidence_dir: Path
     payment_service_url: str
     shipping_service_url: str

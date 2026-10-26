@@ -42,6 +42,16 @@ def test_settings_loads_valid_required_values(monkeypatch: pytest.MonkeyPatch) -
     assert settings.evidence_dir == Path("evidence_store")
 
 
+def test_auth_cookie_secure_defaults_to_false(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = _settings_from_environment(monkeypatch)
+    assert settings.auth_cookie_secure is False
+
+
+def test_auth_cookie_secure_reads_true_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = _settings_from_environment(monkeypatch, AUTH_COOKIE_SECURE="true")
+    assert settings.auth_cookie_secure is True
+
+
 @pytest.mark.parametrize("missing_variable", REQUIRED_ENVIRONMENT)
 def test_settings_rejects_each_missing_required_value(
     monkeypatch: pytest.MonkeyPatch, missing_variable: str

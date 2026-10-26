@@ -1,0 +1,63 @@
+"""One short, structured error format for API failures."""
+
+from __future__ import annotations
+
+from typing import cast
+
+from fastapi import Request, status
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from app.schemas.auth import ErrorDetail, ErrorResponse
+
+
+class ApiError(Exception):
+    def __init__(self, status_code: int, code: str, message: str) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.code = code
+        self.message = message
+
+
+def api_error_handler(_request: Request, error: Exception) -> JSONResponse:
+    api_error = cast(ApiError, error)
+    body = ErrorResponse(error=ErrorDetail(code=api_error.code, message=api_error.message))
+    return JSONResponse(status_code=api_error.status_code, content=body.model_dump())
+
+
+def http_error_handler(_request: Request, error: Exception) -> JSONResponse:
+    http_error = cast(StarletteHTTPException, error)
+    code, message = _http_error_details(http_error.status_code)
+    body = ErrorResponse(error=ErrorDetail(code=code, message=message))
+    return JSONResponse(status_code=http_error.status_code, content=body.model_dump())
+
+
+def validation_error_handler(
+    _request: Request, _error: Exception
+) -> JSONResponse:
+    body = ErrorResponse(
+        error=ErrorDetail(code="INVALID_REQUEST", message="Request validation failed.")
+    )
+    return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, content=body.model_dump())
+
+
+def unexpected_error_handler(_request: Request, _error: Exception) -> JSONResponse:
+    body = ErrorResponse(
+        error=ErrorDetail(code="INTERNAL_ERROR", message="An unexpected error occurred.")
+    )
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content=body.model_dump(),
+    )
+
+
+def _http_error_details(status_code: int) -> tuple[str, str]:
+    if status_code == status.HTTP_404_NOT_FOUND:
+        return "NOT_FOUND", "The requested resource was not found."
+    if status_code == status.HTTP_405_METHOD_NOT_ALLOWED:
+        return "METHOD_NOT_ALLOWED", "This method is not allowed."
+    if status_code == status.HTTP_401_UNAUTHORIZED:
+        return "AUTHENTICATION_REQUIRED", "Authentication is required."
+    if status_code == status.HTTP_403_FORBIDDEN:
+        return "FORBIDDEN", "You do not have permission to perform this action."
+    return "REQUEST_FAILED", "The request could not be completed."
