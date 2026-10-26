@@ -486,6 +486,15 @@ def test_database_rejects_orphan_foreign_keys(migrated_engine: Engine) -> None:
             )
 
 
+def test_migration_control_repr_hides_database_url(
+    migration_control: MigrationControl,
+) -> None:
+    representation = repr(migration_control)
+
+    assert "postgresql" not in representation.casefold()
+    assert "@" not in representation
+
+
 @pytest.mark.parametrize(
     ("test_database_url", "database_url", "error_message"),
     [

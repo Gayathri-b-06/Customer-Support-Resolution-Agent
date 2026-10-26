@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Generator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from pathlib import Path
 
 import pytest
 from alembic.config import Config
@@ -15,6 +16,7 @@ from alembic import command
 from app.config import Settings
 
 LOCAL_DATABASE_HOSTS = {"localhost", "127.0.0.1", "::1"}
+BACKEND_DIRECTORY = Path(__file__).resolve().parents[2]
 
 
 def _safe_test_database_url() -> str:
@@ -50,8 +52,8 @@ def _validate_test_database_url(test_url: str, database_url: str) -> None:
 class MigrationControl:
     """Keep every destructive test action scoped to the guarded test database."""
 
-    database_url: str
-    engine: Engine
+    database_url: str = field(repr=False)
+    engine: Engine = field(repr=False)
     alembic_config: Config
 
     def reset_and_upgrade(self) -> None:
@@ -70,7 +72,10 @@ def migration_control() -> Generator[MigrationControl, None, None]:
     """Create a migration controller only after the URL passes every safety guard."""
     database_url = _safe_test_database_url()
     engine = create_engine(database_url, pool_pre_ping=True)
-    alembic_config = Config("alembic.ini")
+    alembic_config = Config(str(BACKEND_DIRECTORY / "alembic.ini"))
+    alembic_config.set_main_option(
+        "script_location", str(BACKEND_DIRECTORY / "alembic")
+    )
     alembic_config.attributes["database_url"] = database_url
     control = MigrationControl(database_url, engine, alembic_config)
     yield control
