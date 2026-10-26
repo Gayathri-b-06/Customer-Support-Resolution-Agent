@@ -24,10 +24,10 @@ An AI support system for a fictional online electronics retailer. A customer sta
 | Item | State |
 | --- | --- |
 | Current phase | Phase 1 backend foundations |
-| Code written | P1-1 local-run skeleton, P1-2 validated settings, P1-3 domain package, and P1-4 schema migration |
-| Repository | P1-1 to P1-3 accepted by the owner; P1-4 awaiting review |
-| Current focus | P1-4: models and first migration review |
-| Blocked on | Owner review for P1-4 |
+| Code written | P1-1 through P1-6 foundations, plus P1-7 checkpoint A eligibility engine |
+| Repository | P1-6 owner-marked Done; P1-7 checkpoint A complete and committed; checkpoint B not started |
+| Current focus | P1-7: eligibility engine; checkpoint B awaits owner approval |
+| Blocked on | Owner approval to start P1-7 checkpoint B |
 
 ## 3. What is finished so far
 
@@ -117,6 +117,8 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 - `docs/architecture.md`: add the owner-approved ticket and run transition tables implemented in `domain/state_machines.py`.
 - `docs/architecture.md`: document that retry after a failed refund is not defined for V1; `failed` and `escalated` are terminal ticket and run states.
 - `docs/architecture.md` section 6.2: add `orders.shipment_status` (`processing`, `in_transit`, `delivered`) and nullable `orders.estimated_delivery`, as required by PRD section 10.
+- `docs/prd.md` section 7.8: list the duplicate active-refund check before amount and balance, matching the owner-approved P1-7 evaluation order.
+- `docs/prd.md` section 7.3: state that `tickets.created_at` is the damage-report timestamp used for the V1 damage window.
 
 ## 7.. Next steps (in order)
 
@@ -173,3 +175,4 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 | 2026-10-24 | P1-4 reached REVIEW. Added the initial typed `app` schema migration and guarded `csra_test` migration/constraint tests; no migration was applied to the dev database. |
 | 2026-10-25 | P1-5 reached REVIEW. Added repeatable synthetic seed data and Argon2 password helpers. Seed tests ran only on guarded `csra_test`; no seed was run on the dev database. |
 | 2026-10-25 | P1-6 reached REVIEW. Added synthetic versioned policy documents, pure policy consistency checks, and guarded policy-ingest tests. The dev database was not ingested. |
+| 2026-10-26 | Owner marked P1-6 Done; committed only that tracker change as `0240527`. P1-7 checkpoint A added the pure policy selector, typed policy-parameter parser, and eligibility engine. Focused tests: 49 passed; full suite: 451 passed from both backend and project root. No development database actions were run. Checkpoint B is waiting for owner approval. |
