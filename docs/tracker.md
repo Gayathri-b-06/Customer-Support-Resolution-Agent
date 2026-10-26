@@ -78,7 +78,7 @@ Done when: a sample ticket resolves manually through the APIs with correct decis
 | P1-5 | `seed_data.py`: separate customer and reviewer users, orders, returns, tickets; one consistent set of amounts | Done| P1-4 | Seed runs repeatably; amounts match across entities |
 | P1-6 | Synthetic policy documents with `rule_params`; test that policy text and parameters agree | Done | P1-4 | Test 24 passes |
 | P1-7 | Eligibility rules engine (R1 to R15), outcomes and reason codes | DONE | P1-3, P1-6 | Rule tests 1 to 25 that apply to the engine pass, including boundaries |
-| P1-8 | Auth: login, logout, me; roles; argon2; JWT cookie | REVIEW | P1-4 | Login works for the seeded customer and reviewer; wrong role is blocked |
+| P1-8 | Auth: login, logout, me; roles; argon2; JWT cookie | DONE | P1-4 | Login works for the seeded customer and reviewer; wrong role is blocked |
 | P1-9 | Ownership service and non-disclosing 404 | TODO | P1-8 | Test 27 passes for tickets and orders |
 | P1-10 | Orders and tickets endpoints (list, detail, create without agent) | TODO | P1-9 | Endpoints return only the owner's records |
 | P1-11 | Messages service and endpoints | TODO | P1-10 | Conversation saved and readable by the owner only |
