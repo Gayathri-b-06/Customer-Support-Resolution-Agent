@@ -79,7 +79,7 @@ Done when: a sample ticket resolves manually through the APIs with correct decis
 | P1-6 | Synthetic policy documents with `rule_params`; test that policy text and parameters agree | Done | P1-4 | Test 24 passes |
 | P1-7 | Eligibility rules engine (R1 to R15), outcomes and reason codes | DONE | P1-3, P1-6 | Rule tests 1 to 25 that apply to the engine pass, including boundaries |
 | P1-8 | Auth: login, logout, me; roles; argon2; JWT cookie | DONE | P1-4 | Login works for the seeded customer and reviewer; wrong role is blocked |
-| P1-9 | Ownership service and non-disclosing 404 | REVIEW | P1-8 | PostgreSQL ownership tests pass for orders, tickets, messages, and evidence; missing and non-owned records share one 404 |
+| P1-9 | Ownership service and non-disclosing 404 | Done| P1-8 | PostgreSQL ownership tests pass for orders, tickets, messages, and evidence; missing and non-owned records share one 404 |
 | P1-10 | Orders and tickets endpoints (list, detail, create without agent) | TODO | P1-9 | Endpoints return only the owner's records |
 | P1-11 | Messages service and endpoints | TODO | P1-10 | Conversation saved and readable by the owner only |
 | P1-12 | Evidence upload service and endpoints (type, size, storage, access) | TODO | P1-10 | Test 26 and access checks pass |
