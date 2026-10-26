@@ -18,7 +18,7 @@ from app.domain.enums import (
     ReturnStatus,
 )
 from app.domain.state_machines import RESERVED_REFUND_STATUSES
-from app.services.eligibility import EligibilityFacts, EligibilityResult
+from app.services.eligibility import EligibilityFacts, EligibilityResult, NotApplicableError
 from app.services.policy_params import PolicyVersion
 
 
@@ -46,28 +46,38 @@ def load_eligibility_input(
     if ticket.customer_id != signed_in_customer_id or order.customer_id != signed_in_customer_id:
         return _not_verified()
 
+    category = ComplaintCategory(ticket.category)
+    if category is ComplaintCategory.ORDER_STATUS:
+        raise NotApplicableError("order_status tickets do not use refund eligibility")
+
     returns = repository.list_returns(session, order.id)
     if len(returns) > 1:
         raise MultipleReturnsError("order has multiple return rows")
-    if not returns:
-        return _not_verified()
-    current_return = returns[0]
+    current_return = returns[0] if returns else None
     items = repository.list_order_items(session, order.id)
     evidence = repository.list_ticket_evidence(session, ticket.id)
     operations = repository.list_order_refund_operations(session, order.id)
     succeeded_refunds, reserved_other, active_for_return = _summarize_operations(
-        operations, current_return.id
+        operations, current_return.id if current_return is not None else None
     )
 
     facts = EligibilityFacts(
-        category=ComplaintCategory(ticket.category),
+        category=category,
         purchase_at=order.purchased_at,
         delivered_at=order.delivered_at,
         ticket_created_at=ticket.created_at,
-        return_status=ReturnStatus(current_return.status),
-        requested_at=current_return.requested_at,
-        received_at=current_return.received_at,
-        inspection_status=InspectionStatus(current_return.inspection_status),
+        return_status=(
+            ReturnStatus(current_return.status)
+            if current_return is not None
+            else ReturnStatus.NOT_REQUESTED
+        ),
+        requested_at=current_return.requested_at if current_return is not None else None,
+        received_at=current_return.received_at if current_return is not None else None,
+        inspection_status=(
+            InspectionStatus(current_return.inspection_status)
+            if current_return is not None
+            else InspectionStatus.NOT_INSPECTED
+        ),
         has_description=any(row.kind == "description" for row in evidence),
         photo_count=sum(row.kind == "photo" for row in evidence),
         item_amounts_paise=tuple(item.paid_amount_minor for item in items),
@@ -83,7 +93,7 @@ def load_eligibility_input(
 
 
 def _summarize_operations(
-    operations: tuple[RefundOperation, ...], current_return_id: UUID
+    operations: tuple[RefundOperation, ...], current_return_id: UUID | None
 ) -> tuple[int, int, bool]:
     succeeded_refunds = sum(
         operation.amount_minor

@@ -3,16 +3,24 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import pytest
 from sqlalchemy import Engine, select, text
 from sqlalchemy.orm import Session
 
-from app.db.models.models import Customer, Order, RefundOperation, Return, Ticket, User
+from app.db.models.models import (
+    Customer,
+    Order,
+    RefundOperation,
+    Return,
+    Ticket,
+    TicketEvidence,
+    User,
+)
 from app.domain.enums import EligibilityOutcome, ReasonCode
-from app.services.eligibility import EligibilityResult, evaluate_eligibility
+from app.services.eligibility import EligibilityResult, NotApplicableError, evaluate_eligibility
 from app.services.eligibility_loader import (
     LoadedEligibilityInput,
     MultipleReturnsError,
@@ -134,6 +142,84 @@ def test_second_customer_owns_ord117_but_first_customer_gets_generic_denial(
     assert (denied.outcome, denied.reason) == (
         EligibilityOutcome.ESCALATE,
         ReasonCode.ORDER_NOT_VERIFIED,
+    )
+
+
+@pytest.mark.parametrize("ticket_id", ["TKT-113", "TKT-114", "TKT-115"])
+def test_order_status_seeded_tickets_are_not_applicable_for_their_owner(
+    seeded_eligibility_engine: Engine, ticket_id: str
+) -> None:
+    with Session(seeded_eligibility_engine) as session:
+        customer_id = _customer_id(session, "ananya.customer@example.test")
+        with pytest.raises(
+            NotApplicableError,
+            match="order_status tickets do not use refund eligibility",
+        ):
+            load_eligibility_input(session, ticket_id, customer_id)
+
+
+def test_other_customer_gets_generic_denial_before_order_status_not_applicable(
+    seeded_eligibility_engine: Engine,
+) -> None:
+    with Session(seeded_eligibility_engine) as session:
+        other_customer_id = _customer_id(session, "bharat.customer@example.test")
+        result = load_eligibility_input(session, "TKT-113", other_customer_id)
+    assert isinstance(result, EligibilityResult)
+    assert (result.outcome, result.reason) == (
+        EligibilityOutcome.ESCALATE,
+        ReasonCode.ORDER_NOT_VERIFIED,
+    )
+
+
+@pytest.mark.parametrize("category", ["refund_request", "damaged_item"])
+def test_ticket_without_return_row_is_not_yet_eligible(
+    seeded_eligibility_engine: Engine, category: str
+) -> None:
+    with Session(seeded_eligibility_engine) as session:
+        customer_id = _customer_id(session, "ananya.customer@example.test")
+        order = session.scalar(select(Order).where(Order.display_id == "ORD115"))
+        assert order is not None
+        order.delivered_at = FIXED_REFERENCE - timedelta(hours=1)
+        session.flush()
+        ticket_id = f"TKT-NO-RETURN-{category}"
+        ticket = Ticket(
+            display_id=ticket_id,
+            customer_id=customer_id,
+            order_id=order.id,
+            category=category,
+            status="received",
+            created_at=FIXED_REFERENCE,
+        )
+        session.add(ticket)
+        session.flush()
+        if category == "damaged_item":
+            session.add_all(
+                [
+                    TicketEvidence(
+                        ticket_id=ticket.id,
+                        kind="description",
+                        storage_key=f"synthetic/{ticket_id}/description",
+                        original_name="note.txt",
+                        content_type="text/plain",
+                        size_bytes=1,
+                        sha256="c" * 64,
+                    ),
+                    TicketEvidence(
+                        ticket_id=ticket.id,
+                        kind="photo",
+                        storage_key=f"synthetic/{ticket_id}/photo",
+                        original_name="item.png",
+                        content_type="image/png",
+                        size_bytes=1,
+                        sha256="d" * 64,
+                    ),
+                ]
+            )
+            session.flush()
+        result = _evaluate(session, ticket_id, customer_id)
+    assert (result.outcome, result.reason) == (
+        EligibilityOutcome.NOT_YET_ELIGIBLE,
+        ReasonCode.RETURN_NOT_RECEIVED,
     )
 
 
