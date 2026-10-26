@@ -3,7 +3,7 @@
 Owner: Gayathri Bura
 Purpose of this file: the task list. The owner adds and prioritizes tasks. The AI tool reads this file at the start of every session and updates it as it works. Rules for the AI are in rules.md; progress context is in memory.md.
 
-Last updated: 2026-10-20 (by the AI tool, initial version)
+Last updated: 2026-10-26
 
 ---
 
@@ -36,7 +36,7 @@ Last updated: 2026-10-20 (by the AI tool, initial version)
 
 ## Current focus
 
-**P0-10** Repository skeleton is being prepared for owner review. After that: **P0-7** (approved spec patches), then Phase 1.
+**P1-7** Eligibility rules engine is complete and waiting for owner review.
 
 ## Inbox (owner adds new requests here)
 
@@ -77,7 +77,7 @@ Done when: a sample ticket resolves manually through the APIs with correct decis
 | P1-4 | SQLAlchemy models and the first Alembic migration (all tables, constraints, indexes from architecture 6) | Done | P1-3 | 16-table `app` schema, migration upgrade/downgrade and constraint tests pass on the guarded local test database; no dev migration applied |
 | P1-5 | `seed_data.py`: separate customer and reviewer users, orders, returns, tickets; one consistent set of amounts | Done| P1-4 | Seed runs repeatably; amounts match across entities |
 | P1-6 | Synthetic policy documents with `rule_params`; test that policy text and parameters agree | Done | P1-4 | Test 24 passes |
-| P1-7 | Eligibility rules engine (R1 to R15), outcomes and reason codes | IN_PROGRESS | P1-3, P1-6 | Rule tests 1 to 25 that apply to the engine pass, including boundaries |
+| P1-7 | Eligibility rules engine (R1 to R15), outcomes and reason codes | REVIEW | P1-3, P1-6 | Rule tests 1 to 25 that apply to the engine pass, including boundaries |
 | P1-8 | Auth: login, logout, me; roles; argon2; JWT cookie | TODO | P1-4 | Login works for the seeded customer and reviewer; wrong role is blocked |
 | P1-9 | Ownership service and non-disclosing 404 | TODO | P1-8 | Test 27 passes for tickets and orders |
 | P1-10 | Orders and tickets endpoints (list, detail, create without agent) | TODO | P1-9 | Endpoints return only the owner's records |
@@ -187,3 +187,4 @@ Done when: a fresh clone runs by the documented setup and reproduces the eval nu
 | 2026-10-25 | P1-5 | Added repeatable synthetic seed data, fake Argon2-hashed demo accounts, and guarded real-PostgreSQL seed tests. The seed uses Kolkata calendar dates for return-window boundaries and exact timestamps for damage boundaries. Validation: 392 pytest tests passed (1 third-party deprecation warning); Ruff, strict mypy, import-linter, and `git diff --check` passed. P1-5 is in REVIEW; the dev database was not seeded. |
 | 2026-10-25 | P1-6 | Added versioned synthetic policy documents, pure text/parameter consistency checks for PRD test 24, and guarded policy-ingest tests. No development database ingest was run. Validation pending final full-suite checks. |
 | 2026-10-26 | P1-7 checkpoint A | Added the pure eligibility engine, primary-policy selector, typed parameter parser, and unit tests. Validation: 49 focused tests and both full-suite runs passed (451 each); Ruff, strict mypy, import-linter, and `git diff --check` passed. P1-7 remains IN_PROGRESS pending checkpoint B. |
+| 2026-10-26 | P1-7 checkpoint B | Added the services-layer facts loader, read-only eligibility repository queries, ownership and refund-ledger integration tests, evidence completion checks, and multiple-return ambiguity handling. Seeded orders had no duplicate return rows; a synthetic test confirms the loader stops if more than one is present. Full suite: 482 passed from backend and project root (2 warnings each); Ruff, strict mypy, import-linter, and `git diff --check` passed. P1-7 is in REVIEW, not DONE. Files: `backend/app/db/repositories/eligibility_repository.py`, `backend/app/services/eligibility_loader.py`, `backend/app/services/eligibility.py`, `backend/app/services/policy_params.py`, `backend/tests/integration/test_eligibility.py`. |

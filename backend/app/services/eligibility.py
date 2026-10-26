@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -13,9 +14,9 @@ from app.domain.enums import (
     ReturnStatus,
 )
 from app.domain.money import require_non_negative_amount, require_positive_amount
-from app.policies.policy_documents import PolicyDocument
 from app.services.policy_params import (
     PolicyParameters,
+    PolicyVersion,
     parse_rule_params,
     select_primary_policy,
 )
@@ -60,7 +61,7 @@ class NotApplicableError(ValueError):
 
 def evaluate_eligibility(
     facts: EligibilityFacts,
-    documents: tuple[PolicyDocument, ...],
+    documents: Sequence[PolicyVersion],
     *,
     now: datetime,
 ) -> EligibilityResult:

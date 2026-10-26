@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Final
+from typing import Final, Protocol
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.domain.clock import STORE_TIME_ZONE
 from app.domain.enums import ComplaintCategory, ReasonCode
-from app.policies.policy_documents import PolicyDocument
 
 PRIMARY_POLICY_KEYS: Final[dict[ComplaintCategory, str]] = {
     ComplaintCategory.ORDER_STATUS: "shipping-delays",
@@ -44,11 +43,33 @@ class PolicyParameters:
     currency: str
 
 
+class PolicyVersion(Protocol):
+    """Fields shared by parsed policy files and rows loaded from PostgreSQL."""
+
+    @property
+    def document_key(self) -> str: ...
+
+    @property
+    def category(self) -> str: ...
+
+    @property
+    def effective_from(self) -> datetime: ...
+
+    @property
+    def effective_to(self) -> datetime | None: ...
+
+    @property
+    def rule_params(self) -> Mapping[str, object]: ...
+
+    @property
+    def version(self) -> str: ...
+
+
 @dataclass(frozen=True)
 class PolicyLookup:
     """A primary policy, or the PRD reason explaining why selection failed."""
 
-    policy: PolicyDocument | None
+    policy: PolicyVersion | None
     reason: ReasonCode | None
 
 
@@ -102,7 +123,7 @@ def parse_rule_params(values: Mapping[str, object]) -> PolicyParameters:
 def select_primary_policy(
     category: ComplaintCategory,
     purchase_at: datetime,
-    documents: tuple[PolicyDocument, ...],
+    documents: Sequence[PolicyVersion],
 ) -> PolicyLookup:
     """Select the one primary document effective on the purchase's Kolkata date."""
     if purchase_at.tzinfo is None:
@@ -124,7 +145,7 @@ def select_primary_policy(
     return PolicyLookup(policy=matching[0], reason=None)
 
 
-def _is_effective_on(document: PolicyDocument, policy_date: date) -> bool:
+def _is_effective_on(document: PolicyVersion, policy_date: date) -> bool:
     effective_from = _to_store_date(document.effective_from)
     effective_to = (
         _to_store_date(document.effective_to) if document.effective_to is not None else None

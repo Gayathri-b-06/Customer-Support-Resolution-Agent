@@ -3,7 +3,7 @@
 Owner: Gayathri Bura
 Purpose of this file: the project's running memory. It records what is finished, what was decided and why, what is still open, and where we are now, so the AI tool can pick up the project in any session without re-asking. Tasks live in tracker.md; rules live in rules.md.
 
-Last updated: 2026-10-20
+Last updated: 2026-10-26
 
 ---
 
@@ -24,10 +24,10 @@ An AI support system for a fictional online electronics retailer. A customer sta
 | Item | State |
 | --- | --- |
 | Current phase | Phase 1 backend foundations |
-| Code written | P1-1 through P1-6 foundations, plus P1-7 checkpoint A eligibility engine |
-| Repository | P1-6 owner-marked Done; P1-7 checkpoint A complete and committed; checkpoint B not started |
-| Current focus | P1-7: eligibility engine; checkpoint B awaits owner approval |
-| Blocked on | Owner approval to start P1-7 checkpoint B |
+| Code written | P1-1 through P1-6 foundations, plus P1-7 eligibility engine, database facts loader, and integration tests |
+| Repository | P1-6 owner-marked Done; P1-7 checkpoints A and B committed; P1-7 is in REVIEW, not DONE |
+| Current focus | P1-7: eligibility engine; waiting for owner review |
+| Blocked on | Owner review of P1-7 |
 
 ## 3. What is finished so far
 
@@ -175,4 +175,4 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 | 2026-10-24 | P1-4 reached REVIEW. Added the initial typed `app` schema migration and guarded `csra_test` migration/constraint tests; no migration was applied to the dev database. |
 | 2026-10-25 | P1-5 reached REVIEW. Added repeatable synthetic seed data and Argon2 password helpers. Seed tests ran only on guarded `csra_test`; no seed was run on the dev database. |
 | 2026-10-25 | P1-6 reached REVIEW. Added synthetic versioned policy documents, pure policy consistency checks, and guarded policy-ingest tests. The dev database was not ingested. |
-| 2026-10-26 | Owner marked P1-6 Done; committed only that tracker change as `0240527`. P1-7 checkpoint A added the pure policy selector, typed policy-parameter parser, and eligibility engine. Focused tests: 49 passed; full suite: 451 passed from both backend and project root. No development database actions were run. Checkpoint B is waiting for owner approval. |
+| 2026-10-26 | Owner marked P1-6 Done; committed only that tracker change as `0240527`. P1-7 checkpoint A added the pure policy selector, typed policy-parameter parser, and eligibility engine, committed as `7516a18`. Follow-up ordering and amount-safety tests were committed separately as `75446e0`. Checkpoint B added the services-layer facts loader and read-only repository queries, comparing the signed-in customer id with both ticket and order owners. Any mismatch returns the same `ORDER_NOT_VERIFIED`; P1-9 will turn this into the proper shared ownership service. The loader reads one return only and raises `MultipleReturnsError` if there is more than one; the seeded scenarios contained none with multiple returns. Succeeded operations remain active duplicates, failed/cancelled operations do not, successful refunds reduce the order balance, and reserved amounts for other returns of that order also reduce it. The whole-order item sum remains the computed amount; `orders.paid_amount_minor` is the balance ceiling if it differs from that sum. Guarded integration coverage uses a fixed clock and seed-before-policy-ingest order. Full suite: 482 passed from backend and project root; Ruff, strict mypy, import-linter, and diff-check passed. Two warnings remain: WinError 5 writing `backend/.pytest_cache` and Starlette's `httpx` deprecation. No development database actions were run. P1-7 is in REVIEW, not DONE. |
