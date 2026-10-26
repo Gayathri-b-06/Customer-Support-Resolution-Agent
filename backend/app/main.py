@@ -8,17 +8,20 @@ from app.api.errors import (
     ApiError,
     api_error_handler,
     http_error_handler,
+    not_found_error_handler,
     unexpected_error_handler,
     validation_error_handler,
 )
 from app.api.routers.auth import build_auth_router
 from app.api.routers.health import build_health_router
 from app.services.health_service import HealthChecker, check_dependencies
+from app.services.ownership import NotFoundError
 
 
 def create_app(health_checker: HealthChecker = check_dependencies) -> FastAPI:
     app = FastAPI(title="Customer Support Resolution Agent")
     app.add_exception_handler(ApiError, api_error_handler)
+    app.add_exception_handler(NotFoundError, not_found_error_handler)
     app.add_exception_handler(StarletteHTTPException, http_error_handler)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     app.add_exception_handler(Exception, unexpected_error_handler)

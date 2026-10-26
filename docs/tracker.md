@@ -36,7 +36,7 @@ Last updated: 2026-10-26
 
 ## Current focus
 
-**P1-8** Auth: login, logout, current-user session and role guards.
+**P1-9** Ownership service and non-disclosing 404 responses; implementation complete and awaiting owner review.
 
 ## Inbox (owner adds new requests here)
 
@@ -79,7 +79,7 @@ Done when: a sample ticket resolves manually through the APIs with correct decis
 | P1-6 | Synthetic policy documents with `rule_params`; test that policy text and parameters agree | Done | P1-4 | Test 24 passes |
 | P1-7 | Eligibility rules engine (R1 to R15), outcomes and reason codes | DONE | P1-3, P1-6 | Rule tests 1 to 25 that apply to the engine pass, including boundaries |
 | P1-8 | Auth: login, logout, me; roles; argon2; JWT cookie | DONE | P1-4 | Login works for the seeded customer and reviewer; wrong role is blocked |
-| P1-9 | Ownership service and non-disclosing 404 | TODO | P1-8 | Test 27 passes for tickets and orders |
+| P1-9 | Ownership service and non-disclosing 404 | REVIEW | P1-8 | PostgreSQL ownership tests pass for orders, tickets, messages, and evidence; missing and non-owned records share one 404 |
 | P1-10 | Orders and tickets endpoints (list, detail, create without agent) | TODO | P1-9 | Endpoints return only the owner's records |
 | P1-11 | Messages service and endpoints | TODO | P1-10 | Conversation saved and readable by the owner only |
 | P1-12 | Evidence upload service and endpoints (type, size, storage, access) | TODO | P1-10 | Test 26 and access checks pass |
@@ -189,3 +189,4 @@ Done when: a fresh clone runs by the documented setup and reproduces the eval nu
 | 2026-10-26 | P1-7 checkpoint A | Added the pure eligibility engine, primary-policy selector, typed parameter parser, and unit tests. Validation: 49 focused tests and both full-suite runs passed (451 each); Ruff, strict mypy, import-linter, and `git diff --check` passed. P1-7 remains IN_PROGRESS pending checkpoint B. |
 | 2026-10-26 | P1-7 checkpoint B | Added the services-layer facts loader, read-only eligibility repository queries, ownership and refund-ledger integration tests, evidence completion checks, and multiple-return ambiguity handling. Seeded orders had no duplicate return rows; a synthetic test confirms the loader stops if more than one is present. Full suite: 482 passed from backend and project root (2 warnings each); Ruff, strict mypy, import-linter, and `git diff --check` passed. P1-7 is in REVIEW, not DONE. Files: `backend/app/db/repositories/eligibility_repository.py`, `backend/app/services/eligibility_loader.py`, `backend/app/services/eligibility.py`, `backend/app/services/policy_params.py`, `backend/tests/integration/test_eligibility.py`. |
 | 2026-10-26 | P1-8 | Added login/logout/me, Argon2 verification with a dummy hash for unknown emails, HS256 cookie tokens, database-backed roles, structured errors, and guarded PostgreSQL auth tests. Integration suite: 84 passed. Full suite: 515 passed from backend and project root (1 Starlette/httpx deprecation warning each); Ruff, strict mypy, import-linter, and `git diff --check` passed. Tests used the local `csra_test` database only. P1-8 is in REVIEW, not DONE. |
+| 2026-10-26 | P1-9 | Added customer-profile identity dependency, shared service ownership checks, exact 404 responses, and guarded PostgreSQL tests; moved eligibility-loader ticket and order checks through the shared service with existing loader tests unchanged. Full suite: 535 passed from backend and project root (1 Starlette/httpx deprecation warning each). Ruff `check .`, strict-config mypy, import-linter, and `git diff --check` passed. Reviewer access to customer routes remains a Phase 3 decision. P1-9 is in REVIEW, not DONE. |

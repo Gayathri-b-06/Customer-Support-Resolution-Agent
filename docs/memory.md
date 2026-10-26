@@ -24,10 +24,10 @@ An AI support system for a fictional online electronics retailer. A customer sta
 | Item | State |
 | --- | --- |
 | Current phase | Phase 1 backend foundations |
-| Code written | P1-1 through P1-6 foundations, plus P1-7 eligibility engine, database facts loader, and integration tests |
-| Repository | P1-6 and P1-7 owner-marked Done; P1-8 auth is in REVIEW |
-| Current focus | P1-8: login, logout, current user, and role guards |
-| Blocked on | Owner review of P1-8 |
+| Code written | P1-1 through P1-9: backend foundations, eligibility facts and engine, authentication, and ownership checks |
+| Repository | P1-6, P1-7, and P1-8 owner-marked Done |
+| Current focus | P1-9: shared ownership service and non-disclosing 404 responses, awaiting owner review |
+| Blocked on | Owner review of P1-9 |
 
 ## 3. What is finished so far
 
@@ -121,12 +121,14 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 - `docs/prd.md` section 7.3: state that `tickets.created_at` is the damage-report timestamp used for the V1 damage window.
 - README: document that V1 login has no rate limiting or account lockout.
 - Later auth task: add an Origin check or CSRF token for state-changing requests; `SameSite=Lax` is the V1 cookie setting.
+- Phase 3 decision: whether reviewers may access tickets, evidence, and orders. Until then, reviewers get 403 on customer routes.
 
 ## 8. Session log
 
 | Date | Task | Result |
 | --- | --- | --- |
 | 2026-10-26 | P1-8 | Added auth endpoints, database-loaded role guards, fixed HS256 JWT validation, secure-configurable httpOnly cookie, structured errors, and guarded auth integration tests. PostgreSQL integration suite passed: 84 tests. Full suite passed: 515 tests from backend and project root; each reported one Starlette/httpx deprecation warning. Ruff, strict mypy, import-linter, and `git diff --check` passed. Test DB was local `csra_test`; `.env` was not read. P1-8 is in REVIEW, not DONE. |
+| 2026-10-26 | P1-9 | Added shared customer ownership queries/services for orders, tickets, evidence, and messages; a per-request customer-profile dependency; fixed non-disclosing 404s; and eligibility-loader integration through the shared service. Test settings supplied the guarded local PostgreSQL test target without putting its URL in commands or output. Full suite: 535 passed from backend and root (1 Starlette/httpx warning each); Ruff `check .`, mypy, import-linter, and `git diff --check` passed. P1-9 is in REVIEW, not DONE. |
 
 ## 7.. Next steps (in order)
 

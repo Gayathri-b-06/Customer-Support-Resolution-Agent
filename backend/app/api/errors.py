@@ -25,6 +25,13 @@ def api_error_handler(_request: Request, error: Exception) -> JSONResponse:
     return JSONResponse(status_code=api_error.status_code, content=body.model_dump())
 
 
+def not_found_error_handler(_request: Request, _error: Exception) -> JSONResponse:
+    body = ErrorResponse(
+        error=ErrorDetail(code="not_found", message="We couldn't find that.")
+    )
+    return JSONResponse(status_code=status.HTTP_404_NOT_FOUND, content=body.model_dump())
+
+
 def http_error_handler(_request: Request, error: Exception) -> JSONResponse:
     http_error = cast(StarletteHTTPException, error)
     code, message = _http_error_details(http_error.status_code)

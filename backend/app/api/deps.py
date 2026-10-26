@@ -16,6 +16,7 @@ from app.db.repositories import user_repository
 from app.db.session import get_database_engine
 from app.domain.enums import Role
 from app.services.auth_service import AUTH_COOKIE_NAME, InvalidAuthTokenError, decode_access_token
+from app.services.ownership import CustomerProfileMissingError, customer_for_user
 
 
 @lru_cache(maxsize=1)
@@ -71,6 +72,20 @@ def require_reviewer(current_user: User = Depends(get_current_user)) -> User:
             "You do not have permission to perform this action.",
         )
     return current_user
+
+
+def get_signed_in_customer_id(
+    current_user: User = Depends(require_customer),
+    session: Session = Depends(get_db_session),
+) -> UUID:
+    try:
+        return customer_for_user(session, current_user.id).id
+    except CustomerProfileMissingError:
+        raise ApiError(
+            status.HTTP_403_FORBIDDEN,
+            "FORBIDDEN",
+            "You do not have permission to perform this action.",
+        ) from None
 
 
 def _authentication_required() -> ApiError:

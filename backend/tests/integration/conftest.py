@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from collections.abc import Generator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -13,24 +12,26 @@ from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import make_url
 
 from alembic import command
+from app.config import Settings
 
 LOCAL_DATABASE_HOSTS = {"localhost", "127.0.0.1", "::1"}
 BACKEND_DIRECTORY = Path(__file__).resolve().parents[2]
 
 
 def _safe_test_database_url() -> str:
-    """Read process environment only and reject any database outside the test guardrails."""
-    test_url = os.environ.get("TEST_DATABASE_URL")
-    database_url = os.environ.get("DATABASE_URL")
+    """Load project settings, then reject unsafe targets without showing either URL."""
+    settings = Settings()  # type: ignore[call-arg]
+    test_url = settings.test_database_url.get_secret_value() if settings.test_database_url else None
+    database_url = settings.database_url.get_secret_value()
     if test_url is None:
-        raise pytest.UsageError("TEST_DATABASE_URL must be set in the process environment")
+        raise pytest.UsageError("TEST_DATABASE_URL must be configured")
     _validate_test_database_url(test_url, database_url)
     return test_url
 
 
-def _validate_test_database_url(test_url: str, database_url: str | None) -> None:
+def _validate_test_database_url(test_url: str, database_url: str) -> None:
     """Reject unsafe test targets without including either URL in an error message."""
-    if database_url is not None and test_url == database_url:
+    if test_url == database_url:
         raise pytest.UsageError("TEST_DATABASE_URL must not equal DATABASE_URL")
 
     parsed_test_url = make_url(test_url)

@@ -19,6 +19,7 @@ from app.domain.enums import (
 )
 from app.domain.state_machines import RESERVED_REFUND_STATUSES
 from app.services.eligibility import EligibilityFacts, EligibilityResult, NotApplicableError
+from app.services.ownership import NotFoundError, order_for_customer_ticket, ticket_for_customer
 from app.services.policy_params import PolicyVersion
 
 
@@ -35,15 +36,10 @@ class LoadedEligibilityInput:
 def load_eligibility_input(
     session: Session, ticket_display_id: str, signed_in_customer_id: UUID
 ) -> LoadedEligibilityInput | EligibilityResult:
-    ticket = repository.get_ticket(session, ticket_display_id)
-    if ticket is None:
-        return _not_verified()
-    order = repository.get_order(session, ticket.order_id)
-    if order is None:
-        return _not_verified()
-
-    # I compare the session customer with both stored owners before loading private facts.
-    if ticket.customer_id != signed_in_customer_id or order.customer_id != signed_in_customer_id:
+    try:
+        ticket = ticket_for_customer(session, signed_in_customer_id, ticket_display_id)
+        order = order_for_customer_ticket(session, signed_in_customer_id, ticket_display_id)
+    except NotFoundError:
         return _not_verified()
 
     category = ComplaintCategory(ticket.category)
