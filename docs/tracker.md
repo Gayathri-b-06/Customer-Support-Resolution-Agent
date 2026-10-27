@@ -3,7 +3,7 @@
 Owner: Gayathri Bura
 Purpose of this file: the task list. The owner adds and prioritizes tasks. The AI tool reads this file at the start of every session and updates it as it works. Rules for the AI are in rules.md; progress context is in memory.md.
 
-Last updated: 2026-10-26
+Last updated: 2026-10-27
 
 ---
 
@@ -36,7 +36,7 @@ Last updated: 2026-10-26
 
 ## Current focus
 
-**P1-10** Orders and tickets endpoints; implementation complete and awaiting owner review.
+**P1-11** Messages service and endpoints; awaiting owner review.
 
 ## Inbox (owner adds new requests here)
 
@@ -81,7 +81,7 @@ Done when: a sample ticket resolves manually through the APIs with correct decis
 | P1-8 | Auth: login, logout, me; roles; argon2; JWT cookie | DONE | P1-4 | Login works for the seeded customer and reviewer; wrong role is blocked |
 | P1-9 | Ownership service and non-disclosing 404 | Done| P1-8 | PostgreSQL ownership tests pass for orders, tickets, messages, and evidence; missing and non-owned records share one 404 |
 | P1-10 | Orders and tickets endpoints (list, detail, create without agent) | Done | P1-9 | Endpoints return only the owner's records |
-| P1-11 | Messages service and endpoints | TODO | P1-10 | Conversation saved and readable by the owner only |
+| P1-11 | Messages service and endpoints | REVIEW | P1-10 | Conversation saved and readable by the owner only; 572 tests pass from backend and root, Ruff, strict mypy, import-linter, and diff-check pass |
 | P1-12 | Evidence upload service and endpoints (type, size, storage, access) | TODO | P1-10 | Test 26 and access checks pass |
 | P1-13 | Mock services: payments (idempotency contract, fault injection), shipping, ticketing | TODO | P1-1 | Same key and payload returns the same operation; changed payload rejected |
 | P1-14 | `clients/` for payment, shipping and ticketing with timeouts and structured errors | TODO | P1-13 | Failure modes covered by tests |
@@ -191,3 +191,4 @@ Done when: a fresh clone runs by the documented setup and reproduces the eval nu
 | 2026-10-26 | P1-8 | Added login/logout/me, Argon2 verification with a dummy hash for unknown emails, HS256 cookie tokens, database-backed roles, structured errors, and guarded PostgreSQL auth tests. Integration suite: 84 passed. Full suite: 515 passed from backend and project root (1 Starlette/httpx deprecation warning each); Ruff, strict mypy, import-linter, and `git diff --check` passed. Tests used the local `csra_test` database only. P1-8 is in REVIEW, not DONE. |
 | 2026-10-26 | P1-9 | Added customer-profile identity dependency, shared service ownership checks, exact 404 responses, and guarded PostgreSQL tests; moved eligibility-loader ticket and order checks through the shared service with existing loader tests unchanged. Full suite: 535 passed from backend and project root (1 Starlette/httpx deprecation warning each). Ruff `check .`, strict-config mypy, import-linter, and `git diff --check` passed. Reviewer access to customer routes remains a Phase 3 decision. P1-9 is in REVIEW, not DONE. |
 | 2026-10-27 | P1-10 | Added customer-scoped order and ticket list/detail endpoints, ticket creation with an atomic first message, fixed-clock timestamps, numeric ticket IDs with display-ID-only retries, and guarded PostgreSQL integration coverage. Full suite: 549 passed from backend and root (7 warnings each); Ruff, strict mypy, import-linter, and `git diff --check` passed. Reviewer endpoints and message/evidence writes remain out of scope. P1-10 is in REVIEW, not DONE. |
+| 2026-10-27 | P1-11 | Added shared customer-message validation, customer GET/POST message endpoints, service and repository functions, forward-only ticket timestamps, and guarded PostgreSQL integration tests. Full suite: 572 passed from backend and root (19 framework deprecation warnings each); Ruff, strict mypy, import-linter, and `git diff --check` passed. P1-11 is in REVIEW, not DONE. |

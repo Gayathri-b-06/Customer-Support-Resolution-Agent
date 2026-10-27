@@ -14,6 +14,7 @@ from app.api.errors import (
 )
 from app.api.routers.auth import build_auth_router
 from app.api.routers.health import build_health_router
+from app.api.routers.messages import build_messages_router
 from app.api.routers.orders import build_orders_router
 from app.api.routers.tickets import build_tickets_router
 from app.services.health_service import HealthChecker, check_dependencies
@@ -31,6 +32,7 @@ def create_app(health_checker: HealthChecker = check_dependencies) -> FastAPI:
     app.include_router(build_auth_router())
     app.include_router(build_orders_router())
     app.include_router(build_tickets_router())
+    app.include_router(build_messages_router())
     return app
 
 

@@ -59,3 +59,17 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - **Cause:** The current workspace permission profile allows reading `.git` but denies writing there.
 - **Fix:** Request an approved Git write operation for the task branch, staging, and commit.
 - **Verification:** The approved Git operation created `codex/p1-10-orders-tickets`; task files were staged on that branch.
+
+## 2026-10-27 — Internal-message endpoint test inspected deferred routes incorrectly
+
+- **Symptom:** The message integration test first reported a route missing despite successful POST requests; a follow-up run then found a stale reference to the removed route set.
+- **Cause:** This FastAPI version keeps included routers deferred, so direct iteration over `app.routes` did not expose their paths as expected, and the first edit left one assertion using the deleted local variable.
+- **Fix:** Check the generated OpenAPI paths for the customer GET/POST routes and confirm no internal route is exposed; remove the stale assertion.
+- **Verification:** The affected internal-message integration test passed (1 test).
+
+## 2026-10-27 — P1-11 static checks found typing and formatting issues
+
+- **Symptom:** Ruff found an unused import and a long test decorator line; strict mypy rejected SQLAlchemy's generic result row count, typed access to the FastAPI app override map, and an implicit package re-export.
+- **Cause:** The initial code used result metadata without a declared type, accessed a dependency override through Starlette's broad ASGI type, and reached a repository module through a service namespace.
+- **Fix:** Use `UPDATE ... RETURNING` to identify the updated ticket, cast the test client's app to `FastAPI`, import the repository module directly, and clean the test imports/formatting.
+- **Verification:** Ruff and strict mypy passed after the fixes; targeted transaction tests passed (2), and both full suites passed (572 tests each).

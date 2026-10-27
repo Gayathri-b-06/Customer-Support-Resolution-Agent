@@ -24,10 +24,10 @@ An AI support system for a fictional online electronics retailer. A customer sta
 | Item | State |
 | --- | --- |
 | Current phase | Phase 1 backend foundations |
-| Code written | P1-1 through P1-10: backend foundations, eligibility, authentication, ownership, orders, and tickets |
-| Repository | P1-6 through P1-9 owner-marked Done |
-| Current focus | P1-10: orders and tickets endpoints, awaiting owner review |
-| Blocked on | Owner review of P1-10 |
+| Code written | P1-1 through P1-11: backend foundations, eligibility, authentication, ownership, orders, tickets, and messages |
+| Repository | P1-6 through P1-10 owner-marked Done |
+| Current focus | P1-11: messages service and endpoints, awaiting owner review |
+| Blocked on | None |
 
 ## 3. What is finished so far
 
@@ -189,3 +189,9 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 | 2026-10-25 | P1-5 reached REVIEW. Added repeatable synthetic seed data and Argon2 password helpers. Seed tests ran only on guarded `csra_test`; no seed was run on the dev database. |
 | 2026-10-25 | P1-6 reached REVIEW. Added synthetic versioned policy documents, pure policy consistency checks, and guarded policy-ingest tests. The dev database was not ingested. |
 | 2026-10-26 | Owner marked P1-6 Done; committed only that tracker change as `0240527`. P1-7 checkpoint A added the pure policy selector, typed policy-parameter parser, and eligibility engine, committed as `7516a18`. Follow-up ordering and amount-safety tests were committed separately as `75446e0`. Checkpoint B added the services-layer facts loader and read-only repository queries, comparing the signed-in customer id with both ticket and order owners. Any mismatch returns the same `ORDER_NOT_VERIFIED`; P1-9 will turn this into the proper shared ownership service. The loader reads one return only and raises `MultipleReturnsError` if there is more than one; the seeded scenarios contained none with multiple returns. Succeeded operations remain active duplicates, failed/cancelled operations do not, successful refunds reduce the order balance, and reserved amounts for other returns of that order also reduce it. The whole-order item sum remains the computed amount; `orders.paid_amount_minor` is the balance ceiling if it differs from that sum. Guarded integration coverage uses a fixed clock and seed-before-policy-ingest order. Full suite: 482 passed from backend and project root; Ruff, strict mypy, import-linter, and diff-check passed. Two warnings remain: WinError 5 writing `backend/.pytest_cache` and Starlette's `httpx` deprecation. No development database actions were run. P1-7 is in REVIEW, not DONE. |
+| 2026-10-27 | P1-11 | Added shared customer-message validation, customer GET/POST message endpoints, service and query-only repository functions, forward-only ticket timestamps, and guarded PostgreSQL integration coverage. Full suite passed from backend and root: 572 passed each (19 framework deprecation warnings each). Ruff, strict mypy, import-linter, and `git diff --check` passed. Tests used the guarded test database; no development database or `.env` was used. P1-11 is in REVIEW, not DONE. |
+
+## 13. P1-11 doc patch proposal and open question
+
+- **Doc patch proposal:** Specify whether a customer message on a closed or resolved ticket should reopen it, start/resume a workflow, or remain conversation-only. P1-11 stores and returns the message without changing ticket status or starting work.
+- **Open Phase 2 question:** What should a customer message on a closed or resolved ticket do? Keep behavior conversation-only unless the owner approves a later rule.

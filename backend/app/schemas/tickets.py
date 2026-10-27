@@ -2,27 +2,18 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.domain.enums import ComplaintCategory, EvidenceKind, TicketStatus
+from app.schemas.message_body import CustomerMessageBody
 
 
 class TicketCreateRequest(BaseModel):
     category: ComplaintCategory
     order_id: str = Field(min_length=1, max_length=64)
-    message: str = Field(min_length=1, max_length=4000)
+    message: CustomerMessageBody
 
     model_config = ConfigDict(extra="forbid")
-
-    @field_validator("message")
-    @classmethod
-    def validate_message(cls, value: str) -> str:
-        if "\x00" in value:
-            raise ValueError("message contains an unsupported character")
-        trimmed = value.strip()
-        if not trimmed:
-            raise ValueError("message must not be blank")
-        return trimmed
 
 
 class TicketCreateResponse(BaseModel):
