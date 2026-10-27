@@ -81,7 +81,7 @@ Done when: a sample ticket resolves manually through the APIs with correct decis
 | P1-8 | Auth: login, logout, me; roles; argon2; JWT cookie | DONE | P1-4 | Login works for the seeded customer and reviewer; wrong role is blocked |
 | P1-9 | Ownership service and non-disclosing 404 | Done| P1-8 | PostgreSQL ownership tests pass for orders, tickets, messages, and evidence; missing and non-owned records share one 404 |
 | P1-10 | Orders and tickets endpoints (list, detail, create without agent) | Done | P1-9 | Endpoints return only the owner's records |
-| P1-11 | Messages service and endpoints | REVIEW | P1-10 | Conversation saved and readable by the owner only; 572 tests pass from backend and root, Ruff, strict mypy, import-linter, and diff-check pass |
+| P1-11 | Messages service and endpoints | Done | P1-10 | Conversation saved and readable by the owner only; 572 tests pass from backend and root, Ruff, strict mypy, import-linter, and diff-check pass |
 | P1-12 | Evidence upload service and endpoints (type, size, storage, access) | TODO | P1-10 | Test 26 and access checks pass |
 | P1-13 | Mock services: payments (idempotency contract, fault injection), shipping, ticketing | TODO | P1-1 | Same key and payload returns the same operation; changed payload rejected |
 | P1-14 | `clients/` for payment, shipping and ticketing with timeouts and structured errors | TODO | P1-13 | Failure modes covered by tests |
