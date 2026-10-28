@@ -1,0 +1,14 @@
+[
+  "received",
+  "investigating",
+  "needs_information",
+  "awaiting_review",
+  "processing",
+  "being_checked",
+  "resolved",
+  "not_approved",
+  "not_eligible",
+  "waiting",
+  "escalated",
+  "failed"
+]

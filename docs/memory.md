@@ -3,7 +3,7 @@
 Owner: Gayathri Bura
 Purpose of this file: the project's running memory. It records what is finished, what was decided and why, what is still open, and where we are now, so the AI tool can pick up the project in any session without re-asking. Tasks live in tracker.md; rules live in rules.md.
 
-Last updated: 2026-10-27
+Last updated: 2026-10-29
 
 ---
 
@@ -24,9 +24,9 @@ An AI support system for a fictional online electronics retailer. A customer sta
 | Item | State |
 | --- | --- |
 | Current phase | Phase 1 backend foundations |
-| Code written | P1-1 through P1-12: backend foundations, eligibility, authentication, ownership, orders, tickets, messages, and evidence upload |
+| Code written | P1-1 through P1-13: backend foundations, eligibility, authentication, ownership, orders, tickets, messages, evidence upload, and mock services |
 | Repository | P1-6 through P1-10 owner-marked Done |
-| Current focus | P1-13: mock services plan approved; waiting for owner go-ahead after the payment idempotency outline |
+| Current focus | P1-13: mock services in REVIEW; awaiting owner review |
 | Blocked on | None |
 
 ## 3. What is finished so far
@@ -192,6 +192,11 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 | 2026-10-26 | Owner marked P1-6 Done; committed only that tracker change as `0240527`. P1-7 checkpoint A added the pure policy selector, typed policy-parameter parser, and eligibility engine, committed as `7516a18`. Follow-up ordering and amount-safety tests were committed separately as `75446e0`. Checkpoint B added the services-layer facts loader and read-only repository queries, comparing the signed-in customer id with both ticket and order owners. Any mismatch returns the same `ORDER_NOT_VERIFIED`; P1-9 will turn this into the proper shared ownership service. The loader reads one return only and raises `MultipleReturnsError` if there is more than one; the seeded scenarios contained none with multiple returns. Succeeded operations remain active duplicates, failed/cancelled operations do not, successful refunds reduce the order balance, and reserved amounts for other returns of that order also reduce it. The whole-order item sum remains the computed amount; `orders.paid_amount_minor` is the balance ceiling if it differs from that sum. Guarded integration coverage uses a fixed clock and seed-before-policy-ingest order. Full suite: 482 passed from backend and project root; Ruff, strict mypy, import-linter, and diff-check passed. Two warnings remain: WinError 5 writing `backend/.pytest_cache` and Starlette's `httpx` deprecation. No development database actions were run. P1-7 is in REVIEW, not DONE. |
 | 2026-10-27 | P1-11 | Added shared customer-message validation, customer GET/POST message endpoints, service and query-only repository functions, forward-only ticket timestamps, and guarded PostgreSQL integration coverage. Full suite passed from backend and root: 572 passed each (19 framework deprecation warnings each). Ruff, strict mypy, import-linter, and `git diff --check` passed. Tests used the guarded test database; no development database or `.env` was used. P1-11 is in REVIEW, not DONE. |
 | 2026-10-28 | P1-12 | Added bounded streaming multipart parsing with `python-multipart==0.0.32`, customer-only upload/download routes, policy-derived limits, random private storage keys, transaction-aware evidence notices, and synthetic parser/integration tests. Owner reports 621 PostgreSQL suite tests passed. Local reruns: 449 unit tests passed (including the parser suite), the parser file passed separately (18), Ruff passed, strict mypy passed for 82 files, import-linter passed (2 contracts), and the staged diff check passed. The guarded fixture reads `TEST_DATABASE_URL` from the process environment and retains local-host, test-name, and development-URL inequality guards; it does not load through project `Settings`. No `.env` was read and no development database was used. P1-12 is in REVIEW in commit `329f761`; only the owner may mark it DONE. |
+| 2026-10-29 | P1-13 | Added the standalone in-memory mock services app for payments, shipping, ticketing, and loopback-only admin fault controls. Payment operations are idempotent by key and parsed payload; accept-pending flips to confirmed only on its first lookup, while timeout-after-accept stays accepted for reconciliation. Added backend contract tests reading mock fixture data without importing mock code. Mock tests: 36 passed; backend non-database suite: 451 passed from backend and project root. Ruff, strict mypy for backend and mock, import-linter, and diff-check passed. No database or `.env` was used. P1-13 is in REVIEW; only the owner may mark it DONE. |
+
+## 14. P1-13 implementation note
+
+- Admin fault-control routes accept loopback requests only, and the mock app should bind to `127.0.0.1`. **Phase 6 Docker work needs an explicit setting/configuration to preserve this local-only boundary.**
 
 ## 13. P1-11 doc patch proposal and open question
 
