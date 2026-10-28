@@ -38,6 +38,7 @@ PyJWT==2.15.1
 pytest==9.1.1
 pycparser==3.12
 python-dotenv==1.2.4
+python-multipart==0.0.32
 rich==15.0.0
 ruff==0.17.1
 SQLAlchemy==2.1.6

@@ -15,6 +15,8 @@ from app.schemas.message_body import normalize_customer_message
 from app.schemas.messages import InternalMessageSender
 from app.services.ownership import NotFoundError, ticket_for_customer
 
+EVIDENCE_UPLOAD_SYSTEM_MESSAGE = "Photo evidence uploaded."
+
 
 def list_customer_messages(
     session: Session,
@@ -75,6 +77,27 @@ def add_internal_message(
         card_type=card_type,
         card_payload=card_payload,
     )
+
+
+def add_evidence_system_message_in_transaction(
+    session: Session,
+    ticket_id: UUID,
+    evidence_id: UUID,
+    created_at: datetime,
+) -> Message:
+    """Add the fixed evidence notice to the caller's existing transaction."""
+    if not session.in_transaction():
+        raise RuntimeError("evidence system messages require an open transaction")
+    message = Message(
+        ticket_id=ticket_id,
+        sender_role=MessageSenderRole.SYSTEM.value,
+        body=EVIDENCE_UPLOAD_SYSTEM_MESSAGE,
+        attachment_id=evidence_id,
+        created_at=created_at,
+    )
+    session.add(message)
+    session.flush()
+    return message
 
 
 def _save_message_and_advance_ticket(

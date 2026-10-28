@@ -24,7 +24,11 @@ from app.domain.enums import (
     RunStatus,
     TicketStatus,
 )
-from tests.integration.conftest import MigrationControl, _validate_test_database_url
+from tests.integration.conftest import (
+    MigrationControl,
+    _safe_test_database_url,
+    _validate_test_database_url,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -520,3 +524,16 @@ def test_test_database_guard_rejects_unsafe_configuration(
 ) -> None:
     with pytest.raises(pytest.UsageError, match=error_message):
         _validate_test_database_url(test_database_url, database_url)
+
+
+def test_test_database_guard_uses_process_environment_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("TEST_DATABASE_URL", raising=False)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    with pytest.raises(pytest.UsageError, match="must be configured"):
+        _safe_test_database_url()
+
+    test_url = "postgresql+psycopg://user:synthetic@localhost:5432/csra_test"
+    monkeypatch.setenv("TEST_DATABASE_URL", test_url)
+    assert _safe_test_database_url() == test_url
