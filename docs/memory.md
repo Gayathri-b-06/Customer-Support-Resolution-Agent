@@ -24,9 +24,9 @@ An AI support system for a fictional online electronics retailer. A customer sta
 | Item | State |
 | --- | --- |
 | Current phase | Phase 1 backend foundations |
-| Code written | P1-1 through P1-11: backend foundations, eligibility, authentication, ownership, orders, tickets, and messages |
+| Code written | P1-1 through P1-12: backend foundations, eligibility, authentication, ownership, orders, tickets, messages, and evidence upload |
 | Repository | P1-6 through P1-10 owner-marked Done |
-| Current focus | P1-11: messages service and endpoints, awaiting owner review |
+| Current focus | P1-13: mock services plan approved; waiting for owner go-ahead after the payment idempotency outline |
 | Blocked on | None |
 
 ## 3. What is finished so far
@@ -122,6 +122,7 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 - README: document that V1 login has no rate limiting or account lockout.
 - Later auth task: add an Origin check or CSRF token for state-changing requests; `SameSite=Lax` is the V1 cookie setting.
 - Phase 3 decision: whether reviewers may access tickets, evidence, and orders. Until then, reviewers get 403 on customer routes.
+- Phase 3 decision under PRD R15 and architecture 6.6: reviewer access to evidence is unresolved; reviewers receive 403 on evidence routes in Phase 1.
 - P1-10 documentation proposal: clarify that a repeated ticket submission creates a separate ticket in V1; submission idempotency is not implemented.
 - P1-10 documentation proposal: update `docs/architecture.md` order-read flow to say P1-10 returns stored shipment status and estimated-delivery fields; live shipping-service reads are a later integration decision.
 
@@ -190,6 +191,7 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 | 2026-10-25 | P1-6 reached REVIEW. Added synthetic versioned policy documents, pure policy consistency checks, and guarded policy-ingest tests. The dev database was not ingested. |
 | 2026-10-26 | Owner marked P1-6 Done; committed only that tracker change as `0240527`. P1-7 checkpoint A added the pure policy selector, typed policy-parameter parser, and eligibility engine, committed as `7516a18`. Follow-up ordering and amount-safety tests were committed separately as `75446e0`. Checkpoint B added the services-layer facts loader and read-only repository queries, comparing the signed-in customer id with both ticket and order owners. Any mismatch returns the same `ORDER_NOT_VERIFIED`; P1-9 will turn this into the proper shared ownership service. The loader reads one return only and raises `MultipleReturnsError` if there is more than one; the seeded scenarios contained none with multiple returns. Succeeded operations remain active duplicates, failed/cancelled operations do not, successful refunds reduce the order balance, and reserved amounts for other returns of that order also reduce it. The whole-order item sum remains the computed amount; `orders.paid_amount_minor` is the balance ceiling if it differs from that sum. Guarded integration coverage uses a fixed clock and seed-before-policy-ingest order. Full suite: 482 passed from backend and project root; Ruff, strict mypy, import-linter, and diff-check passed. Two warnings remain: WinError 5 writing `backend/.pytest_cache` and Starlette's `httpx` deprecation. No development database actions were run. P1-7 is in REVIEW, not DONE. |
 | 2026-10-27 | P1-11 | Added shared customer-message validation, customer GET/POST message endpoints, service and query-only repository functions, forward-only ticket timestamps, and guarded PostgreSQL integration coverage. Full suite passed from backend and root: 572 passed each (19 framework deprecation warnings each). Ruff, strict mypy, import-linter, and `git diff --check` passed. Tests used the guarded test database; no development database or `.env` was used. P1-11 is in REVIEW, not DONE. |
+| 2026-10-28 | P1-12 | Added bounded streaming multipart parsing with `python-multipart==0.0.32`, customer-only upload/download routes, policy-derived limits, random private storage keys, transaction-aware evidence notices, and synthetic parser/integration tests. Owner reports 621 PostgreSQL suite tests passed. Local reruns: 449 unit tests passed (including the parser suite), the parser file passed separately (18), Ruff passed, strict mypy passed for 82 files, import-linter passed (2 contracts), and the staged diff check passed. The guarded fixture reads `TEST_DATABASE_URL` from the process environment and retains local-host, test-name, and development-URL inequality guards; it does not load through project `Settings`. No `.env` was read and no development database was used. P1-12 is in REVIEW in commit `329f761`; only the owner may mark it DONE. |
 
 ## 13. P1-11 doc patch proposal and open question
 

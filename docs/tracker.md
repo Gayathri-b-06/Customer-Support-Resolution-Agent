@@ -3,7 +3,7 @@
 Owner: Gayathri Bura
 Purpose of this file: the task list. The owner adds and prioritizes tasks. The AI tool reads this file at the start of every session and updates it as it works. Rules for the AI are in rules.md; progress context is in memory.md.
 
-Last updated: 2026-10-27
+Last updated: 2026-10-28
 
 ---
 
@@ -36,7 +36,7 @@ Last updated: 2026-10-27
 
 ## Current focus
 
-**P1-11** Messages service and endpoints; awaiting owner review.
+**P1-13** Mock services; plan approved, payment idempotency and fault-handling outline awaiting owner go-ahead.
 
 ## Inbox (owner adds new requests here)
 
@@ -82,7 +82,7 @@ Done when: a sample ticket resolves manually through the APIs with correct decis
 | P1-9 | Ownership service and non-disclosing 404 | Done| P1-8 | PostgreSQL ownership tests pass for orders, tickets, messages, and evidence; missing and non-owned records share one 404 |
 | P1-10 | Orders and tickets endpoints (list, detail, create without agent) | Done | P1-9 | Endpoints return only the owner's records |
 | P1-11 | Messages service and endpoints | Done | P1-10 | Conversation saved and readable by the owner only; 572 tests pass from backend and root, Ruff, strict mypy, import-linter, and diff-check pass |
-| P1-12 | Evidence upload service and endpoints (type, size, storage, access) | TODO | P1-10 | Test 26 and access checks pass |
+| P1-12 | Evidence upload service and endpoints (type, size, storage, access) | REVIEW | P1-10 | Owner reports 621 PostgreSQL tests passed; local unit/parser tests, Ruff, strict mypy, import-linter, and staged diff check passed; commit `329f761` |
 | P1-13 | Mock services: payments (idempotency contract, fault injection), shipping, ticketing | TODO | P1-1 | Same key and payload returns the same operation; changed payload rejected |
 | P1-14 | `clients/` for payment, shipping and ticketing with timeouts and structured errors | TODO | P1-13 | Failure modes covered by tests |
 | P1-15 | Ticket status transitions through the state machine; status wording tests | TODO | P1-3, P1-10 | Test 30 passes |
