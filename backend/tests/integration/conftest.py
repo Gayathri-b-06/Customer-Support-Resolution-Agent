@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from collections.abc import Generator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -13,19 +12,23 @@ from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import make_url
 
 from alembic import command
+from app.config import Settings, get_settings
 
 LOCAL_DATABASE_HOSTS = {"localhost", "127.0.0.1", "::1"}
 BACKEND_DIRECTORY = Path(__file__).resolve().parents[2]
 
 
-def _safe_test_database_url() -> str:
-    """Read only process environment values and reject unsafe targets without showing URLs."""
-    test_url = os.environ.get("TEST_DATABASE_URL")
-    database_url = os.environ.get("DATABASE_URL")
+def _safe_test_database_url(settings: Settings | None = None) -> str:
+    """Read guarded URLs from app settings without showing either secret."""
+    configured = settings or get_settings()
+    test_url = configured.test_database_url
+    database_url = configured.database_url
     if test_url is None:
         raise pytest.UsageError("TEST_DATABASE_URL must be configured")
-    _validate_test_database_url(test_url, database_url)
-    return test_url
+    test_url_value = test_url.get_secret_value()
+    database_url_value = database_url.get_secret_value()
+    _validate_test_database_url(test_url_value, database_url_value)
+    return test_url_value
 
 
 def _validate_test_database_url(test_url: str, database_url: str | None) -> None:

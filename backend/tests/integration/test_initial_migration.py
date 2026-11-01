@@ -7,6 +7,7 @@ from typing import cast
 from uuid import UUID, uuid4
 
 import pytest
+from pydantic import SecretStr
 from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import DatabaseError, IntegrityError
 
@@ -24,6 +25,7 @@ from app.domain.enums import (
     RunStatus,
     TicketStatus,
 )
+from app.config import Settings
 from tests.integration.conftest import (
     MigrationControl,
     _safe_test_database_url,
@@ -526,14 +528,16 @@ def test_test_database_guard_rejects_unsafe_configuration(
         _validate_test_database_url(test_database_url, database_url)
 
 
-def test_test_database_guard_uses_process_environment_only(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.delenv("TEST_DATABASE_URL", raising=False)
-    monkeypatch.delenv("DATABASE_URL", raising=False)
+def test_test_database_guard_uses_project_settings_without_exposing_urls() -> None:
+    database_url = "postgresql+psycopg://user:synthetic@localhost:5432/support_agent"
+    settings_without_test_url = Settings.model_construct(
+        database_url=SecretStr(database_url), test_database_url=None
+    )
     with pytest.raises(pytest.UsageError, match="must be configured"):
-        _safe_test_database_url()
+        _safe_test_database_url(settings_without_test_url)
 
     test_url = "postgresql+psycopg://user:synthetic@localhost:5432/csra_test"
-    monkeypatch.setenv("TEST_DATABASE_URL", test_url)
-    assert _safe_test_database_url() == test_url
+    settings = Settings.model_construct(
+        database_url=SecretStr(database_url), test_database_url=SecretStr(test_url)
+    )
+    assert _safe_test_database_url(settings) == test_url
