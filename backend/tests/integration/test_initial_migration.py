@@ -11,6 +11,7 @@ from pydantic import SecretStr
 from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import DatabaseError, IntegrityError
 
+from app.config import Settings
 from app.domain.enums import (
     ApprovalStatus,
     ComplaintCategory,
@@ -25,7 +26,6 @@ from app.domain.enums import (
     RunStatus,
     TicketStatus,
 )
-from app.config import Settings
 from tests.integration.conftest import (
     MigrationControl,
     _safe_test_database_url,
