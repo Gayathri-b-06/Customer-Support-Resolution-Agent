@@ -73,3 +73,66 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - **Cause:** The initial code used result metadata without a declared type, accessed a dependency override through Starlette's broad ASGI type, and reached a repository module through a service namespace.
 - **Fix:** Use `UPDATE ... RETURNING` to identify the updated ticket, cast the test client's app to `FastAPI`, import the repository module directly, and clean the test imports/formatting.
 - **Verification:** Ruff and strict mypy passed after the fixes; targeted transaction tests passed (2), and both full suites passed (572 tests each).
+
+## 2026-10-27 — Pytest default temporary directory is owned by another account
+
+- **Symptom:** Even a parser-only test failed during fixture setup with WinError 5 while pytest scanned `pytest-of-Geetha` under the Windows temporary directory.
+- **Cause:** The pytest temporary root belongs to a different Windows account and the current process cannot list it.
+- **Fix:** Run pytest with a new, task-specific `--basetemp` directory under the workspace, after verifying that the target does not already exist; ignore that generated directory in Git.
+- **Verification:** The parser tests passed (13) using the task-specific workspace temp directory.
+
+## 2026-10-27 — Guarded test fixture would read `.env` when test environment variables are absent
+
+- **Symptom:** The pytest process did not expose `TEST_DATABASE_URL` or `DATABASE_URL`; the guarded fixture used `Settings()`, which would load `.env`.
+- **Cause:** The fixture sourced its guarded test connection through application settings instead of requiring process environment values.
+- **Fix:** Read only `TEST_DATABASE_URL` and optional `DATABASE_URL` from the process environment. Preserve the local-host and test-database-name checks, and refuse to start when the test URL is missing.
+- **Verification:** The environment-only guard test passed. PostgreSQL integration verification is waiting for `TEST_DATABASE_URL` to be available to the test process.
+
+## 2026-10-27 — Initial parser tests assumed a temporary folder always existed
+
+- **Symptom:** Two parser tests failed while checking cleanup after oversized uploads.
+- **Cause:** The parser correctly delays directory and temp-file creation until it has accepted the first file bytes; a too-large first chunk can be rejected before any file is written.
+- **Fix:** Accept an absent evidence directory as clean, and stream smaller test chunks to measure the maximum amount written before rejection.
+- **Verification:** All 13 bounded-parser unit tests passed.
+
+## 2026-10-27 — P1-12 database tests are isolated from the current shell
+
+- **Symptom:** PostgreSQL integration fixtures refused to start because this Codex shell has no `TEST_DATABASE_URL`; running them produced setup errors before any database connection.
+- **Cause:** The owner's process-scoped PowerShell variable is not inherited by the separate Codex process.
+- **Fix:** Keep the guard environment-only and have the owner run the backend and root pytest commands from the PowerShell process where the dedicated test URL is already set. Never copy the URL into chat or a file.
+- **Verification:** The environment-only guard test passed (1); parser tests and all unit tests passed. Full PostgreSQL verification remains pending the owner's run.
+
+## 2026-10-27 — P1-12 first static pass found test cleanup issues
+
+- **Symptom:** Ruff and strict mypy flagged import order, one long assertion, and a redundant cast in the new integration tests; the first import-linter invocation used a nonexistent Python module name.
+- **Cause:** The test draft had not completed its final cleanup, and import-linter is installed as the `lint-imports` command.
+- **Fix:** Correct the imports and assertion formatting, remove the cast, and invoke the supported `lint-imports` executable.
+- **Verification:** Ruff, strict mypy, and import-linter passed; 448 unit tests and 17 bounded-parser tests passed.
+
+## 2026-10-28 — Reused pytest temporary root denied cleanup
+
+- **Symptom:** The guarded full suite ran 573 tests successfully but 47 tests using temporary paths errored with `WinError 5` while pytest tried to remove `backend/.pytest-tmp-p1-12`.
+- **Cause:** The same explicitly named pytest base directory was reused, and Windows denied removal of that existing root. The error is in pytest temporary-directory cleanup, not a PostgreSQL assertion.
+- **Fix:** Leave that existing directory untouched. For each test command, give pytest a fresh GUID-based base path under `backend/` so the runner creates a new directory rather than clearing the old one; ignore those generated paths in Git.
+- **Verification:** Pending rerunning the full suites with fresh GUID-based base directories.
+
+## 2026-10-28 — P1-12 full suite exposed six evidence-test defects
+
+- **Symptom:** With a fresh pytest base directory, the full suite ran without permission errors but six evidence tests failed (614 passed).
+- **Cause:** The small-limit test changed only one policy version; multipart encodes NUL in the filename as `%00`; two log assertions did not set the evidence logger level; the foreign-ticket body-read assertion ran after switching back to the owner; and the rollback test monkeypatched the service function at a module that was no longer its call site.
+- **Fix:** Update every version for the selected policy document in the test, percent-decode the multipart filename before sanitizing it, set the named logger level in log-capture tests, assert body non-reading while signed in as the foreign customer, and patch the function where the evidence service calls it.
+- **Verification:** Pending focused and full-suite reruns in the guarded PostgreSQL PowerShell process.
+
+## 2026-10-28 — Pytest caplog did not capture two service warning assertions
+
+- **Symptom:** After the other P1-12 failures were fixed, two tests still had empty `caplog.text` for expected evidence-service warnings (619 passed).
+- **Cause:** The test client and logger capture setup did not reliably expose those warnings through pytest's root capture handler in this environment.
+- **Fix:** Spy on the evidence service logger's `warning` method and assert the exact safe message and reason-code arguments, including that filenames, ticket identifiers, and storage paths are absent.
+- **Verification:** Pending focused and full-suite reruns in the guarded PostgreSQL PowerShell process.
+
+## 2026-10-28 — PowerShell test command used the wrong virtual-environment path
+
+- **Symptom:** After entering `backend`, PowerShell could not find `\.venv\Scripts\python.exe` at the backend level.
+- **Cause:** The virtual environment is in the repository root, one directory above `backend`.
+- **Fix:** From `backend`, call `..\.venv\Scripts\python.exe`; from the repository root, call `.\.venv\Scripts\python.exe`.
+- **Verification:** Pytest collected all 621 tests from the backend folder; database execution remains for the owner's PowerShell session.
