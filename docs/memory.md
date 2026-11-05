@@ -3,7 +3,7 @@
 Owner: Gayathri Bura
 Purpose of this file: the project's running memory. It records what is finished, what was decided and why, what is still open, and where we are now, so the AI tool can pick up the project in any session without re-asking. Tasks live in tracker.md; rules live in rules.md.
 
-Last updated: 2026-11-01
+Last updated: 2026-11-05
 
 ---
 
@@ -24,9 +24,9 @@ An AI support system for a fictional online electronics retailer. A customer sta
 | Item | State |
 | --- | --- |
 | Current phase | Phase 1 backend foundations |
-| Code written | P1-1 through P1-13: backend foundations, eligibility, authentication, ownership, orders, tickets, messages, evidence upload, and mock services |
-| Repository | P1-6 through P1-13 owner-marked Done |
-| Current focus | P1-14: payment, shipping and ticketing client wrappers |
+| Code written | P1-1 through P1-14: backend foundations, eligibility, authentication, ownership, orders, tickets, messages, evidence upload, mock services, and provider clients |
+| Repository | P1-6 through P1-13 owner-marked Done; P1-14 is in REVIEW |
+| Current focus | P1-14: payment, shipping and ticketing client wrappers, awaiting owner review |
 | Blocked on | None |
 
 ## 3. What is finished so far
@@ -125,6 +125,8 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 - Phase 3 decision under PRD R15 and architecture 6.6: reviewer access to evidence is unresolved; reviewers receive 403 on evidence routes in Phase 1.
 - P1-10 documentation proposal: clarify that a repeated ticket submission creates a separate ticket in V1; submission idempotency is not implemented.
 - P1-10 documentation proposal: update `docs/architecture.md` order-read flow to say P1-10 returns stored shipment status and estimated-delivery fields; live shipping-service reads are a later integration decision.
+- P1-14 documentation proposal for Phase 3: document how provider statuses map to internal refund-operation states and how accepted or uncertain outcomes are looked up and reconciled; a provider acceptance is not a successful refund.
+- P1-14 documentation proposal for Phase 6: document Docker service URLs for payment, shipping and ticketing, including service hostnames and health checks.
 
 ## 8. Session log
 
@@ -146,7 +148,9 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 - Backend: `\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 --env-file .env`
 - Mock services: `\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir mock_services --host 127.0.0.1 --port 8100`
 - Health check: `Invoke-RestMethod http://127.0.0.1:8000/health`
-- Backend tests: `Push-Location backend; ..\.venv\Scripts\python.exe -m pytest tests -q; Pop-Location`
+- Backend tests: `Push-Location backend; ..\.venv\Scripts\python.exe -m pytest tests -q --basetemp=.pytest-tmp; Pop-Location`
+- Backend tests from project root: `.\.venv\Scripts\python.exe -m pytest backend\tests -q --basetemp=backend/.pytest-tmp`
+- Mock tests: `Push-Location mock_services; ..\.venv\Scripts\python.exe -m pytest tests -q --basetemp="..\backend\.pytest-tmp"; Pop-Location`
 - Backend lint: `Push-Location backend; ..\.venv\Scripts\python.exe -m ruff check .; Pop-Location`
 - Backend type check: `Push-Location backend; ..\.venv\Scripts\python.exe -m mypy app tests; Pop-Location`
 - Backend import layers: `Push-Location backend; ..\.venv\Scripts\lint-imports.exe; Pop-Location`
@@ -194,6 +198,7 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 | 2026-10-28 | P1-12 | Added bounded streaming multipart parsing with `python-multipart==0.0.32`, customer-only upload/download routes, policy-derived limits, random private storage keys, transaction-aware evidence notices, and synthetic parser/integration tests. Owner reports 621 PostgreSQL suite tests passed. Local reruns: 449 unit tests passed (including the parser suite), the parser file passed separately (18), Ruff passed, strict mypy passed for 82 files, import-linter passed (2 contracts), and the staged diff check passed. The guarded fixture reads `TEST_DATABASE_URL` from the process environment and retains local-host, test-name, and development-URL inequality guards; it does not load through project `Settings`. No `.env` was read and no development database was used. P1-12 is in REVIEW in commit `329f761`; only the owner may mark it DONE. |
 | 2026-10-29 | P1-13 | Added the standalone in-memory mock services app for payments, shipping, ticketing, and loopback-only admin fault controls. Payment operations are idempotent by key and parsed payload; accept-pending flips to confirmed only on its first lookup, while timeout-after-accept stays accepted for reconciliation. Added backend contract tests reading mock fixture data without importing mock code. Mock tests: 36 passed; backend non-database suite: 451 passed from backend and project root. Ruff, strict mypy for backend and mock, import-linter, and diff-check passed. No database or `.env` was used. |
 | 2026-11-01 | P1-13 follow-up | Traced payment behavior configuration 422s to an unused `delay_seconds` field: only `delay` and `timeout_after_accept` accept it, so `accept_pending` must omit it. The generic validation handlers intentionally hide details; Swagger now documents this condition. Added admin regression tests; existing payment tests cover accepted→confirmed and fail/replay state. Mock suite: 44 passed; backend PostgreSQL suite: 623 passed on the guarded local test database. Ruff passed. Owner marked P1-13 DONE in tracker.md. No development database was used. |
+| 2026-11-05 | P1-14 | Added payment, shipping and ticketing HTTP clients with strict request validation, typed responses, bounded body reads, safe structured failures, capped retries with injected sleep, and no automatic refund-creation retries. Health checks now call the payment client’s root `/health`. Backend suite: 663 passed from `backend` and project root (19 deprecation warnings each); mock suite: 44 passed (1 warning). Focused client suite: 62 passed. Ruff and strict mypy passed for backend and mock, all 4 import-linter contracts passed, and `git diff --check` passed. End-to-end test ran Uvicorn on a port chosen by the OS, read its startup port from a temporary log file, polled `/health`, and stopped it with terminate/wait/kill cleanup. Tests used the guarded PostgreSQL test database and fixed pytest temp folder `backend/.pytest-tmp`; no development database or `.env` was inspected. P1-14 is in REVIEW, not DONE. |
 
 ## 14. P1-13 implementation note
 

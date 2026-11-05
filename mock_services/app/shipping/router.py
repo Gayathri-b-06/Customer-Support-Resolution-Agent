@@ -49,5 +49,5 @@ def _fixtures() -> list[dict[str, object]]:
     data = json.loads(FIXTURES_PATH.read_text(encoding="utf-8"))
     rows = data.get("orders") if isinstance(data, dict) else None
     if not isinstance(rows, list):
-        raise RuntimeError("shipping fixtures are invalid")
+        raise TypeError("shipping fixtures are invalid")
     return cast(list[dict[str, object]], rows)

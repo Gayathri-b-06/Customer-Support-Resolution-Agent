@@ -5,12 +5,13 @@ import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Literal
-from urllib.parse import urlsplit, urlunsplit
 
-import httpx
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.clients.errors import ProviderClientError
+from app.clients.http import health_url
+from app.clients.payment_client import PaymentClient
 from app.config import get_settings
 
 ComponentStatus = Literal["ok", "fail"]
@@ -75,10 +76,7 @@ def _database_status(database_url: str | None) -> ComponentStatus:
 
 
 def _mock_health_url(payment_service_url: str) -> str:
-    parsed_url = urlsplit(payment_service_url)
-    if not parsed_url.scheme or not parsed_url.netloc:
-        raise ValueError("PAYMENT_SERVICE_URL must include a scheme and host")
-    return urlunsplit((parsed_url.scheme, parsed_url.netloc, "/health", "", ""))
+    return health_url(payment_service_url)
 
 
 async def _mock_service_status(mock_service_url: str | None) -> ComponentStatus:
@@ -86,10 +84,14 @@ async def _mock_service_status(mock_service_url: str | None) -> ComponentStatus:
         return _log_failure(RuntimeError())
 
     try:
-        async with httpx.AsyncClient(timeout=_DEPENDENCY_TIMEOUT_SECONDS) as client:
-            response = await client.get(_mock_health_url(mock_service_url))
-        return "ok" if response.status_code == 200 else "fail"
-    except (httpx.HTTPError, ValueError) as error:
+        def ping() -> bool:
+            with PaymentClient(
+                mock_service_url, _DEPENDENCY_TIMEOUT_SECONDS, max_retries=0
+            ) as client:
+                return client.ping()
+
+        return "ok" if await asyncio.to_thread(ping) else "fail"
+    except (ProviderClientError, ValueError) as error:
         return _log_failure(error)
 
 

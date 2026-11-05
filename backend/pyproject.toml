@@ -80,3 +80,34 @@ name = "agents cannot reach protected layers"
 type = "forbidden"
 source_modules = ["app.agents"]
 forbidden_modules = ["app.db", "app.services", "app.clients"]
+
+[[tool.importlinter.contracts]]
+name = "external HTTP is contained in clients"
+type = "forbidden"
+source_modules = [
+    "app.api",
+    "app.domain",
+    "app.services",
+    "app.db",
+    "app.agents",
+    "app.workflows",
+    "app.tools",
+    "app.schemas",
+    "app.main",
+]
+forbidden_modules = ["httpx"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "clients cannot reach application internals"
+type = "forbidden"
+source_modules = ["app.clients"]
+forbidden_modules = [
+    "app.api",
+    "app.services",
+    "app.db",
+    "app.agents",
+    "app.workflows",
+    "app.tools",
+]
+allow_indirect_imports = true

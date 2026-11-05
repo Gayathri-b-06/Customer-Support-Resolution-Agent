@@ -3,7 +3,7 @@
 Owner: Gayathri Bura
 Purpose of this file: the task list. The owner adds and prioritizes tasks. The AI tool reads this file at the start of every session and updates it as it works. Rules for the AI are in rules.md; progress context is in memory.md.
 
-Last updated: 2026-10-29
+Last updated: 2026-11-05
 
 ---
 
@@ -36,7 +36,7 @@ Last updated: 2026-10-29
 
 ## Current focus
 
-**P1-13** Mock services; implementation complete and awaiting owner review.
+**P1-14** Provider clients; implementation complete and awaiting owner review.
 
 ## Inbox (owner adds new requests here)
 
@@ -84,7 +84,7 @@ Done when: a sample ticket resolves manually through the APIs with correct decis
 | P1-11 | Messages service and endpoints | Done | P1-10 | Conversation saved and readable by the owner only; 572 tests pass from backend and root, Ruff, strict mypy, import-linter, and diff-check pass |
 | P1-12 | Evidence upload service and endpoints (type, size, storage, access) | DOne | P1-10 | Owner reports 621 PostgreSQL tests passed; local unit/parser tests, Ruff, strict mypy, import-linter, and staged diff check passed; commit `329f761` |
 | P1-13 | Mock services: payments (idempotency contract, fault injection), shipping, ticketing | DOne | P1-1 | Same key and payload returns the same operation; changed payload rejected. Mock suite: 36 passed; backend non-database suite: 451 passed from backend and project root. Ruff, strict mypy (backend and mock), import-linter, and diff-check passed. Commit `P1-13 mock services` |
-| P1-14 | `clients/` for payment, shipping and ticketing with timeouts and structured errors | TODO | P1-13 | Failure modes covered by tests |
+| P1-14 | `clients/` for payment, shipping and ticketing with timeouts and structured errors | REVIEW | P1-13 | Typed provider clients with bounded retries/responses and safe errors; backend suites 663 passed from backend and root, mock suite 44 passed; Ruff, strict mypy, import-linter, and diff-check passed |
 | P1-15 | Ticket status transitions through the state machine; status wording tests | TODO | P1-3, P1-10 | Test 30 passes |
 | P1-16 | OpenAPI snapshot test | TODO | P1-10 | Snapshot committed; change fails the test |
 | P1-17 | Phase 1 exit check: resolve a sample ticket manually via the APIs | TODO | P1-7 to P1-16 | Walkthrough recorded in memory.md; all Phase 1 tests pass |

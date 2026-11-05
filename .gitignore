@@ -5,6 +5,7 @@
 evidence_store/
 backend/.pytest-tmp-p1-12/
 backend/.pytest-tmp-p1-12-*/
+backend/.pytest-tmp/
 
 .venv/
 venv/
