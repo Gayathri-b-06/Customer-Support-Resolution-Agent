@@ -508,4 +508,3 @@ def test_two_concurrent_changes_have_exactly_one_winner(seeded_status_engine: En
     assert sorted(outcomes) == ["stale", "won"]
     with Session(seeded_status_engine) as session:
         assert _ticket(session).status == TicketStatus.INVESTIGATING.value
-

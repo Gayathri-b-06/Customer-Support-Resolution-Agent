@@ -167,3 +167,15 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - **Symptom and cause:** A PRD 11.5 row used `waiting` as a run status, but the domain enum does not include it; a test assertion failed.
 - **Fix:** Used `completed` for the run status in the test data, consistent with the existing approved documentation proposal; no PRD or runtime rule changed.
 - **Prevention:** Validate status-table test values against domain enums while preserving approved documentation proposals.
+
+## 2026-11-05 — P1-15 staged diff check found an extra EOF blank line
+
+- **Symptom and cause:** The staged diff check found an extra blank line at the end of the new integration test; the commit command continued because PowerShell ran the next statement.
+- **Fix:** Removed the extra line and reran the staged diff check before a whitespace-only follow-up commit.
+- **Prevention:** Stop a commit sequence when any validation command fails, and check untracked files after staging.
+
+## 2026-11-05 — P1-15 root Ruff command used a backend-relative Python path
+
+- **Symptom and cause:** PowerShell could not find `..\.venv\Scripts\python.exe` from the repository root.
+- **Fix:** Reran Ruff with the root-relative `\.venv\Scripts\python.exe` path.
+- **Prevention:** Select the virtualenv path based on the current working directory.
