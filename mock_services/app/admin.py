@@ -18,7 +18,15 @@ class BehaviorRequest(BaseModel):
     behavior: Literal[
         "normal", "delay", "fail", "timeout_after_accept", "accept_pending", "unavailable"
     ]
-    delay_seconds: float | None = Field(default=None, ge=0, le=MAX_DELAY_SECONDS)
+    delay_seconds: float | None = Field(
+        default=None,
+        ge=0,
+        le=MAX_DELAY_SECONDS,
+        description=(
+            "Use only with behavior 'delay' or 'timeout_after_accept'. "
+            "Omit this field for all other behaviors."
+        ),
+    )
 
 
 def require_loopback(request: Request) -> None:

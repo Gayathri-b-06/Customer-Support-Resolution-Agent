@@ -1,5 +1,6 @@
 """Loopback restrictions and reset behavior for mock admin controls."""
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -83,6 +84,61 @@ def test_admin_rejects_delay_for_behavior_that_does_not_use_it(client: TestClien
     response = client.put(
         "/admin/payments/next-behavior",
         json={"behavior": "normal", "delay_seconds": 0.1},
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "INVALID_REQUEST"
+
+
+def test_accept_pending_configuration_omits_delay_seconds(client: TestClient) -> None:
+    response = client.put(
+        "/admin/payments/next-behavior", json={"behavior": "accept_pending"}
+    )
+    assert response.status_code == 200
+    assert response.json() == {"service": "payments", "behavior": "accept_pending"}
+
+
+def test_behavior_schema_documents_when_delay_seconds_is_allowed(
+    client: TestClient,
+) -> None:
+    schema = client.get("/openapi.json").json()
+    description = schema["components"]["schemas"]["BehaviorRequest"]["properties"][
+        "delay_seconds"
+    ]["description"]
+    assert "delay" in description
+    assert "timeout_after_accept" in description
+    assert "Omit this field" in description
+
+
+@pytest.mark.parametrize("behavior", ["bogus", "unavailable"])
+def test_payment_admin_rejects_unsupported_behaviors(
+    client: TestClient, behavior: str
+) -> None:
+    response = client.put(
+        "/admin/payments/next-behavior", json={"behavior": behavior}
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "INVALID_REQUEST"
+
+
+@pytest.mark.parametrize("delay_seconds", [-0.1, 30.1])
+def test_payment_admin_rejects_delay_values_outside_the_allowed_range(
+    client: TestClient, delay_seconds: float
+) -> None:
+    response = client.put(
+        "/admin/payments/next-behavior",
+        json={"behavior": "delay", "delay_seconds": delay_seconds},
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "INVALID_REQUEST"
+
+
+@pytest.mark.parametrize("delay_seconds", [0, 5])
+def test_accept_pending_rejects_unused_delay_seconds(
+    client: TestClient, delay_seconds: int
+) -> None:
+    response = client.put(
+        "/admin/payments/next-behavior",
+        json={"behavior": "accept_pending", "delay_seconds": delay_seconds},
     )
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "INVALID_REQUEST"
