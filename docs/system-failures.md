@@ -136,3 +136,10 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - **Cause:** The virtual environment is in the repository root, one directory above `backend`.
 - **Fix:** From `backend`, call `..\.venv\Scripts\python.exe`; from the repository root, call `.\.venv\Scripts\python.exe`.
 - **Verification:** Pytest collected all 621 tests from the backend folder; database execution remains for the owner's PowerShell session.
+
+## 2026-11-05 — Git stage path did not match the current directory
+
+- **Task:** P1-14 follow-up.
+- **Symptom and cause:** A stage command used the repository-root path while PowerShell was in `backend`, so Git staged nothing.
+- **Fix:** Retry with the backend-relative path; only `app/api/errors.py` was staged.
+- **Prevention:** Match Git paths to the shell's working directory and inspect the staged list before committing.
