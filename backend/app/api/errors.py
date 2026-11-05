@@ -45,7 +45,9 @@ def validation_error_handler(
     body = ErrorResponse(
         error=ErrorDetail(code="INVALID_REQUEST", message="Request validation failed.")
     )
-    return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, content=body.model_dump())
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, content=body.model_dump()
+    )
 
 
 def unexpected_error_handler(_request: Request, _error: Exception) -> JSONResponse:
