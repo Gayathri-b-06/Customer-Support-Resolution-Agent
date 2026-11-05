@@ -5,7 +5,7 @@ from uuid import UUID
 from sqlalchemy import Numeric, case, cast, func, select
 from sqlalchemy.orm import Session
 
-from app.db.models.models import Ticket, TicketEvidence
+from app.db.models.models import RefundOperation, Return, Ticket, TicketEvidence
 
 SEEDED_TICKET_NUMBER_FLOOR = 117
 
@@ -46,3 +46,24 @@ def highest_numeric_display_id(session: Session) -> int:
     )
     highest = session.scalar(select(func.max(numeric_suffix)))
     return max(SEEDED_TICKET_NUMBER_FLOOR, int(highest or 0))
+
+
+def lock_ticket_for_status_change(session: Session, ticket_id: UUID) -> Ticket | None:
+    """Read and lock just the ticket row that may be changed."""
+    return session.scalar(select(Ticket).where(Ticket.id == ticket_id).with_for_update())
+
+
+def list_returns_for_order(session: Session, order_id: UUID) -> tuple[Return, ...]:
+    """Return every return row for an order so the service can reject ambiguity."""
+    return tuple(session.scalars(select(Return).where(Return.order_id == order_id)))
+
+
+def list_refund_operations_for_return(
+    session: Session, order_id: UUID, return_id: UUID
+) -> tuple[RefundOperation, ...]:
+    """Read operations belonging to the exact order and return pair, without locking them."""
+    statement = select(RefundOperation).where(
+        RefundOperation.order_id == order_id,
+        RefundOperation.return_id == return_id,
+    )
+    return tuple(session.scalars(statement))

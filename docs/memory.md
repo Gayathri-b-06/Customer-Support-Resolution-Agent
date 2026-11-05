@@ -24,9 +24,9 @@ An AI support system for a fictional online electronics retailer. A customer sta
 | Item | State |
 | --- | --- |
 | Current phase | Phase 1 backend foundations |
-| Code written | P1-1 through P1-14: backend foundations, eligibility, authentication, ownership, orders, tickets, messages, evidence upload, mock services, and provider clients |
-| Repository | P1-6 through P1-13 owner-marked Done; P1-14 is in REVIEW |
-| Current focus | P1-14: payment, shipping and ticketing client wrappers, awaiting owner review |
+| Code written | P1-1 through P1-15: backend foundations, eligibility, authentication, ownership, orders, tickets, messages, evidence upload, mock services, provider clients, and ticket status transitions |
+| Repository | P1-6 through P1-14 owner-marked Done; P1-15 is in REVIEW |
+| Current focus | P1-15: ticket status transitions, awaiting owner review |
 | Blocked on | None |
 
 ## 3. What is finished so far
@@ -127,6 +127,11 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 - P1-10 documentation proposal: update `docs/architecture.md` order-read flow to say P1-10 returns stored shipment status and estimated-delivery fields; live shipping-service reads are a later integration decision.
 - P1-14 documentation proposal for Phase 3: document how provider statuses map to internal refund-operation states and how accepted or uncertain outcomes are looked up and reconciled; a provider acceptance is not a successful refund.
 - P1-14 documentation proposal for Phase 6: document Docker service URLs for payment, shipping and ticketing, including service hostnames and health checks.
+- P1-15 doc patch proposal: order-status tickets may use only `received`, `investigating`, `needs_information`, `escalated`, and `resolved`; `waiting` and all refund-related statuses are forbidden.
+- P1-15 open Phase 2 question: where is the customer-visible detail for `needs_information`, `not_eligible`, and `waiting` stored and verified?
+- P1-15 Phase 2 note: replace the trusted `verified_answer_delivered` flag for order-status resolution with a check for a saved agent message.
+- P1-15 Phase 3 note: status guards read refund operations without locking them; define a consistent lock order with the refund service before both services can update these records concurrently.
+- P1-15 documentation proposals: approval checks for `awaiting_review` and `not_approved` wait for the approval service; status-change audit events wait for P3-7; ticketing-service status push is a separate Phase 3 action (FR-41); retry after a failed refund remains undefined.
 
 ## 8. Session log
 
@@ -199,6 +204,8 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 | 2026-10-29 | P1-13 | Added the standalone in-memory mock services app for payments, shipping, ticketing, and loopback-only admin fault controls. Payment operations are idempotent by key and parsed payload; accept-pending flips to confirmed only on its first lookup, while timeout-after-accept stays accepted for reconciliation. Added backend contract tests reading mock fixture data without importing mock code. Mock tests: 36 passed; backend non-database suite: 451 passed from backend and project root. Ruff, strict mypy for backend and mock, import-linter, and diff-check passed. No database or `.env` was used. |
 | 2026-11-01 | P1-13 follow-up | Traced payment behavior configuration 422s to an unused `delay_seconds` field: only `delay` and `timeout_after_accept` accept it, so `accept_pending` must omit it. The generic validation handlers intentionally hide details; Swagger now documents this condition. Added admin regression tests; existing payment tests cover accepted→confirmed and fail/replay state. Mock suite: 44 passed; backend PostgreSQL suite: 623 passed on the guarded local test database. Ruff passed. Owner marked P1-13 DONE in tracker.md. No development database was used. |
 | 2026-11-05 | P1-14 | Added payment, shipping and ticketing HTTP clients with strict request validation, typed responses, bounded body reads, safe structured failures, capped retries with injected sleep, and no automatic refund-creation retries. Health checks now call the payment client’s root `/health`. Backend suite: 663 passed from `backend` and project root (19 deprecation warnings each); mock suite: 44 passed (1 warning). Focused client suite: 62 passed. Ruff and strict mypy passed for backend and mock, all 4 import-linter contracts passed, and `git diff --check` passed. End-to-end test ran Uvicorn on a port chosen by the OS, read its startup port from a temporary log file, polled `/health`, and stopped it with terminate/wait/kill cleanup. Tests used the guarded PostgreSQL test database and fixed pytest temp folder `backend/.pytest-tmp`; no development database or `.env` was inspected. P1-14 is in REVIEW, not DONE. |
+| 2026-11-05 | P1-15 | Added the service-only ticket status transition path with a ticket-row lock, stale-status check, existing state-machine enforcement, category and refund-operation guards, and forward-only `updated_at`. Ticket wording now passes through a service helper that delegates unchanged to the domain templates. Backend full suite: 734 passed from `backend` and project root (1 Starlette deprecation warning each); mock suite: 44 passed (1 warning). Focused status integration tests: 52 passed; existing ticket/message tests: 37 passed unchanged; wording/source/OpenAPI unit tests: 19 passed. Ruff passed for backend and mock, strict mypy passed (96 backend files and 20 mock files), all 4 import-linter contracts passed, and `git diff --check` passed. P1-15 is in REVIEW, not DONE. Tests used the guarded PostgreSQL database; no development database or `.env` was read. |
+| 2026-11-05 | P1-15 | Owner approved the ticket status service design. Implementation and PostgreSQL verification are in progress; no test results recorded yet. |
 
 ## 14. P1-13 implementation note
 

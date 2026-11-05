@@ -9,7 +9,7 @@ from app.api.deps import get_clock, get_db_session, get_signed_in_customer_id, r
 from app.db.models.models import Ticket
 from app.domain.clock import Clock
 from app.domain.enums import EvidenceKind, TicketStatus
-from app.domain.status_messages import StatusMessageError, customer_status_message
+from app.domain.status_messages import StatusMessageError
 from app.schemas.tickets import (
     EvidenceSummary,
     TicketCreateRequest,
@@ -70,7 +70,7 @@ def build_tickets_router() -> APIRouter:
             display_id=ticket.display_id,
             category=ticket.category,  # type: ignore[arg-type]
             status=ticket.status,  # type: ignore[arg-type]
-            status_text=customer_status_message(TicketStatus(ticket.status)),
+            status_text=ticket_service.ticket_status_text(TicketStatus(ticket.status)),
             summary=ticket.summary or "",
             order_id=order_display_id,
             created_at=ticket.created_at,
@@ -100,7 +100,7 @@ def build_tickets_router() -> APIRouter:
 
 def _ticket_list_item(ticket: Ticket, order_display_id: str) -> TicketListItem:
     try:
-        status_text = customer_status_message(TicketStatus(ticket.status))
+        status_text = ticket_service.ticket_status_text(TicketStatus(ticket.status))
     except StatusMessageError:
         status_text = None
     return TicketListItem(

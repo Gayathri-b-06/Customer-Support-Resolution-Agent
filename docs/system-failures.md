@@ -143,3 +143,27 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - **Symptom and cause:** A stage command used the repository-root path while PowerShell was in `backend`, so Git staged nothing.
 - **Fix:** Retry with the backend-relative path; only `app/api/errors.py` was staged.
 - **Prevention:** Match Git paths to the shell's working directory and inspect the staged list before committing.
+
+## 2026-11-05 — P1-15 Git index write was denied
+
+- **Symptom and cause:** The first tracker-only commit attempt could not create `.git/index.lock` because the workspace permission boundary denied Git metadata writes.
+- **Fix:** Retry the already-authorized commit with reviewed Git write access; only `docs/tracker.md` was staged and committed.
+- **Prevention:** Use the approved Git write path when a workspace permits file edits but restricts `.git` metadata.
+
+## 2026-11-05 — P1-15 integration run overlapped a schema reset
+
+- **Symptom and cause:** An initial status-service run showed migration/schema errors and timestamp assertions; a second pytest process had started before the first finished, and the fixed test clock was earlier than database-generated timestamps.
+- **Fix:** Reran only one suite at a time and moved the test clock later than the generated timestamps; the focused status suite passed.
+- **Prevention:** Keep the pytest session id and wait for completion before another database suite; use fixed test times after database-created defaults.
+
+## 2026-11-05 — P1-15 process inspection was blocked
+
+- **Symptom and cause:** The Windows process query returned `Access denied` under the workspace permission boundary.
+- **Fix:** Used the local PowerShell process list instead; no Python test process remained active.
+- **Prevention:** Prefer process inspection available within the workspace permissions.
+
+## 2026-11-05 — P1-15 wording test used a non-enum run status
+
+- **Symptom and cause:** A PRD 11.5 row used `waiting` as a run status, but the domain enum does not include it; a test assertion failed.
+- **Fix:** Used `completed` for the run status in the test data, consistent with the existing approved documentation proposal; no PRD or runtime rule changed.
+- **Prevention:** Validate status-table test values against domain enums while preserving approved documentation proposals.
