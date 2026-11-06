@@ -3,7 +3,7 @@
 Owner: Gayathri Bura
 Purpose of this file: the project's running memory. It records what is finished, what was decided and why, what is still open, and where we are now, so the AI tool can pick up the project in any session without re-asking. Tasks live in tracker.md; rules live in rules.md.
 
-Last updated: 2026-11-05
+Last updated: 2026-11-06
 
 ---
 
@@ -24,9 +24,9 @@ An AI support system for a fictional online electronics retailer. A customer sta
 | Item | State |
 | --- | --- |
 | Current phase | Phase 1 backend foundations |
-| Code written | P1-1 through P1-15: backend foundations, eligibility, authentication, ownership, orders, tickets, messages, evidence upload, mock services, provider clients, and ticket status transitions |
-| Repository | P1-6 through P1-14 owner-marked Done; P1-15 is in REVIEW |
-| Current focus | P1-15: ticket status transitions, awaiting owner review |
+| Code written | P1-1 through P1-16: backend foundations, eligibility, authentication, ownership, orders, tickets, messages, evidence upload, mock services, provider clients, ticket status transitions, and OpenAPI drift protection |
+| Repository | P1-6 through P1-14 owner-marked Done; P1-15 and P1-16 are in REVIEW |
+| Current focus | P1-16: OpenAPI snapshot test and drift protection, awaiting owner review |
 | Blocked on | None |
 
 ## 3. What is finished so far
@@ -79,6 +79,7 @@ Important naming note: the repository contains one PRD file, `docs/prd.md`, and 
 | D-29 | P1-5 may seed ticket statuses directly as a seed-only exception while ticket services do not yet exist; no test treats this as service behavior. | 2026-10-25 | Owner |
 | D-30 | P1-7 will use `tickets.created_at` as the damage-report time for its deterministic eligibility facts. | 2026-10-25 | Owner |
 | D-31 | Phase 2 retrieval for damaged-item tickets should also retrieve the `exceptions-human-review` policy document. | 2026-10-25 | Owner |
+| D-32 | Intentional API changes update the OpenAPI snapshot in the same commit; breaking changes require approval under A2; regenerate frontend types later; FastAPI or Pydantic upgrades may legitimately change the schema. | 2026-11-06 | Owner-approved P1-16 |
 
 ## 5. Confirmed assumptions
 
@@ -206,6 +207,7 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 | 2026-11-05 | P1-14 | Added payment, shipping and ticketing HTTP clients with strict request validation, typed responses, bounded body reads, safe structured failures, capped retries with injected sleep, and no automatic refund-creation retries. Health checks now call the payment client’s root `/health`. Backend suite: 663 passed from `backend` and project root (19 deprecation warnings each); mock suite: 44 passed (1 warning). Focused client suite: 62 passed. Ruff and strict mypy passed for backend and mock, all 4 import-linter contracts passed, and `git diff --check` passed. End-to-end test ran Uvicorn on a port chosen by the OS, read its startup port from a temporary log file, polled `/health`, and stopped it with terminate/wait/kill cleanup. Tests used the guarded PostgreSQL test database and fixed pytest temp folder `backend/.pytest-tmp`; no development database or `.env` was inspected. P1-14 is in REVIEW, not DONE. |
 | 2026-11-05 | P1-15 | Added the service-only ticket status transition path with a ticket-row lock, stale-status check, existing state-machine enforcement, category and refund-operation guards, and forward-only `updated_at`. Ticket wording now passes through a service helper that delegates unchanged to the domain templates. Backend full suite: 734 passed from `backend` and project root (1 Starlette deprecation warning each); mock suite: 44 passed (1 warning). Focused status integration tests: 52 passed; existing ticket/message tests: 37 passed unchanged; wording/source/OpenAPI unit tests: 19 passed. Ruff passed for backend and mock, strict mypy passed (96 backend files and 20 mock files), all 4 import-linter contracts passed, and `git diff --check` passed. P1-15 is in REVIEW, not DONE. Tests used the guarded PostgreSQL database; no development database or `.env` was read. |
 | 2026-11-05 | P1-15 | Owner approved the ticket status service design. Implementation and PostgreSQL verification are in progress; no test results recorded yet. |
+| 2026-11-06 | P1-16 | Added the committed OpenAPI snapshot, fresh synthetic schema builder, one-way updater, exact operation and request-contract checks, and in-memory drift tests. Updated one existing schema assertion for the approved `{ticket_id}` placeholder. For an intentional API change, run `..\.venv\Scripts\python.exe -m scripts.update_openapi_snapshot` from `backend` and commit the snapshot with the API change. Backend full suites passed: 754 from `backend` and 754 from the project root, one Starlette warning each; mock suite passed: 44 (one warning). Ruff, strict mypy, import-linter, and diff-check passed. P1-16 is in REVIEW, not DONE. |
 
 ## 14. P1-13 implementation note
 

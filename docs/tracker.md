@@ -3,7 +3,7 @@
 Owner: Gayathri Bura
 Purpose of this file: the task list. The owner adds and prioritizes tasks. The AI tool reads this file at the start of every session and updates it as it works. Rules for the AI are in rules.md; progress context is in memory.md.
 
-Last updated: 2026-11-05
+Last updated: 2026-11-06
 
 ---
 
@@ -36,7 +36,7 @@ Last updated: 2026-11-05
 
 ## Current focus
 
-**P1-14** Provider clients; implementation complete and awaiting owner review.
+**P1-16** OpenAPI snapshot test and drift protection.
 
 ## Inbox (owner adds new requests here)
 
@@ -86,7 +86,7 @@ Done when: a sample ticket resolves manually through the APIs with correct decis
 | P1-13 | Mock services: payments (idempotency contract, fault injection), shipping, ticketing | DOne | P1-1 | Same key and payload returns the same operation; changed payload rejected. Mock suite: 36 passed; backend non-database suite: 451 passed from backend and project root. Ruff, strict mypy (backend and mock), import-linter, and diff-check passed. Commit `P1-13 mock services` |
 | P1-14 | `clients/` for payment, shipping and ticketing with timeouts and structured errors | Done | P1-13 | Typed provider clients with bounded retries/responses and safe errors; backend suites 663 passed from backend and root, mock suite 44 passed; Ruff, strict mypy, import-linter, and diff-check passed |
 | P1-15 | Ticket status transitions through the state machine; status wording tests | Done | P1-3, P1-10 | Service-only status writes and verified guards; backend full suites 734 passed from backend and root, mock 44 passed; Ruff, strict mypy, 4 import-linter contracts, and diff-check passed |
-| P1-16 | OpenAPI snapshot test | TODO | P1-10 | Snapshot committed; change fails the test |
+| P1-16 | OpenAPI snapshot test | REVIEW | P1-10 | Committed OpenAPI snapshot with fresh synthetic builder, one-way updater, exact 13-operation contract, forbidden-field/method/path checks, multipart and portability checks, and in-memory drift tests; backend 754 passed from backend and root, mock 44 passed; Ruff, strict mypy, import-linter, and diff-check passed |
 | P1-17 | Phase 1 exit check: resolve a sample ticket manually via the APIs | TODO | P1-7 to P1-16 | Walkthrough recorded in memory.md; all Phase 1 tests pass |
 | P1-F1 | Frontend scaffold: Vite, React, TypeScript, proxy, design tokens, lint and Vitest | TODO | P1-1 | Frontend starts locally; lint and Vitest pass |
 | P1-F2 | Generated API types, typed fetch client and TanStack Query hooks | TODO | P1-16, P1-F1 | Types are generated from OpenAPI and API calls use cookie auth |
@@ -193,3 +193,4 @@ Done when: a fresh clone runs by the documented setup and reproduces the eval nu
 | 2026-10-27 | P1-10 | Added customer-scoped order and ticket list/detail endpoints, ticket creation with an atomic first message, fixed-clock timestamps, numeric ticket IDs with display-ID-only retries, and guarded PostgreSQL integration coverage. Full suite: 549 passed from backend and root (7 warnings each); Ruff, strict mypy, import-linter, and `git diff --check` passed. Reviewer endpoints and message/evidence writes remain out of scope. P1-10 is in REVIEW, not DONE. |
 | 2026-10-27 | P1-11 | Added shared customer-message validation, customer GET/POST message endpoints, service and repository functions, forward-only ticket timestamps, and guarded PostgreSQL integration tests. Full suite: 572 passed from backend and root (19 framework deprecation warnings each); Ruff, strict mypy, import-linter, and `git diff --check` passed. P1-11 is in REVIEW, not DONE. |
 | 2026-11-05 | P1-15 | Added the service-only ticket status mutation with row locking, stale checks, transition/operation guards, forward-only timestamps, PRD 11.5 wording coverage, source/OpenAPI boundary checks, and PostgreSQL concurrency tests. Full backend suites: 734 passed from backend and root (1 warning each); mock: 44 passed (1 warning). Ruff, strict mypy, import-linter, and diff-check passed. P1-15 is REVIEW; owner decides Done. |
+| 2026-11-06 | P1-16 | Added the canonical OpenAPI snapshot, fresh synthetic builder, one-way updater, exact operation/request contracts, portability checks, and in-memory drift tests. Full backend suites: 754 passed from backend and root (1 warning each); mock: 44 passed (1 warning). Ruff, strict mypy, import-linter, and diff-check passed. P1-16 is REVIEW; owner decides Done. |

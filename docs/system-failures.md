@@ -185,3 +185,27 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - **Symptom and cause:** Ruff flagged a long health description, and mypy rejected the shared response mapping type expected by FastAPI.
 - **Fix:** Wrapped the description and annotated the helper with FastAPI-compatible response mapping types.
 - **Prevention:** Check helper annotations against the framework decorator signatures when adding shared OpenAPI metadata.
+
+## 2026-11-06 — P1-16 snapshot contract tests exposed checker and metadata gaps
+
+- **Symptom and cause:** The first focused snapshot run found a recursive portability-helper argument mismatch and `/auth/me` still had FastAPI's default 422 schema because its route omitted explicit 422 metadata.
+- **Fix:** Corrected the helper signature and documented `/auth/me` 422 with the shared structured error response model; this changes OpenAPI metadata only.
+- **Prevention:** Run the focused snapshot checks against every operation and verify framework-generated default responses are explicitly overridden where required.
+
+## 2026-11-06 — P1-16 new helper failed Ruff and strict mypy
+
+- **Symptom and cause:** Ruff found import/line formatting issues, while mypy found untyped JSON parsing and a `Mapping` to `dict` mismatch in the new snapshot helper.
+- **Fix:** Sorted imports, wrapped long expressions, and added explicit typed conversions; the 20 focused tests, Ruff and strict mypy now pass.
+- **Prevention:** Run lint and strict typing as soon as a shared test helper is introduced.
+
+## 2026-11-06 — P1-16 full suite found a stale OpenAPI path assertion
+
+- **Symptom and cause:** The full backend suite had one failure because an existing unit test still expected `/tickets/{display_id}` after the approved OpenAPI placeholder rename to `/tickets/{ticket_id}`.
+- **Fix:** Not applied; the test was left unchanged pending owner direction because the approved path-name instruction also said all tests should remain unchanged.
+- **Prevention:** Locate OpenAPI assertions before renaming documented placeholders and clarify whether those schema-only expectations may be updated.
+
+## 2026-11-06 — P1-16 approved schema assertion update
+
+- **Symptom and cause:** Both backend full-suite commands reproduced the stale placeholder assertion; the owner approved updating its expected schema key.
+- **Fix:** Changed only that OpenAPI test expectation from `{display_id}` to `{ticket_id}`; runtime routes and URL values remain unchanged.
+- **Prevention:** Keep schema-only tests aligned with the owner's approved OpenAPI parameter names.
