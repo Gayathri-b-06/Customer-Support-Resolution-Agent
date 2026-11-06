@@ -68,7 +68,7 @@ def build_auth_router() -> APIRouter:
         "/me",
         operation_id="me",
         response_model=AuthUserResponse,
-        responses=openapi_error_responses(401, 500),
+        responses=openapi_error_responses(401, 422, 500),
     )
     def me(user: User = Depends(get_current_user)) -> AuthUserResponse:
         return _user_response(user)
