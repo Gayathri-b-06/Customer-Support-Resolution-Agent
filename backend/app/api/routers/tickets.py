@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_clock, get_db_session, get_signed_in_customer_id, require_customer
+from app.api.errors import openapi_error_responses
 from app.db.models.models import Ticket
 from app.domain.clock import Clock
 from app.domain.enums import EvidenceKind, TicketStatus
@@ -26,7 +27,11 @@ def build_tickets_router() -> APIRouter:
         prefix="/tickets", tags=["tickets"], dependencies=[Depends(require_customer)]
     )
 
-    @router.get("", response_model=TicketListResponse)
+    @router.get(
+        "",
+        response_model=TicketListResponse,
+        responses=openapi_error_responses(401, 403, 422, 500),
+    )
     def list_tickets(
         status_filter: TicketStatus | None = Query(default=None, alias="status"),
         limit: int = Query(default=20, ge=1, le=100),
@@ -51,7 +56,12 @@ def build_tickets_router() -> APIRouter:
             offset=offset,
         )
 
-    @router.post("", response_model=TicketCreateResponse, status_code=status.HTTP_201_CREATED)
+    @router.post(
+        "",
+        response_model=TicketCreateResponse,
+        status_code=status.HTTP_201_CREATED,
+        responses=openapi_error_responses(401, 403, 404, 422, 500, 503),
+    )
     def create_ticket(
         body: TicketCreateRequest,
         session: Session = Depends(get_db_session),
@@ -77,7 +87,11 @@ def build_tickets_router() -> APIRouter:
             updated_at=ticket.updated_at,
         )
 
-    @router.get("/{display_id}", response_model=TicketDetailResponse)
+    @router.get(
+        "/{display_id}",
+        response_model=TicketDetailResponse,
+        responses=openapi_error_responses(401, 403, 404, 422, 500),
+    )
     def get_ticket(
         display_id: str,
         session: Session = Depends(get_db_session),

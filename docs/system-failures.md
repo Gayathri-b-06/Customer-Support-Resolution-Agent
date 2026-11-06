@@ -179,3 +179,9 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - **Symptom and cause:** PowerShell could not find `..\.venv\Scripts\python.exe` from the repository root.
 - **Fix:** Reran Ruff with the root-relative `\.venv\Scripts\python.exe` path.
 - **Prevention:** Select the virtualenv path based on the current working directory.
+
+## 2026-11-06 — P1-16 OpenAPI response helper typing failed strict checks
+
+- **Symptom and cause:** Ruff flagged a long health description, and mypy rejected the shared response mapping type expected by FastAPI.
+- **Fix:** Wrapped the description and annotated the helper with FastAPI-compatible response mapping types.
+- **Prevention:** Check helper annotations against the framework decorator signatures when adding shared OpenAPI metadata.

@@ -15,7 +15,7 @@ from app.api.deps import (
     get_signed_in_customer_id,
     require_customer,
 )
-from app.api.errors import ApiError
+from app.api.errors import ApiError, openapi_error_responses
 from app.config import Settings
 from app.db.models.models import TicketEvidence
 from app.domain.clock import Clock
@@ -55,9 +55,7 @@ def build_evidence_router() -> APIRouter:
             }
         },
         responses={
-            400: {"description": "The multipart photo upload was rejected."},
-            404: {"description": "The ticket was not found."},
-            503: {"description": EVIDENCE_UNAVAILABLE_MESSAGE},
+            **openapi_error_responses(400, 401, 403, 404, 422, 500, 503),
         },
     )
     async def upload_evidence(
@@ -100,7 +98,7 @@ def build_evidence_router() -> APIRouter:
                     "image/png": {"schema": {"type": "string", "format": "binary"}},
                 }
             },
-            404: {"description": "The evidence was not found."},
+            **openapi_error_responses(401, 403, 404, 422, 500),
         },
     )
     def download_evidence(

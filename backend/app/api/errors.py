@@ -2,13 +2,36 @@
 
 from __future__ import annotations
 
-from typing import cast
+from typing import Any, cast
 
 from fastapi import Request, status
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.schemas.auth import ErrorDetail, ErrorResponse
+
+_OPENAPI_ERROR_DESCRIPTIONS = {
+    400: "The request was rejected.",
+    401: "Authentication is required or the supplied credentials are invalid.",
+    403: "The signed-in role is not allowed to use this route.",
+    404: "The requested record was not found or is not available to this user.",
+    422: "Request validation failed.",
+    500: "An unexpected server error occurred.",
+    503: "The service is temporarily unavailable.",
+}
+
+
+def openapi_error_responses(
+    *status_codes: int,
+) -> dict[int | str, dict[str, Any]]:
+    """Describe handled API errors without changing their runtime responses."""
+    return {
+        status_code: {
+            "model": ErrorResponse,
+            "description": _OPENAPI_ERROR_DESCRIPTIONS[status_code],
+        }
+        for status_code in status_codes
+    }
 
 
 class ApiError(Exception):

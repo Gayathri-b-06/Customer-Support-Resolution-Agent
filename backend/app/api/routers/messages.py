@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_clock, get_db_session, get_signed_in_customer_id, require_customer
+from app.api.errors import openapi_error_responses
 from app.db.models.models import Message
 from app.domain.clock import Clock
 from app.schemas.messages import (
@@ -20,7 +21,10 @@ def build_messages_router() -> APIRouter:
     router = APIRouter(dependencies=[Depends(require_customer)])
 
     @router.get(
-        "/tickets/{ticket_id}/messages", response_model=MessageListResponse, tags=["messages"]
+        "/tickets/{ticket_id}/messages",
+        response_model=MessageListResponse,
+        tags=["messages"],
+        responses=openapi_error_responses(401, 403, 404, 422, 500),
     )
     def list_messages(
         ticket_id: str,
@@ -45,6 +49,7 @@ def build_messages_router() -> APIRouter:
         response_model=MessageResponse,
         status_code=status.HTTP_201_CREATED,
         tags=["messages"],
+        responses=openapi_error_responses(401, 403, 404, 422, 500),
     )
     def post_message(
         ticket_id: str,

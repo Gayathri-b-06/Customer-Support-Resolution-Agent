@@ -3,13 +3,25 @@
 from fastapi import APIRouter, status
 from fastapi.responses import JSONResponse
 
+from app.api.errors import openapi_error_responses
+from app.schemas.health import HealthResponse
 from app.services.health_service import HealthChecker, check_dependencies
 
 
 def build_health_router(health_checker: HealthChecker = check_dependencies) -> APIRouter:
     router = APIRouter()
 
-    @router.get("/health")
+    @router.get(
+        "/health",
+        responses={
+            200: {"model": HealthResponse, "description": "Dependency health status."},
+            503: {
+                "model": HealthResponse,
+                "description": "One or more dependencies are unhealthy.",
+            },
+            **openapi_error_responses(500),
+        },
+    )
     async def health() -> JSONResponse:
         dependency_health = await health_checker()
         response_status = status.HTTP_200_OK

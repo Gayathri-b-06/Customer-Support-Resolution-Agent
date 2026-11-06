@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_app_settings, get_current_user, get_db_session
-from app.api.errors import ApiError
+from app.api.errors import ApiError, openapi_error_responses
 from app.config import Settings
 from app.db.models.models import User
 from app.schemas.auth import AuthUserResponse, LoginRequest
@@ -14,7 +14,11 @@ from app.services.auth_service import AUTH_COOKIE_NAME, authenticate_user, creat
 def build_auth_router() -> APIRouter:
     router = APIRouter(prefix="/auth", tags=["auth"])
 
-    @router.post("/login", response_model=AuthUserResponse)
+    @router.post(
+        "/login",
+        response_model=AuthUserResponse,
+        responses=openapi_error_responses(401, 422, 500),
+    )
     def login(
         body: LoginRequest,
         response: Response,
@@ -40,7 +44,11 @@ def build_auth_router() -> APIRouter:
         )
         return _user_response(user)
 
-    @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+    @router.post(
+        "/logout",
+        status_code=status.HTTP_204_NO_CONTENT,
+        responses=openapi_error_responses(500),
+    )
     def logout(
         response: Response, settings: Settings = Depends(get_app_settings)
     ) -> Response:
@@ -54,7 +62,11 @@ def build_auth_router() -> APIRouter:
         response.status_code = status.HTTP_204_NO_CONTENT
         return response
 
-    @router.get("/me", response_model=AuthUserResponse)
+    @router.get(
+        "/me",
+        response_model=AuthUserResponse,
+        responses=openapi_error_responses(401, 500),
+    )
     def me(user: User = Depends(get_current_user)) -> AuthUserResponse:
         return _user_response(user)
 

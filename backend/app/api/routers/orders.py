@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db_session, get_signed_in_customer_id, require_customer
+from app.api.errors import openapi_error_responses
 from app.db.models.models import Order
 from app.db.repositories import order_repository
 from app.schemas.orders import OrderItemResponse, OrderListResponse, OrderResponse
@@ -15,7 +16,11 @@ from app.services import order_service
 def build_orders_router() -> APIRouter:
     router = APIRouter(prefix="/orders", tags=["orders"], dependencies=[Depends(require_customer)])
 
-    @router.get("", response_model=OrderListResponse)
+    @router.get(
+        "",
+        response_model=OrderListResponse,
+        responses=openapi_error_responses(401, 403, 422, 500),
+    )
     def list_orders(
         limit: int = Query(default=20, ge=1, le=100),
         offset: int = Query(default=0, ge=0),
@@ -30,7 +35,11 @@ def build_orders_router() -> APIRouter:
             offset=offset,
         )
 
-    @router.get("/{display_id}", response_model=OrderResponse)
+    @router.get(
+        "/{display_id}",
+        response_model=OrderResponse,
+        responses=openapi_error_responses(401, 403, 404, 422, 500),
+    )
     def get_order(
         display_id: str,
         session: Session = Depends(get_db_session),
