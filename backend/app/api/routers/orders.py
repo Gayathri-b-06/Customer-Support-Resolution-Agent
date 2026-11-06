@@ -36,16 +36,16 @@ def build_orders_router() -> APIRouter:
         )
 
     @router.get(
-        "/{display_id}",
+        "/{order_id}",
         response_model=OrderResponse,
         responses=openapi_error_responses(401, 403, 404, 422, 500),
     )
     def get_order(
-        display_id: str,
+        order_id: str,
         session: Session = Depends(get_db_session),
         customer_id: UUID = Depends(get_signed_in_customer_id),
     ) -> OrderResponse:
-        order = order_service.get_order(session, customer_id, display_id)
+        order = order_service.get_order(session, customer_id, order_id)
         return _order_response(session, order)
 
     return router

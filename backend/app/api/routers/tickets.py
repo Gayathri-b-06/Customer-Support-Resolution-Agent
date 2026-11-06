@@ -88,17 +88,17 @@ def build_tickets_router() -> APIRouter:
         )
 
     @router.get(
-        "/{display_id}",
+        "/{ticket_id}",
         response_model=TicketDetailResponse,
         responses=openapi_error_responses(401, 403, 404, 422, 500),
     )
     def get_ticket(
-        display_id: str,
+        ticket_id: str,
         session: Session = Depends(get_db_session),
         customer_id: UUID = Depends(get_signed_in_customer_id),
     ) -> TicketDetailResponse:
         ticket, order_display_id, counts = ticket_service.get_ticket(
-            session, customer_id, display_id
+            session, customer_id, ticket_id
         )
         base = _ticket_list_item(ticket, order_display_id)
         return TicketDetailResponse(
