@@ -16,6 +16,7 @@ def build_auth_router() -> APIRouter:
 
     @router.post(
         "/login",
+        operation_id="login",
         response_model=AuthUserResponse,
         responses=openapi_error_responses(401, 422, 500),
     )
@@ -46,6 +47,7 @@ def build_auth_router() -> APIRouter:
 
     @router.post(
         "/logout",
+        operation_id="logout",
         status_code=status.HTTP_204_NO_CONTENT,
         responses=openapi_error_responses(500),
     )
@@ -64,6 +66,7 @@ def build_auth_router() -> APIRouter:
 
     @router.get(
         "/me",
+        operation_id="me",
         response_model=AuthUserResponse,
         responses=openapi_error_responses(401, 500),
     )

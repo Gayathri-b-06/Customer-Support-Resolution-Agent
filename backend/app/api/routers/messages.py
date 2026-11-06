@@ -22,6 +22,7 @@ def build_messages_router() -> APIRouter:
 
     @router.get(
         "/tickets/{ticket_id}/messages",
+        operation_id="listMessages",
         response_model=MessageListResponse,
         tags=["messages"],
         responses=openapi_error_responses(401, 403, 404, 422, 500),
@@ -46,6 +47,7 @@ def build_messages_router() -> APIRouter:
 
     @router.post(
         "/tickets/{ticket_id}/messages",
+        operation_id="createMessage",
         response_model=MessageResponse,
         status_code=status.HTTP_201_CREATED,
         tags=["messages"],

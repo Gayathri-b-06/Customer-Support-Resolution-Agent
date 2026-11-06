@@ -13,6 +13,7 @@ def build_health_router(health_checker: HealthChecker = check_dependencies) -> A
 
     @router.get(
         "/health",
+        operation_id="health",
         responses={
             200: {"model": HealthResponse, "description": "Dependency health status."},
             503: {

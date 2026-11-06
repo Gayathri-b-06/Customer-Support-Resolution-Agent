@@ -30,6 +30,7 @@ def build_evidence_router() -> APIRouter:
 
     @router.post(
         "/tickets/{ticket_id}/evidence",
+        operation_id="uploadEvidence",
         response_model=EvidenceResponse,
         status_code=status.HTTP_201_CREATED,
         tags=["evidence"],
@@ -89,6 +90,7 @@ def build_evidence_router() -> APIRouter:
 
     @router.get(
         "/tickets/{ticket_id}/evidence/{evidence_id}",
+        operation_id="downloadEvidence",
         response_class=StreamingResponse,
         tags=["evidence"],
         responses={

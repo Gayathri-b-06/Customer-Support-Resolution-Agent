@@ -18,6 +18,7 @@ def build_orders_router() -> APIRouter:
 
     @router.get(
         "",
+        operation_id="listOrders",
         response_model=OrderListResponse,
         responses=openapi_error_responses(401, 403, 422, 500),
     )
@@ -37,6 +38,7 @@ def build_orders_router() -> APIRouter:
 
     @router.get(
         "/{order_id}",
+        operation_id="getOrder",
         response_model=OrderResponse,
         responses=openapi_error_responses(401, 403, 404, 422, 500),
     )

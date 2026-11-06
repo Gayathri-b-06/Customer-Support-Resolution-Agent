@@ -29,6 +29,7 @@ def build_tickets_router() -> APIRouter:
 
     @router.get(
         "",
+        operation_id="listTickets",
         response_model=TicketListResponse,
         responses=openapi_error_responses(401, 403, 422, 500),
     )
@@ -58,6 +59,7 @@ def build_tickets_router() -> APIRouter:
 
     @router.post(
         "",
+        operation_id="createTicket",
         response_model=TicketCreateResponse,
         status_code=status.HTTP_201_CREATED,
         responses=openapi_error_responses(401, 403, 404, 422, 500, 503),
@@ -89,6 +91,7 @@ def build_tickets_router() -> APIRouter:
 
     @router.get(
         "/{ticket_id}",
+        operation_id="getTicket",
         response_model=TicketDetailResponse,
         responses=openapi_error_responses(401, 403, 404, 422, 500),
     )
