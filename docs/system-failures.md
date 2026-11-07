@@ -209,3 +209,57 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - **Symptom and cause:** Both backend full-suite commands reproduced the stale placeholder assertion; the owner approved updating its expected schema key.
 - **Fix:** Changed only that OpenAPI test expectation from `{display_id}` to `{ticket_id}`; runtime routes and URL values remain unchanged.
 - **Prevention:** Keep schema-only tests aligned with the owner's approved OpenAPI parameter names.
+
+## 2026-11-07 — P1-17 walkthrough verification failures
+
+- **Symptom:** The first walkthrough run hit a Windows temporary-folder permission error and the photo upload returned 422.
+- **Cause:** The mock log file was still open during folder cleanup, and FastAPI received the fixed-clock class instead of a clock instance.
+- **Fix:** Stop the mock before leaving the temporary directory and override the clock dependency with `lambda: FixedClock()`; the guarded walkthrough then passed 8/8 in about 11 seconds.
+- **Prevention:** Close subprocess resources before temp cleanup and return dependency instances from test overrides.
+
+## 2026-11-07 — P1-17 walkthrough assumed one list response field
+
+- **Symptom:** The walkthrough stopped while checking customer order ownership.
+- **Cause:** The order response uses `display_id`; only ticket list items use `order_id`.
+- **Fix:** Check the correct response field for each list, then rerun the walkthrough successfully.
+- **Prevention:** Verify response schemas before writing end-to-end assertions.
+
+## 2026-11-07 — P1-17 import-linter command used a module name
+
+- **Symptom:** `python -m lint_imports` stopped because that module is not installed.
+- **Cause:** This repository exposes import-linter as the `lint-imports` command.
+- **Fix:** Use the project virtual-environment executable `..\.venv\Scripts\lint-imports.exe` from `backend`; it passes all four contracts.
+- **Prevention:** Follow the recorded executable command instead of guessing a Python module name.
+
+## 2026-11-07 — P1-17 failure-log path was relative to the wrong folder
+
+- **Symptom:** Appending to `docs/system-failures.md` failed while the shell was inside `backend`.
+- **Cause:** The log path was given as a project-root-relative path from the backend directory.
+- **Fix:** Append from the project root; the failure entries are now recorded.
+- **Prevention:** Use the repository-root working directory for documentation paths.
+
+## 2026-11-07 — P1-17 root test command used a backend-relative interpreter path
+
+- **Symptom:** PowerShell could not find `..\\.venv\\Scripts\\python.exe` from the project root.
+- **Cause:** The backend-relative path was reused after changing the working directory.
+- **Fix:** Use `.`\\.venv`\\Scripts`\\python.exe` from the project root.
+- **Prevention:** Match the virtual-environment path to the current directory.
+
+## 2026-11-07 — P1-17 repeated root interpreter path mistake
+
+- **Symptom:** The final project-root test rerun again could not find the interpreter.
+- **Cause:** I typed the parent-relative `..\\.venv` path instead of the root-relative `.` path.
+- **Fix:** Reran with `.` plus `.venv\\Scripts\\python.exe`; the command completed successfully.
+- **Prevention:** Verify the full command against the current working directory before starting a long suite.
+
+## 2026-11-07 — P1-17 test session handle expired
+
+- **Symptom:** Polling an earlier root pytest session returned an unknown process id without its final report.
+- **Cause:** The command session ended before its output was retrieved.
+- **Fix:** Checked that no Python test process remained and reran the root suite; it completed with 757 passing tests.
+- **Prevention:** If a session handle expires, verify no test remains active and rerun the command to capture a final result.
+### 2026-11-07 — P1-17
+- What went wrong: Git could not create `.git/index.lock` while staging the reviewed files.
+- Cause: the sandbox denied Git write access to repository metadata.
+- Fix: retry the explicitly requested staging and commit with repository write permission.
+- Avoid next time: check Git metadata permissions before staging in the restricted shell.

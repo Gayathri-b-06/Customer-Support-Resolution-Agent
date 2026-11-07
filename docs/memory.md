@@ -3,7 +3,7 @@
 Owner: Gayathri Bura
 Purpose of this file: the project's running memory. It records what is finished, what was decided and why, what is still open, and where we are now, so the AI tool can pick up the project in any session without re-asking. Tasks live in tracker.md; rules live in rules.md.
 
-Last updated: 2026-11-06
+Last updated: 2026-11-07
 
 ---
 
@@ -24,9 +24,9 @@ An AI support system for a fictional online electronics retailer. A customer sta
 | Item | State |
 | --- | --- |
 | Current phase | Phase 1 backend foundations |
-| Code written | P1-1 through P1-16: backend foundations, eligibility, authentication, ownership, orders, tickets, messages, evidence upload, mock services, provider clients, ticket status transitions, and OpenAPI drift protection |
-| Repository | P1-6 through P1-14 owner-marked Done; P1-15 and P1-16 are in REVIEW |
-| Current focus | P1-16: OpenAPI snapshot test and drift protection, awaiting owner review |
+| Code written | P1-1 through P1-17: backend foundations, eligibility, authentication, ownership, orders, tickets, messages, evidence upload, mock services, provider clients, ticket status transitions, OpenAPI drift protection, and Phase 1 walkthrough |
+| Repository | P1-6 through P1-16 owner-marked Done; P1-17 is in REVIEW |
+| Current focus | P1-17: Phase 1 backend exit check, awaiting owner review |
 | Blocked on | None |
 
 ## 3. What is finished so far
@@ -118,6 +118,7 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 - `docs/architecture.md`: add the owner-approved ticket and run transition tables implemented in `domain/state_machines.py`.
 - `docs/architecture.md`: document that retry after a failed refund is not defined for V1; `failed` and `escalated` are terminal ticket and run states.
 - `docs/architecture.md` section 6.2: add `orders.shipment_status` (`processing`, `in_transit`, `delivered`) and nullable `orders.estimated_delivery`, as required by PRD section 10.
+- P1-7 doc patch proposal: state that duplicate active-refund detection runs before amount and balance checks (PRD 7.8), and that `tickets.created_at` is the V1 damage report time.
 - `docs/prd.md` section 7.8: list the duplicate active-refund check before amount and balance, matching the owner-approved P1-7 evaluation order.
 - `docs/prd.md` section 7.3: state that `tickets.created_at` is the damage-report timestamp used for the V1 damage window.
 - README: document that V1 login has no rate limiting or account lockout.
@@ -133,6 +134,7 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 - P1-15 Phase 2 note: replace the trusted `verified_answer_delivered` flag for order-status resolution with a check for a saved agent message.
 - P1-15 Phase 3 note: status guards read refund operations without locking them; define a consistent lock order with the refund service before both services can update these records concurrently.
 - P1-15 documentation proposals: approval checks for `awaiting_review` and `not_approved` wait for the approval service; status-change audit events wait for P3-7; ticketing-service status push is a separate Phase 3 action (FR-41); retry after a failed refund remains undefined.
+- P1-17 note: Demo C proves same-key replay retains the provider reference and a lookup returns the one operation associated with that key. The mock has no process-wide operation-count endpoint, so the walkthrough does not claim a global count.
 
 ## 8. Session log
 
@@ -141,6 +143,39 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 | 2026-10-26 | P1-8 | Added auth endpoints, database-loaded role guards, fixed HS256 JWT validation, secure-configurable httpOnly cookie, structured errors, and guarded auth integration tests. PostgreSQL integration suite passed: 84 tests. Full suite passed: 515 tests from backend and project root; each reported one Starlette/httpx deprecation warning. Ruff, strict mypy, import-linter, and `git diff --check` passed. Test DB was local `csra_test`; `.env` was not read. P1-8 is in REVIEW, not DONE. |
 | 2026-10-26 | P1-9 | Added shared customer ownership queries/services for orders, tickets, evidence, and messages; a per-request customer-profile dependency; fixed non-disclosing 404s; and eligibility-loader integration through the shared service. Test settings supplied the guarded local PostgreSQL test target without putting its URL in commands or output. Full suite: 535 passed from backend and root (1 Starlette/httpx warning each); Ruff `check .`, mypy, import-linter, and `git diff --check` passed. P1-9 is in REVIEW, not DONE. |
 | 2026-10-27 | P1-10 | Added customer-only order and ticket reads, ticket creation with the first customer message in one transaction, fixed-clock timestamps, numeric display-ID allocation and narrow collision retries. Guarded PostgreSQL tests cover ownership, customer-only totals, validation, rollback and retry behavior. Both full suites passed: 549 tests each, with 7 framework warnings each; Ruff, strict mypy, import-linter and diff-check passed. Timestamp-format and test-count corrections are recorded in `docs/system-failures.md`. P1-10 is in REVIEW, not DONE. |
+
+## 6.2 PRD 7.9 test map and P1-17 walkthrough
+
+The named tests below are the verified Phase 1 coverage. PRD test 4 has no separate “unused item” field in the schema; the owner approved coverage through `inspection_status`, so this is not a gap.
+
+| PRD test | Coverage |
+| --- | --- |
+| 1, 2, 17 | `test_day_seven_and_day_eight_across_kolkata_midnight`, `test_seed_standard_return_scenarios` |
+| 3 | `test_seeded_ticket_eligibility_matches_expected` |
+| 4 | `test_seed_standard_return_scenarios` (verified condition is represented by passed inspection) |
+| 5, 21 | `test_damaged_inspection_failed_escalates`, `test_damaged_inspection_status_outcomes` |
+| 6 | `test_ticket_without_return_row_is_not_yet_eligible` |
+| 7, 18 | `test_damage_ticket_needs_both_evidence_kinds_then_becomes_eligible`, `test_damage_report_window_exact_timestamp_boundary` |
+| 8 | `test_seed_damaged_item_scenarios`, `test_damage_report_window_exact_timestamp_boundary`, `test_damage_window_expiry_precedes_missing_photo` |
+| 9 | `test_damage_missing_description_or_photo_needs_information` |
+| 10 | `test_amount_exceeding_paid_order_balance_escalates`, `test_reserved_refund_for_another_return_reduces_order_balance` |
+| 11 | `test_duplicate_active_refund_precedes_balance_check`, `test_succeeded_refund_for_return_is_active_duplicate_even_at_zero_balance` |
+| 14, 24 | `test_primary_policy_lookup_reports_missing_and_conflicting_documents`, `test_policy_checker_rejects_a_changed_parameter_table_value`, `test_policy_checker_rejects_changed_stored_parameters`, `test_policy_checker_rejects_a_changed_narrative_value` |
+| 19, 20 | `test_seeded_ticket_eligibility_matches_expected`, `test_seed_standard_return_scenarios` |
+| 23 | `test_order_status_seeded_tickets_are_not_applicable_for_their_owner`; the P1-17 walkthrough also proves row counts in `action_proposals`, `approvals`, `refund_operations`, and `workflow_runs` do not change |
+| 26 | `test_non_images_renamed_or_truncated_files_are_rejected`, `test_exact_small_policy_limit_is_accepted_and_one_byte_over_is_rejected` |
+| 27 | `test_other_customer_gets_same_not_found_for_orders_tickets_messages_and_evidence`, `test_missing_and_not_owned_records_have_byte_identical_not_found_responses` |
+| 30 | `test_prd_11_5_customer_status_text_rows`, `test_only_succeeded_refund_resolution_uses_completed_or_confirmed_wording` |
+
+Later-phase tests: 12 and 13 (Phase 3 approval service); 15 and 16 (Phase 3 refund execution/reconciliation); 22 (Phase 3 reviewer identity/approval); 25 (Phase 2 issue classification); 28 and 29 (Phase 3 reviewer queue); 31, 32 and 33 (Phase 3 reject and approval-expiry flows). No Phase 1 gaps were found in the requested test numbers.
+
+P1-17 walkthrough command, from `backend`: `..\.venv\Scripts\python.exe -m scripts.phase1_walkthrough`. It resets only `app` schema objects in the guarded local test database, then migrates, seeds at a fixed time, and ingests policies. It starts the mock on a checked free loopback port, uses an in-process app with both database settings set to the guarded test URL, checks `current_database()`, and removes its mock process and temporary evidence/log files. Success headline: `SUMMARY: 8/8 steps passed` followed by `PHASE 1 WALKTHROUGH: PASS`; exit code 0 means all checks pass and 1 means a guard or walkthrough failure. Latest measured direct run took 11.2 seconds. The walkthrough labels the missing proposal, reserved refund operation, and damage description as stand-ins. The P1-17 integration test includes an unsafe-target refusal check and production import scan.
+
+Collected doc patch proposals for P0-7: `ticket_notes` table reference; confirmed Groq/NVIDIA and project-local pip setup; PRD 11.5 run status correction; approved ticket/run transitions; failed-refund retry remains undefined; order shipment fields and stored-shipment behavior; duplicate-before-amount check and ticket creation time as damage report time; repeated ticket submissions create separate tickets; V1 messages on closed tickets remain conversation-only pending a Phase 2 rule; V1 login has no rate limit/lockout and later Origin/CSRF protection; reviewer access to orders/tickets/evidence remains a Phase 3 decision; provider-state mapping and reconciliation are Phase 3, and service URLs/health checks are a Phase 6 Docker decision; P1-15 order-status allowed statuses, customer-visible detail storage question, saved-agent-message resolution check, approval guards, status audit events, ticketing push, and consistent refund/status lock order.
+
+## 6.3 P1-17 status
+
+P1-17 is in REVIEW, not DONE. Backend full suite: 757 passed from both `backend` and project root (1 Starlette deprecation warning each); mock suite: 44 passed (1 warning). Walkthrough: 8/8 steps passed; latest direct run took 11.2 seconds. Ruff, strict mypy, import-linter, and `git diff --check` passed. No development database was used.
 
 ## 7.. Next steps (in order)
 
@@ -208,6 +243,7 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 | 2026-11-05 | P1-15 | Added the service-only ticket status transition path with a ticket-row lock, stale-status check, existing state-machine enforcement, category and refund-operation guards, and forward-only `updated_at`. Ticket wording now passes through a service helper that delegates unchanged to the domain templates. Backend full suite: 734 passed from `backend` and project root (1 Starlette deprecation warning each); mock suite: 44 passed (1 warning). Focused status integration tests: 52 passed; existing ticket/message tests: 37 passed unchanged; wording/source/OpenAPI unit tests: 19 passed. Ruff passed for backend and mock, strict mypy passed (96 backend files and 20 mock files), all 4 import-linter contracts passed, and `git diff --check` passed. P1-15 is in REVIEW, not DONE. Tests used the guarded PostgreSQL database; no development database or `.env` was read. |
 | 2026-11-05 | P1-15 | Owner approved the ticket status service design. Implementation and PostgreSQL verification are in progress; no test results recorded yet. |
 | 2026-11-06 | P1-16 | Added the committed OpenAPI snapshot, fresh synthetic schema builder, one-way updater, exact operation and request-contract checks, and in-memory drift tests. Updated one existing schema assertion for the approved `{ticket_id}` placeholder. For an intentional API change, run `..\.venv\Scripts\python.exe -m scripts.update_openapi_snapshot` from `backend` and commit the snapshot with the API change. Backend full suites passed: 754 from `backend` and 754 from the project root, one Starlette warning each; mock suite passed: 44 (one warning). Ruff, strict mypy, import-linter, and diff-check passed. P1-16 is in REVIEW, not DONE. |
+| 2026-11-07 | P1-17 | Added shared guarded database checks, the synthetic Phase 1 walkthrough, a guarded integration test, unsafe-target refusal test, and production import-boundary test. Walkthrough passed all 8 steps in 11.2 seconds. Backend full suites: 757 passed from `backend` and root (1 Starlette deprecation warning each); mock suite: 44 passed (1 warning). Ruff, strict mypy for backend and mock, all 4 import-linter contracts, and diff-check passed. Failures and fixes are recorded in `docs/system-failures.md`. P1-17 is in REVIEW, not DONE. |
 
 ## 14. P1-13 implementation note
 
