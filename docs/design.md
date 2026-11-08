@@ -33,19 +33,21 @@ Implement as CSS custom properties in `frontend/src/styles/tokens.css`. Componen
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `--color-primary-700` | #6E3347 | Pressed buttons, strong emphasis |
-| `--color-primary-600` | #8A4458 | Primary buttons, header, sidebar, active nav |
-| `--color-primary-500` | #A35A70 | Hover on dark surfaces, focus accents |
-| `--color-primary-100` | #F3E3E8 | Selected rows, hover tint, user bubble background |
-| `--color-primary-50` | #FAF1F4 | Subtle highlight, active tab background |
-| `--color-bg` | #FAF4F0 | Page background (cream) |
+| `--color-primary-600` | #8F3F57 | Primary buttons and controls |
+| `--color-primary-700` | #732F45 | Pressed buttons, strong emphasis, active-nav text |
+| `--color-primary-500` | #A85A71 | Hover and focus accents |
+| `--color-primary-100` | #F3DDE1 | Selected rows, hover tint, user bubble background |
+| `--color-primary-50` | #FAF0F1 | Subtle highlight and active tab background |
+| `--color-header-bg` | #F6E4E6 | Light blush application header |
+| `--color-sidebar-bg` | #F7E8E9 | Light blush customer or reviewer sidebar |
+| `--color-nav-active` | #EBCBD1 | Active navigation background |
+| `--color-bg` | #FBF3F1 | Page background |
 | `--color-surface` | #FFFFFF | Cards, tables, inputs |
-| `--color-surface-warm` | #FFFBF8 | Chat area, panels inside cards |
-| `--color-border` | #E8D9D6 | Card and input borders |
+| `--color-border` | #EBD3D6 | Card and input borders |
 | `--color-border-strong` | #D3BFBB | Hover borders, dividers |
 | `--color-text` | #2B2024 | Primary text |
 | `--color-text-secondary` | #5F5156 | Supporting text |
-| `--color-text-muted` | #766A6F | Placeholders, metadata |
+| `--color-text-muted` | #6A5D62 | Placeholders, metadata on approved light backgrounds |
 | `--color-on-primary` | #FFFFFF | Text on primary surfaces |
 
 Status colors (background / text pairs, each also paired with an icon):
@@ -59,13 +61,25 @@ Status colors (background / text pairs, each also paired with an icon):
 | Neutral | #EFE7E5 | #5E4E53 | Received, not eligible, waiting, closed |
 | Plum | #EBDDF0 | #6A3A7D | Escalated |
 
-Contrast rules: body text must reach WCAG AA (4.5:1) on its background; white text on `--color-primary-600` is about 6.9:1. Verify every pair with a contrast checker when values change.
+Contrast ratios below use the WCAG relative-luminance formula. Normal text must reach AA (4.5:1). The three text columns are `--color-text`, `--color-text-secondary`, and `--color-text-muted`, in that order.
+
+| Background | Text / Secondary / Muted contrast |
+| --- | --- |
+| `--color-bg` #FBF3F1 | 14.38:1 / 6.86:1 / 5.72:1 |
+| `--color-surface` #FFFFFF | 15.73:1 / 7.51:1 / 6.26:1 |
+| `--color-header-bg` #F6E4E6 | 12.85:1 / 6.13:1 / 5.11:1 |
+| `--color-sidebar-bg` #F7E8E9 | 13.24:1 / 6.32:1 / 5.27:1 |
+| `--color-nav-active` #EBCBD1 | 10.49:1 / 5.00:1 / **4.17:1** |
+| `--color-primary-100` #F3DDE1 | 12.17:1 / 5.80:1 / 4.84:1 |
+| `--color-primary-50` #FAF0F1 | 14.08:1 / 6.72:1 / 5.60:1 |
+
+Do not use muted text on `--color-nav-active`; use secondary text or primary-700 there. The approved status-chip background/text pairs are Success 5.47:1, Info 5.85:1, Warning 5.05:1, Danger 6.01:1, Neutral 6.40:1, and Plum 6.42:1. White text on primary-600, primary-700, and primary-500 is 6.96:1, 9.45:1, and 4.81:1, respectively. Recheck all pairs whenever a token changes.
 
 ### 3.2 Typography
 
 | Token | Value |
 | --- | --- |
-| `--font-heading` | A readable serif (proposed: Source Serif 4), fallback Georgia, serif |
+| `--font-heading` | Source Serif 4, fallback Georgia, serif |
 | `--font-body` | Inter, fallback system-ui, sans-serif |
 | `--font-mono` | ui-monospace for ids and references only |
 
@@ -73,7 +87,7 @@ Contrast rules: body text must reach WCAG AA (4.5:1) on its background; white te
 | --- | --- | --- |
 | Display | 32 / 600 serif | Login title, final resolution title |
 | H1 | 24 / 600 serif | Page titles ("Hello, Gayathri!", "Review Queue") |
-| H2 | 18 / 600 sans | Card titles |
+| H2 | 18 / 600 serif | Card titles |
 | Body | 15 / 400 | Default text |
 | Small | 13 / 400 | Table cells, metadata |
 | Caption | 12 / 500 | Chips, timestamps |
@@ -224,13 +238,15 @@ Screen numbers match the design board and prd section 15. Data comes only from t
 | 12 | Reviewer detail | Left: customer, order details, proposed action and amount, evidence (photo thumbnails), policy citation, expiry. Right: review checklist, Approve and Reject buttons, reason box, notes. | Pending; approved and processing; reconciling; expired; rejected; escalated (read-only with Add note and Mark handled manually); completed |
 
 ### 6.3 Mockup corrections (fix when implementing)
-- Screen 12 shows a reviewer name in the header of a customer screen. Header user chip must match the signed-in user and role.
-- In transit appears in a red or pink chip on the dashboard and green in chat. Use the Info color everywhere.
+- The approved board replaces the earlier dark maroon header and sidebar with the light blush `--color-header-bg` and `--color-sidebar-bg` surfaces.
+- Customer and reviewer areas use separate sidebars. The reviewer header reads "Reviewer Portal"; each header user chip matches the signed-in user and role.
+- In transit uses the Info chip colors everywhere. Chip text uses the darker text color paired with its status background in section 3.1.
 - Dashboard "Open complaints" uses a red warning icon for a normal state. Use a neutral or primary icon; red is for problems.
 - TKT-099 shows different order ids and amounts across screens 8, 9 and 12. The seed script is the single source of data; every screen reads from the API.
 - The final screen sidebar is missing Home. Use the full customer sidebar everywhere.
 - The reviewer queue should list only tickets needing a decision or escalations; do not show order-status tickets (prd FR-64).
 - Screen 8 sidebar spacing and some text on the original board is garbled; ignore it and follow this document.
+- The approved palette has no separate warm-surface color. The warm inner chat panel currently named in section 5.7 uses the page background token `--color-bg`.
 
 ## 7. Motion and animation
 

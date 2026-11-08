@@ -57,7 +57,7 @@ Done when: the owner can explain the LLM-versus-code split, idempotency and the 
 | P0-5 | Owner answers Q1 (LLM provider and embedding model) and Q2 (deadline), and confirms or changes assumptions A1 to A12 | TODO | P0-1 | Answers recorded in memory.md decisions |
 | P0-6 | Owner confirms the proposed architecture choices (architecture.md section 15) | TODO | P0-2 | Answers recorded in memory.md decisions |
 | P0-7 | Patch prd.md: add `ticket_notes` (16 tables) and any changes from P0-5 | TODO | P0-5 | Updated prd.md approved by owner |
-| P0-8 | Confirm design token hex values against the original image; update design.md section 3 | TODO | P0-3 | Tokens approved |
+| P0-8 | Confirm design token values against the approved board; update design.md sections 3 and 6.3 | REVIEW | P0-3 | Board saved; approved tokens and typography recorded; contrast checked |
 | P0-9 | Owner self-check: explain LLM-versus-code split, idempotency, reconciliation and the status mapping aloud | TODO | P0-1 | Owner says yes |
 | P0-10 | Create the repository: git init, folder skeleton from architecture.md section 3, docs moved to `docs/` (prd_v3 content becomes `docs/prd.md`), `.gitignore`, empty README | TODO | P0-6 | Folders match architecture; first commit made | DONE
 

@@ -3,7 +3,7 @@
 Owner: Gayathri Bura
 Purpose of this file: the project's running memory. It records what is finished, what was decided and why, what is still open, and where we are now, so the AI tool can pick up the project in any session without re-asking. Tasks live in tracker.md; rules live in rules.md.
 
-Last updated: 2026-11-07
+Last updated: 2026-11-08
 
 ---
 
@@ -25,8 +25,8 @@ An AI support system for a fictional online electronics retailer. A customer sta
 | --- | --- |
 | Current phase | Phase 1 backend foundations |
 | Code written | P1-1 through P1-17: backend foundations, eligibility, authentication, ownership, orders, tickets, messages, evidence upload, mock services, provider clients, ticket status transitions, OpenAPI drift protection, and Phase 1 walkthrough |
-| Repository | P1-6 through P1-16 owner-marked Done; P1-17 is in REVIEW |
-| Current focus | P1-17: Phase 1 backend exit check, awaiting owner review |
+| Repository | P1-6 through P1-17 owner-marked Done |
+| Current focus | P0-8: approved design tokens recorded; awaiting owner review |
 | Blocked on | None |
 
 ## 3. What is finished so far
@@ -36,7 +36,7 @@ An AI support system for a fictional online electronics retailer. A customer sta
 | Project understanding guide (editable doc in Claude) | 1.0 | Done | Plain-language guide: flow, stack, concepts, phase plan, how to use AI tools safely |
 | prd.md | 1.3 (file named prd_v3.md in this conversation) | Done, pending owner confirmation of assumptions | Business rules R1 to R15, requirements FR-1 to FR-71, status mapping, API list, tests 1 to 33 |
 | architecture.md | 1.0 | Done, pending owner confirmation of proposed choices | Stack, folder layout, layers, workflow graph, database, API flows, refund execution |
-| design.md | 1.0 | Done, pending hex confirmation | Maroon and cream system, components, 12 screens, minimal motion catalog |
+| design.md | 1.0 | P0-8 in REVIEW | Approved blush and maroon tokens, contrast checks, 12 screens, minimal motion catalog |
 | rules.md | 1.0 | Done | Rules for the AI tool |
 | tracker.md | 1.0 | Done | Phase 0 to 5 task list |
 | memory.md | 1.0 | Done | This file |
@@ -61,7 +61,7 @@ Important naming note: the repository contains one PRD file, `docs/prd.md`, and 
 | D-11 | One status mapping table decides customer wording, ticket status and reviewer tab; refund status text uses fixed server templates | 2026-10-20 | prd 11.5 |
 | D-12 | Reviewer queue has four tabs (Pending, In progress, Completed, Rejected); order-status tickets never appear; escalations are read-only for decisions | 2026-10-20 | prd |
 | D-13 | Frontend and backend are separate top-level folders; agents live inside the backend; mock services are a separate small app | 2026-10-20 | Owner request, architecture |
-| D-14 | Visual direction: maroon and cream with serif headings, pastel status chips, minimal CSS-only motion | 2026-10-20 | Owner chose this design |
+| D-14 | Visual direction: maroon and cream with serif headings, pastel status chips, minimal CSS-only motion; base palette superseded by D-33 | 2026-10-20 | Owner chose this design |
 | D-15 | AI tool works under rules.md: one task at a time, plan first, test after every change, no new dependencies without approval, no breaking API changes | 2026-10-20 | Owner |
 | D-16 | Only the owner sets a task to DONE | 2026-10-20 | tracker design |
 | D-17 | Assumptions A1 to A12 in prd.md section 22 are accepted as written | 2026-10-21 | Owner |
@@ -80,6 +80,7 @@ Important naming note: the repository contains one PRD file, `docs/prd.md`, and 
 | D-30 | P1-7 will use `tickets.created_at` as the damage-report time for its deterministic eligibility facts. | 2026-10-25 | Owner |
 | D-31 | Phase 2 retrieval for damaged-item tickets should also retrieve the `exceptions-human-review` policy document. | 2026-10-25 | Owner |
 | D-32 | Intentional API changes update the OpenAPI snapshot in the same commit; breaking changes require approval under A2; regenerate frontend types later; FastAPI or Pydantic upgrades may legitimately change the schema. | 2026-11-06 | Owner-approved P1-16 |
+| D-33 | P0-8 approves the blush header/sidebar and the exact colors and typefaces recorded in design.md section 3; use darker chip text, and do not put muted text on active-nav blush because it measures 4.17:1. Customer and reviewer areas have separate sidebars; the reviewer header reads "Reviewer Portal". | 2026-11-08 | Owner-approved design board and values |
 
 ## 5. Confirmed assumptions
 
@@ -175,7 +176,7 @@ Collected doc patch proposals for P0-7: `ticket_notes` table reference; confirme
 
 ## 6.3 P1-17 status
 
-P1-17 is in REVIEW, not DONE. Backend full suite: 757 passed from both `backend` and project root (1 Starlette deprecation warning each); mock suite: 44 passed (1 warning). Walkthrough: 8/8 steps passed; latest direct run took 11.2 seconds. Ruff, strict mypy, import-linter, and `git diff --check` passed. No development database was used.
+Owner accepted and marked P1-17 DONE on 2026-11-08. Backend full suite: 757 passed from both `backend` and project root (1 Starlette deprecation warning each); mock suite: 44 passed (1 warning). Walkthrough: 8/8 steps passed; latest direct run took 11.2 seconds. Ruff, strict mypy, import-linter, and `git diff --check` passed. No development database was used.
 
 ## 7.. Next steps (in order)
 
@@ -243,7 +244,8 @@ P1-17 is in REVIEW, not DONE. Backend full suite: 757 passed from both `backend`
 | 2026-11-05 | P1-15 | Added the service-only ticket status transition path with a ticket-row lock, stale-status check, existing state-machine enforcement, category and refund-operation guards, and forward-only `updated_at`. Ticket wording now passes through a service helper that delegates unchanged to the domain templates. Backend full suite: 734 passed from `backend` and project root (1 Starlette deprecation warning each); mock suite: 44 passed (1 warning). Focused status integration tests: 52 passed; existing ticket/message tests: 37 passed unchanged; wording/source/OpenAPI unit tests: 19 passed. Ruff passed for backend and mock, strict mypy passed (96 backend files and 20 mock files), all 4 import-linter contracts passed, and `git diff --check` passed. P1-15 is in REVIEW, not DONE. Tests used the guarded PostgreSQL database; no development database or `.env` was read. |
 | 2026-11-05 | P1-15 | Owner approved the ticket status service design. Implementation and PostgreSQL verification are in progress; no test results recorded yet. |
 | 2026-11-06 | P1-16 | Added the committed OpenAPI snapshot, fresh synthetic schema builder, one-way updater, exact operation and request-contract checks, and in-memory drift tests. Updated one existing schema assertion for the approved `{ticket_id}` placeholder. For an intentional API change, run `..\.venv\Scripts\python.exe -m scripts.update_openapi_snapshot` from `backend` and commit the snapshot with the API change. Backend full suites passed: 754 from `backend` and 754 from the project root, one Starlette warning each; mock suite passed: 44 (one warning). Ruff, strict mypy, import-linter, and diff-check passed. P1-16 is in REVIEW, not DONE. |
-| 2026-11-07 | P1-17 | Added shared guarded database checks, the synthetic Phase 1 walkthrough, a guarded integration test, unsafe-target refusal test, and production import-boundary test. Walkthrough passed all 8 steps in 11.2 seconds. Backend full suites: 757 passed from `backend` and root (1 Starlette deprecation warning each); mock suite: 44 passed (1 warning). Ruff, strict mypy for backend and mock, all 4 import-linter contracts, and diff-check passed. Failures and fixes are recorded in `docs/system-failures.md`. P1-17 is in REVIEW, not DONE. |
+| 2026-11-07 | P1-17 | Added shared guarded database checks, the synthetic Phase 1 walkthrough, a guarded integration test, unsafe-target refusal test, and production import-boundary test. Walkthrough passed all 8 steps in 11.2 seconds. Backend full suites: 757 passed from `backend` and root (1 Starlette deprecation warning each); mock suite: 44 passed (1 warning). Ruff, strict mypy for backend and mock, all 4 import-linter contracts, and diff-check passed. Failures and fixes are recorded in `docs/system-failures.md`. Owner marked P1-17 Done on 2026-11-08. |
+| 2026-11-08 | P0-8 | Saved the provided 12-screen board as `docs/design-board.png` in commit `09f37e2`. Updated only design.md sections 3 and 6.3 with the approved blush palette, Source Serif 4 headings, Inter body, separate customer/reviewer sidebars, Reviewer Portal header, in-transit Info color, and contrast ratios. Muted text on active-nav blush is below AA, so use secondary or primary-700 there; all other listed normal-text, status-chip, and primary-button pairs pass AA. `git diff --check` passed. P0-8 is in REVIEW, not DONE. |
 
 ## 14. P1-13 implementation note
 
