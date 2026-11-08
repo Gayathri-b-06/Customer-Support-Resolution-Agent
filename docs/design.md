@@ -48,6 +48,7 @@ Implement as CSS custom properties in `frontend/src/styles/tokens.css`. Componen
 | `--color-text` | #2B2024 | Primary text |
 | `--color-text-secondary` | #5F5156 | Supporting text |
 | `--color-text-muted` | #6A5D62 | Placeholders, metadata on approved light backgrounds |
+| `--color-text-on-nav-active` | #5F5156 (same as `--color-text-secondary`) | Active navigation labels on `--color-nav-active` |
 | `--color-on-primary` | #FFFFFF | Text on primary surfaces |
 
 Status colors (background / text pairs, each also paired with an icon):
