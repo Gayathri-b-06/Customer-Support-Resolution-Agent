@@ -1,6 +1,8 @@
 .env
 .env.*
 !.env.example
+.npm-cache-p1-f1/
+frontend/.npm-cache-p1-f1/
 
 evidence_store/
 backend/.pytest-tmp-p1-12/
