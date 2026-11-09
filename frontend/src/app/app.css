@@ -1,0 +1,125 @@
+@import "../styles/base.css";
+
+.app-shell {
+  min-height: 100vh;
+  background: var(--color-bg);
+}
+
+.skip-link {
+  position: absolute;
+  z-index: 1;
+  top: 0.5rem;
+  left: 0.5rem;
+  padding: 0.65rem 0.9rem;
+  transform: translateY(-160%);
+  border-radius: 0.35rem;
+  background: var(--color-primary-700);
+  color: var(--color-on-primary);
+}
+
+.skip-link:focus {
+  transform: translateY(0);
+}
+
+.app-header {
+  display: flex;
+  min-height: 3.5rem;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 1.25rem;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-header-bg);
+}
+
+.app-header p {
+  margin: 0;
+  color: var(--color-primary-700);
+  font-family: var(--font-heading);
+  font-weight: 600;
+}
+
+.brand-mark {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-primary-600);
+  color: var(--color-on-primary);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.app-body {
+  display: grid;
+  min-height: calc(100vh - 3.5rem);
+  grid-template-columns: 13rem minmax(0, 1fr);
+}
+
+.side-navigation {
+  padding: 1rem 0.75rem;
+  border-right: 1px solid var(--color-border);
+  background: var(--color-sidebar-bg);
+}
+
+.side-navigation--reviewer {
+  border-right-color: var(--color-border-strong);
+}
+
+.side-navigation ul {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.side-navigation a {
+  display: block;
+  padding: 0.6rem 0.7rem;
+  border-radius: 0.4rem;
+  color: var(--color-text-secondary);
+  text-decoration: none;
+}
+
+.side-navigation a[aria-current="page"] {
+  background: var(--color-nav-active);
+  color: var(--color-text-on-nav-active);
+}
+
+main {
+  min-width: 0;
+  padding: 2rem;
+}
+
+.page-placeholder {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 1.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+  background: var(--color-surface);
+}
+
+.page-placeholder h1 {
+  margin-top: 0;
+}
+
+@media (max-width: 640px) {
+  .app-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .side-navigation {
+    border-right: 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .side-navigation ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  main {
+    padding: 1rem;
+  }
+}

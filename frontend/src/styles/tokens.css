@@ -1,0 +1,33 @@
+:root {
+  --color-primary-600: #8F3F57;
+  --color-primary-700: #732F45;
+  --color-primary-500: #A85A71;
+  --color-primary-100: #F3DDE1;
+  --color-primary-50: #FAF0F1;
+  --color-header-bg: #F6E4E6;
+  --color-sidebar-bg: #F7E8E9;
+  --color-nav-active: #EBCBD1;
+  --color-bg: #FBF3F1;
+  --color-surface: #FFFFFF;
+  --color-border: #EBD3D6;
+  --color-border-strong: #D3BFBB;
+  --color-text: #2B2024;
+  --color-text-secondary: #5F5156;
+  --color-text-muted: #6A5D62;
+  --color-text-on-nav-active: var(--color-text-secondary);
+  --color-on-primary: #FFFFFF;
+  --color-status-success-bg: #E4F1E6;
+  --color-status-success-text: #2F6B3F;
+  --color-status-info-bg: #E3EDF8;
+  --color-status-info-text: #2B5C8F;
+  --color-status-warning-bg: #FBEBD3;
+  --color-status-warning-text: #8A5A12;
+  --color-status-danger-bg: #F9E0E0;
+  --color-status-danger-text: #9B2C2C;
+  --color-status-neutral-bg: #EFE7E5;
+  --color-status-neutral-text: #5E4E53;
+  --color-status-plum-bg: #EBDDF0;
+  --color-status-plum-text: #6A3A7D;
+  --font-heading: "Source Serif 4", Georgia, serif;
+  --font-body: Inter, system-ui, sans-serif;
+}
