@@ -3,7 +3,7 @@
 Owner: Gayathri Bura
 Purpose of this file: the task list. The owner adds and prioritizes tasks. The AI tool reads this file at the start of every session and updates it as it works. Rules for the AI are in rules.md; progress context is in memory.md.
 
-Last updated: 2026-11-06
+Last updated: 2026-11-09
 
 ---
 
@@ -57,7 +57,7 @@ Done when: the owner can explain the LLM-versus-code split, idempotency and the 
 | P0-5 | Owner answers Q1 (LLM provider and embedding model) and Q2 (deadline), and confirms or changes assumptions A1 to A12 | TODO | P0-1 | Answers recorded in memory.md decisions |
 | P0-6 | Owner confirms the proposed architecture choices (architecture.md section 15) | TODO | P0-2 | Answers recorded in memory.md decisions |
 | P0-7 | Patch prd.md: add `ticket_notes` (16 tables) and any changes from P0-5 | TODO | P0-5 | Updated prd.md approved by owner |
-| P0-8 | Confirm design token values against the approved board; update design.md sections 3 and 6.3 | REVIEW | P0-3 | Board saved; approved tokens and typography recorded; contrast checked |
+| P0-8 | Confirm design token values against the approved board; update design.md sections 3 and 6.3 | Done | P0-3 | Board saved; approved tokens and typography recorded; contrast checked |
 | P0-9 | Owner self-check: explain LLM-versus-code split, idempotency, reconciliation and the status mapping aloud | TODO | P0-1 | Owner says yes |
 | P0-10 | Create the repository: git init, folder skeleton from architecture.md section 3, docs moved to `docs/` (prd_v3 content becomes `docs/prd.md`), `.gitignore`, empty README | TODO | P0-6 | Folders match architecture; first commit made | DONE
 
@@ -88,7 +88,7 @@ Done when: a sample ticket resolves manually through the APIs with correct decis
 | P1-15 | Ticket status transitions through the state machine; status wording tests | Done | P1-3, P1-10 | Service-only status writes and verified guards; backend full suites 734 passed from backend and root, mock 44 passed; Ruff, strict mypy, 4 import-linter contracts, and diff-check passed |
 | P1-16 | OpenAPI snapshot test | Done | P1-10 | Committed OpenAPI snapshot with fresh synthetic builder, one-way updater, exact 13-operation contract, forbidden-field/method/path checks, multipart and portability checks, and in-memory drift tests; backend 754 passed from backend and root, mock 44 passed; Ruff, strict mypy, import-linter, and diff-check passed |
 | P1-17 | Phase 1 exit check: resolve a sample ticket manually via the APIs | Done | P1-7 to P1-16 | Guarded walkthrough and PRD 7.9 test map recorded in memory.md; 8/8 walkthrough steps pass; backend 757 passed from backend and root, mock 44 passed; Ruff, strict mypy, import-linter, and diff-check pass |
-| P1-F1 | Frontend scaffold: Vite, React, TypeScript, proxy, design tokens, lint and Vitest | TODO | P1-1 | Frontend starts locally; lint and Vitest pass |
+| P1-F1 | Frontend scaffold: Vite, React, TypeScript, proxy, design tokens, lint and Vitest | REVIEW | P1-1 | Scaffold and route smoke tests complete; typecheck, lint, 14 Vitest tests, build, and diff-check pass. `npm audit` did not complete because the registry advisory endpoint errored; dev server not started per owner instruction. |
 | P1-F2 | Generated API types, typed fetch client and TanStack Query hooks | TODO | P1-16, P1-F1 | Types are generated from OpenAPI and API calls use cookie auth |
 | P1-F3 | Customer app shell, login, session and role-guarded routes | TODO | P1-8, P1-F2 | Customer and reviewer sessions reach only their allowed layouts |
 | P1-F4 | Shared status, money, empty, loading and error components | TODO | P1-F1 | Every ticket status mapping has a passing component test |
@@ -195,3 +195,4 @@ Done when: a fresh clone runs by the documented setup and reproduces the eval nu
 | 2026-11-05 | P1-15 | Added the service-only ticket status mutation with row locking, stale checks, transition/operation guards, forward-only timestamps, PRD 11.5 wording coverage, source/OpenAPI boundary checks, and PostgreSQL concurrency tests. Full backend suites: 734 passed from backend and root (1 warning each); mock: 44 passed (1 warning). Ruff, strict mypy, import-linter, and diff-check passed. P1-15 is REVIEW; owner decides Done. |
 | 2026-11-06 | P1-16 | Added the canonical OpenAPI snapshot, fresh synthetic builder, one-way updater, exact operation/request contracts, portability checks, and in-memory drift tests. Full backend suites: 754 passed from backend and root (1 warning each); mock: 44 passed (1 warning). Ruff, strict mypy, import-linter, and diff-check passed. P1-16 is REVIEW; owner decides Done. |
 | 2026-11-07 | P1-17 | Added shared guarded database checks, the synthetic Phase 1 walkthrough, unsafe-target test, production import-boundary test, and PRD 7.9 test map. Walkthrough 8/8 passed (11.2 seconds); backend 757 passed from backend and root (1 deprecation warning each), mock 44 passed (1 warning); Ruff, strict mypy, import-linter, and diff-check passed. P1-17 is REVIEW; owner decides Done. |
+| 2026-11-09 | P1-F1 | Completed Vite/React/TypeScript scaffold, local proxy, approved design tokens, accessible shell and placeholder routes. Typecheck, lint, 14 Vitest tests, build, and `git diff --check` passed. Registry-backed `npm audit` did not complete: npm reported an error from the registry advisory endpoint; it is not counted as passed. Dev server was not started per instruction. P1-F1 is REVIEW; owner decides Done. |

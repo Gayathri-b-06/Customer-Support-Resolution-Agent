@@ -23,11 +23,11 @@ An AI support system for a fictional online electronics retailer. A customer sta
 
 | Item | State |
 | --- | --- |
-| Current phase | Phase 1 backend foundations |
-| Code written | P1-1 through P1-17: backend foundations, eligibility, authentication, ownership, orders, tickets, messages, evidence upload, mock services, provider clients, ticket status transitions, OpenAPI drift protection, and Phase 1 walkthrough |
+| Current phase | Phase 1 frontend scaffold |
+| Code written | P1-1 through P1-17 backend foundations and P1-F1 frontend scaffold |
 | Repository | P1-6 through P1-17 owner-marked Done |
-| Current focus | P0-8: approved design tokens recorded; awaiting owner review |
-| Blocked on | None |
+| Current focus | P1-F1: awaiting owner review |
+| Blocked on | `npm audit` advisory endpoint error; dev server launch left for owner as requested |
 
 ## 3. What is finished so far
 
@@ -81,6 +81,7 @@ Important naming note: the repository contains one PRD file, `docs/prd.md`, and 
 | D-31 | Phase 2 retrieval for damaged-item tickets should also retrieve the `exceptions-human-review` policy document. | 2026-10-25 | Owner |
 | D-32 | Intentional API changes update the OpenAPI snapshot in the same commit; breaking changes require approval under A2; regenerate frontend types later; FastAPI or Pydantic upgrades may legitimately change the schema. | 2026-11-06 | Owner-approved P1-16 |
 | D-33 | P0-8 approves the blush header/sidebar and the exact colors and typefaces recorded in design.md section 3; use darker chip text, and do not put muted text on active-nav blush because it measures 4.17:1. Customer and reviewer areas have separate sidebars; the reviewer header reads "Reviewer Portal". | 2026-11-08 | Owner-approved design board and values |
+| D-34 | P1-F1 uses Node 26 (`26.x`), runs Vite and its API proxy on `127.0.0.1`, disables Vite `.env` loading, uses `/orders/:orderId` as an approved addition, self-hosts Inter and Source Serif 4, and stores the nav-active text token as a reference to secondary text. The host is fixed because cookies are host-bound; `127.0.0.1` and `localhost` are distinct cookie hosts. | 2026-11-08 | Owner-approved P1-F1 plan |
 
 ## 5. Confirmed assumptions
 
@@ -246,6 +247,9 @@ Owner accepted and marked P1-17 DONE on 2026-11-08. Backend full suite: 757 pass
 | 2026-11-06 | P1-16 | Added the committed OpenAPI snapshot, fresh synthetic schema builder, one-way updater, exact operation and request-contract checks, and in-memory drift tests. Updated one existing schema assertion for the approved `{ticket_id}` placeholder. For an intentional API change, run `..\.venv\Scripts\python.exe -m scripts.update_openapi_snapshot` from `backend` and commit the snapshot with the API change. Backend full suites passed: 754 from `backend` and 754 from the project root, one Starlette warning each; mock suite passed: 44 (one warning). Ruff, strict mypy, import-linter, and diff-check passed. P1-16 is in REVIEW, not DONE. |
 | 2026-11-07 | P1-17 | Added shared guarded database checks, the synthetic Phase 1 walkthrough, a guarded integration test, unsafe-target refusal test, and production import-boundary test. Walkthrough passed all 8 steps in 11.2 seconds. Backend full suites: 757 passed from `backend` and root (1 Starlette deprecation warning each); mock suite: 44 passed (1 warning). Ruff, strict mypy for backend and mock, all 4 import-linter contracts, and diff-check passed. Failures and fixes are recorded in `docs/system-failures.md`. Owner marked P1-17 Done on 2026-11-08. |
 | 2026-11-08 | P0-8 | Saved the provided 12-screen board as `docs/design-board.png` in commit `09f37e2`. Updated only design.md sections 3 and 6.3 with the approved blush palette, Source Serif 4 headings, Inter body, separate customer/reviewer sidebars, Reviewer Portal header, in-transit Info color, and contrast ratios. Muted text on active-nav blush is below AA, so use secondary or primary-700 there; all other listed normal-text, status-chip, and primary-button pairs pass AA. `git diff --check` passed. P0-8 is in REVIEW, not DONE. |
+| 2026-11-08 | P1-F1 | Implemented the scaffold files, strict TypeScript config, placeholder routes and shell, token CSS, Vite `/api` proxy, lint rules and smoke/quality tests. Node 26.13.0 and npm 11.20.0 are active. npm produced a partial install; registry fetches stalled/failed, shared-cache access returned Windows EPERM, and resulting lint/typecheck/test/build checks failed due to missing/corrupt packages. `npm audit` could not reach its advisory endpoint. No dev server was started. P1-F1 remains IN_PROGRESS pending a clean `npm ci`, audit and passing checks. |
+| 2026-11-09 | P1-F1 review update | The owner completed npm ci. Fixed TypeScript’s missing Node ambient types, moved route metadata to avoid the React Fast Refresh mixed-export warning, and fixed test source-path resolution and cleanup. `npm run typecheck`, `npm run lint`, `npm run test` (14 passed), `npm run build`, and `git diff --check` all passed. `npm audit` still did not complete because npm’s registry advisory endpoint returned an error; this is recorded as incomplete, not passed. Dev server was not started per instruction. P1-F1 is in REVIEW; owner decides Done. Standard frontend commands from `frontend/`: `npm ci --ignore-scripts --no-audit`, `npm audit`, `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build`, and owner-run `npm run dev` (binds to `127.0.0.1:5173`). |
+| 2026-11-09 | P1-F1 review | Corrected app TypeScript ambient types and test setup, then verified typecheck, lint, 14 Vitest tests, build, and diff-check. npm audit remained incomplete due registry advisory endpoint error. No server was started; P1-F1 is in REVIEW. |
 
 ## 14. P1-13 implementation note
 
