@@ -10,6 +10,12 @@ import { ErrorPanel } from "../components/ErrorPanel";
 import { LoginPage } from "../features/auth/LoginPage";
 import { homeForRole, safeReturnTarget, targetForRole } from "../features/auth/routeSafety";
 import { SessionSkeleton } from "../components/SessionSkeleton";
+import { DashboardPage } from "../features/customer/dashboard/DashboardPage";
+import { OrderDetailPage } from "../features/customer/dashboard/OrderDetailPage";
+import { OrdersPage } from "../features/customer/dashboard/OrdersPage";
+import { ComplaintsPage } from "../features/customer/tickets/ComplaintsPage";
+import { CreateComplaintPage } from "../features/customer/tickets/CreateComplaintPage";
+import { TicketDetailPage } from "../features/customer/tickets/TicketDetailPage";
 import { PLACEHOLDER_ROUTES } from "./routes";
 
 function isUnauthenticated(error: unknown): boolean {
@@ -82,7 +88,13 @@ function SessionGate() {
       void logout.mutateAsync().catch(() => undefined).finally(() => navigate("/login", { replace: true }));
     }}>
       <Routes>
-        {PLACEHOLDER_ROUTES.filter((route) => route.path !== "/login").map((route) => (
+        <Route path="/" element={<DashboardPage />} />
+        <Route path="/orders" element={<OrdersPage />} />
+        <Route path="/orders/:orderId" element={<OrderDetailPage />} />
+        <Route path="/complaints/new" element={<CreateComplaintPage />} />
+        <Route path="/complaints" element={<ComplaintsPage />} />
+        <Route path="/complaints/:id" element={<TicketDetailPage />} />
+        {PLACEHOLDER_ROUTES.filter((route) => route.path.startsWith("/reviewer")).map((route) => (
           <Route key={route.path} path={route.path} element={<PagePlaceholder title={route.label} />} />
         ))}
         <Route path="*" element={<EmptyState title="Page not found" detail="That page is not available." />} />

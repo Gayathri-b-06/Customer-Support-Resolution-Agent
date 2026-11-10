@@ -4,12 +4,16 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuthUserResponse } from "../api/generated";
 import { ApiError } from "../api/client";
-import { useLogin, useLogout, useMe } from "../api/hooks";
+import { useCreateMessage, useCreateTicket, useDownloadEvidence, useLogin, useLogout, useMe, useMessages, useOrder, useOrders, useTicket, useTickets, useUploadEvidence } from "../api/hooks";
 import { safeReturnTarget } from "../features/auth/routeSafety";
 import { AppRoutes } from "./router";
 import { PLACEHOLDER_ROUTES } from "./routes";
 
-vi.mock("../api/hooks", () => ({ useLogin: vi.fn(), useLogout: vi.fn(), useMe: vi.fn() }));
+vi.mock("../api/hooks", () => ({
+  useCreateMessage: vi.fn(), useCreateTicket: vi.fn(), useDownloadEvidence: vi.fn(),
+  useLogin: vi.fn(), useLogout: vi.fn(), useMe: vi.fn(), useMessages: vi.fn(),
+  useOrder: vi.fn(), useOrders: vi.fn(), useTicket: vi.fn(), useTickets: vi.fn(), useUploadEvidence: vi.fn(),
+}));
 
 const customer: AuthUserResponse = { id: "customer-1", display_name: "Ananya Rao", role: "customer" };
 const reviewer: AuthUserResponse = { id: "reviewer-1", display_name: "Reena Rao", role: "reviewer" };
@@ -38,6 +42,16 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(useLogin).mockReturnValue({ isPending: false, mutateAsync: vi.fn() } as unknown as ReturnType<typeof useLogin>);
   vi.mocked(useLogout).mockReturnValue({ mutateAsync: vi.fn().mockResolvedValue(undefined) } as unknown as ReturnType<typeof useLogout>);
+  const query = { data: { items: [], total: 0, limit: 100, offset: 0 }, error: null, isError: false, isPending: false, refetch: vi.fn() };
+  vi.mocked(useOrders).mockReturnValue(query as unknown as ReturnType<typeof useOrders>);
+  vi.mocked(useTickets).mockReturnValue(query as unknown as ReturnType<typeof useTickets>);
+  vi.mocked(useOrder).mockReturnValue({ ...query, data: { currency: "INR", delivered_at: null, display_id: "ORD102", estimated_delivery: null, items: [], paid_amount_minor: 0, shipment_status: "unknown", status: "unknown" } } as unknown as ReturnType<typeof useOrder>);
+  vi.mocked(useTicket).mockReturnValue({ ...query, data: { category: "order_status", created_at: "2026-10-20T00:00:00Z", display_id: "TKT-102", evidence: [], order_id: "ORD102", status: "received", status_text: null, summary: "", updated_at: "2026-10-20T00:00:00Z" } } as unknown as ReturnType<typeof useTicket>);
+  vi.mocked(useMessages).mockReturnValue({ ...query, data: { items: [], total: 0, limit: 200, offset: 0 } } as unknown as ReturnType<typeof useMessages>);
+  vi.mocked(useCreateTicket).mockReturnValue({ isPending: false, isSuccess: false, error: null, mutateAsync: vi.fn() } as unknown as ReturnType<typeof useCreateTicket>);
+  vi.mocked(useCreateMessage).mockReturnValue({ isPending: false, error: null, mutateAsync: vi.fn() } as unknown as ReturnType<typeof useCreateMessage>);
+  vi.mocked(useUploadEvidence).mockReturnValue({ isPending: false, error: null, mutateAsync: vi.fn() } as unknown as ReturnType<typeof useUploadEvidence>);
+  vi.mocked(useDownloadEvidence).mockReturnValue({ mutateAsync: vi.fn() } as unknown as ReturnType<typeof useDownloadEvidence>);
   setUser(customer);
 });
 
@@ -55,8 +69,8 @@ describe("authenticated app shell and route guards", () => {
     expect(screen.getByRole("link", { name: "Conversation History" })).toHaveAttribute("title", "Same view as My Complaints in V1");
   });
 
-  it.each(PLACEHOLDER_ROUTES.filter((route) => route.path !== "/login"))("renders placeholder $path", (route) => {
-    const user = route.path.startsWith("/reviewer") ? reviewer : customer;
+  it.each(PLACEHOLDER_ROUTES.filter((route) => route.path.startsWith("/reviewer")))("renders reviewer placeholder $path", (route) => {
+    const user = reviewer;
     renderAt(route.testPath, user);
     expect(screen.getByRole("heading", { level: 1, name: route.label })).toBeInTheDocument();
     expect(screen.getByText("This page is a placeholder for the next frontend task.")).toBeInTheDocument();
@@ -86,7 +100,7 @@ describe("authenticated app shell and route guards", () => {
 
   it("blocks customers from reviewer routes and reviewers from customer routes", () => {
     const customerView = renderAt("/reviewer", customer);
-    expect(screen.getByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Hello, Ananya!" })).toBeInTheDocument();
     customerView.unmount();
     const reviewerView = renderAt("/orders", reviewer);
     expect(screen.getByRole("heading", { name: "Reviewer queue" })).toBeInTheDocument();
@@ -189,7 +203,7 @@ describe("login screen", () => {
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "ananya@example.test" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "synthetic" } });
     fireEvent.submit(screen.getByRole("button", { name: "Sign in" }).closest("form")!);
-    expect(await screen.findByRole("heading", { name: "Order details" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Order ORD102" })).toBeInTheDocument();
     expect(mutateAsync).toHaveBeenCalledWith({ email: "ananya@example.test", password: "synthetic" });
     expect(window.localStorage.length).toBe(0);
     expect(window.sessionStorage.length).toBe(0);

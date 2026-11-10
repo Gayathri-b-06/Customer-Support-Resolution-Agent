@@ -59,10 +59,11 @@ export function useOrders(query: NonNullable<ListOrdersData["query"]> = {}) {
   });
 }
 
-export function useOrder(orderId: string) {
+export function useOrder(orderId: string, enabled = true) {
   return useQuery({
     queryKey: queryKeys.order(orderId),
     queryFn: ({ signal }) => getOrder(orderId, { signal }),
+    enabled: enabled && orderId.length > 0,
   });
 }
 

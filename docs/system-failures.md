@@ -323,3 +323,8 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: the project uses one root `.venv` and exposes import-linter through its `lint-imports.exe` entry point.
 - Fix: ran pytest with `..\.venv\Scripts\python.exe` from `backend` and ran `..\.venv\Scripts\lint-imports.exe`; both checks passed.
 - Avoid next time: use the documented root virtual environment path and its installed CLI entry points.
+### 2026-11-10 — P1-F5 validation
+- What went wrong: initial component lint/tests exposed mixed helper exports, async state assumptions and repeated-submit timing.
+- Cause: utilities were colocated with React components and tests did not model delayed requests or mutation timing.
+- Fix: split utilities into a helper module, use accessible queries and explicit delayed/mutation fixtures; final lint, typecheck, 99 tests and build passed.
+- Avoid next time: keep utilities separate from component modules and test loading/submission states with controlled async fixtures.

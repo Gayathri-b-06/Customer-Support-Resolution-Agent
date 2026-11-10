@@ -23,11 +23,11 @@ An AI support system for a fictional online electronics retailer. A customer sta
 
 | Item | State |
 | --- | --- |
-| Current phase | Phase 1 frontend scaffold |
-| Code written | P1-1 through P1-17 backend foundations, P1-10b repeated ticket filters, and P1-F1 through P1-F4 frontend work |
+| Current phase | Phase 1 frontend customer screens |
+| Code written | P1-1 through P1-17 backend foundations, P1-10b repeated ticket filters, and P1-F1 through P1-F5 frontend work |
 | Repository | P1-6 through P1-17 owner-marked Done |
-| Current focus | P1-F5: customer dashboard, orders, complaints and ticket screens |
-| Blocked on | P1-F2 remains in REVIEW; its official-registry npm audit did not complete. |
+| Current focus | P1-F6: seeded customer walkthrough and accessibility checks |
+| Blocked on | No current implementation blocker. The official-registry npm audit for P1-F2 did not complete and remains an outstanding audit result. |
 
 ## 3. What is finished so far
 
@@ -280,3 +280,20 @@ At app start, `useMe` calls `/auth/me`. A 401 means signed out. A longer-than-30
 
 - **Doc patch proposal:** Specify whether a customer message on a closed or resolved ticket should reopen it, start/resume a workflow, or remain conversation-only. P1-11 stores and returns the message without changing ticket status or starting work.
 - **Open Phase 2 question:** What should a customer message on a closed or resolved ticket do? Keep behavior conversation-only unless the owner approves a later rule.
+
+## P1-F5 route and data map
+
+| Route | Screen | API data and behavior |
+| --- | --- | --- |
+| `/` | Dashboard | `listOrders` total and paged rows; filtered `listTickets` server totals for open/resolved; recent orders and complaints. |
+| `/orders` | My orders | Customer-scoped `listOrders`, server total and pagination. |
+| `/orders/:orderId` | Order details | `getOrder`; API item amounts and stored shipment values are displayed without local money calculations. |
+| `/complaints/new` | Create complaint | Customer orders for selection; `useCreateTicket`; temporary plain form until the Phase 2 chat. |
+| `/complaints` | My complaints/history | One server query per tab. Open = received, investigating, needs_information, awaiting_review, processing, being_checked, waiting; Awaiting review = awaiting_review; Resolved = resolved. |
+| `/complaints/:id` | Ticket details | Ticket detail, saved messages, upload response and evidence count. Timeline stays empty because there is no events endpoint. |
+
+Evidence API currently provides an upload response and a count in ticket detail, but no metadata-list endpoint. A photo uploaded during the current page session can be previewed from the upload response via the safe Blob helper; after refresh, the page shows the server count and explains why thumbnails are unavailable. The active policy's size limit is not exposed to the frontend, so the server remains authoritative and the UI does not invent a numeric limit.
+
+## P1-F5 session record (2026-11-10)
+
+Implemented the customer dashboard, paginated orders/details, complaints tabs, temporary complaint form, and ticket Overview/Chat/Evidence/Timeline tabs using the P1-F2 hooks and P1-F4 components. Complaints tabs use the server's filtered totals; no local counting or money calculation was added. Upload previews are limited to the current session. Lint and strict typecheck passed; Vitest passed 99 tests across 6 files; production build and its gallery-exclusion check passed. The local `/dev/components` gallery edit in `frontend/src/app/router.tsx` is excluded from the P1-F5 commit. P1-F5 is REVIEW, not DONE. No `.env` or database was accessed.
