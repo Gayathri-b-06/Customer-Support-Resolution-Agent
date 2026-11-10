@@ -4,9 +4,11 @@ import type {
   CreateTicketData,
   DownloadEvidenceData,
   ErrorResponse,
+  EvidenceListResponse,
   GetOrderData,
   GetTicketData,
   HealthResponse2,
+  ListEvidenceData,
   ListMessagesData,
   ListOrdersData,
   ListTicketsData,
@@ -189,6 +191,17 @@ export function listMessages(
 ): Promise<MessageListResponse> {
   return requestJson(
     `/tickets/${encodeURIComponent(ticketId)}/messages${queryString(query)}`,
+    { signal: options.signal },
+  );
+}
+
+export function listEvidence(
+  ticketId: ListEvidenceData["path"]["ticket_id"],
+  query: NonNullable<ListEvidenceData["query"]> = {},
+  options: RequestOptions = {},
+): Promise<EvidenceListResponse> {
+  return requestJson(
+    `/tickets/${encodeURIComponent(ticketId)}/evidence${queryString(query)}`,
     { signal: options.signal },
   );
 }

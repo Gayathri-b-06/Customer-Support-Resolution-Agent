@@ -11,6 +11,7 @@ import {
   getOrder,
   getTicket,
   listMessages,
+  listEvidence,
   listOrders,
   listTickets,
   login,
@@ -22,6 +23,7 @@ import type {
   CreateMessageData,
   CreateTicketData,
   ListMessagesData,
+  ListEvidenceData,
   ListOrdersData,
   ListTicketsData,
   LoginData,
@@ -36,6 +38,7 @@ export const queryKeys = {
   tickets: ["tickets"] as const,
   ticket: (ticketId: string) => ["tickets", ticketId] as const,
   messages: (ticketId: string) => ["tickets", ticketId, "messages"] as const,
+  evidence: (ticketId: string) => ["tickets", ticketId, "evidence"] as const,
 };
 
 export function useMe() {
@@ -91,6 +94,17 @@ export function useMessages(
   });
 }
 
+export function useEvidence(
+  ticketId: string,
+  query: NonNullable<ListEvidenceData["query"]> = {},
+) {
+  return useQuery({
+    queryKey: [...queryKeys.evidence(ticketId), query],
+    queryFn: ({ signal }) => listEvidence(ticketId, query, { signal }),
+    enabled: ticketId.length > 0,
+  });
+}
+
 export function useLogin() {
   const cache = useQueryClient();
   return useMutation({
@@ -134,7 +148,12 @@ export function useUploadEvidence(ticketId: string) {
   const cache = useQueryClient();
   return useMutation({
     mutationFn: (body: UploadEvidenceData["body"]) => uploadEvidence(ticketId, body),
-    onSuccess: () => cache.invalidateQueries({ queryKey: queryKeys.ticket(ticketId) }),
+    onSuccess: async () => {
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: queryKeys.ticket(ticketId) }),
+        cache.invalidateQueries({ queryKey: queryKeys.evidence(ticketId) }),
+      ]);
+    },
   });
 }
 

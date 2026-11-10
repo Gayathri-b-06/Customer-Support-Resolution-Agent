@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes, useParams } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   AuthUserResponse,
+  EvidenceListResponse,
   EvidenceResponse,
   MessageListResponse,
   OrderListResponse,
@@ -15,6 +16,7 @@ import {
   useCreateMessage,
   useCreateTicket,
   useDownloadEvidence,
+  useEvidence,
   useMessages,
   useMe,
   useOrder,
@@ -36,6 +38,7 @@ vi.mock("../../api/hooks", () => ({
   useCreateMessage: vi.fn(),
   useCreateTicket: vi.fn(),
   useDownloadEvidence: vi.fn(),
+  useEvidence: vi.fn(),
   useMessages: vi.fn(),
   useMe: vi.fn(),
   useOrder: vi.fn(),
@@ -93,6 +96,12 @@ const evidence: EvidenceResponse = {
   original_name: "damage.png",
   size_bytes: 200,
 };
+const evidenceList: EvidenceListResponse = {
+  items: [evidence],
+  limit: 100,
+  offset: 0,
+  total: 1,
+};
 const messageList: MessageListResponse = {
   items: [
     { attachment_id: null, body: "Older message", card_payload: null, card_type: null, created_at: "2026-10-20T10:00:00Z", id: "message-1", sender_role: "customer" },
@@ -122,6 +131,7 @@ function setSuccessDefaults() {
   vi.mocked(useOrder).mockReturnValue(queryState(order) as unknown as ReturnType<typeof useOrder>);
   vi.mocked(useTicket).mockReturnValue(queryState(ticket) as unknown as ReturnType<typeof useTicket>);
   vi.mocked(useMessages).mockReturnValue(queryState(messageList) as unknown as ReturnType<typeof useMessages>);
+  vi.mocked(useEvidence).mockReturnValue(queryState(evidenceList) as unknown as ReturnType<typeof useEvidence>);
   vi.mocked(useCreateTicket).mockReturnValue({ isPending: false, isSuccess: false, error: null, mutateAsync: vi.fn().mockResolvedValue({ ...ticket, display_id: "TKT-200" }) } as unknown as ReturnType<typeof useCreateTicket>);
   vi.mocked(useCreateMessage).mockReturnValue({ isPending: false, error: null, mutateAsync: vi.fn().mockResolvedValue(messageList.items[0]) } as unknown as ReturnType<typeof useCreateMessage>);
   vi.mocked(useUploadEvidence).mockReturnValue({ isPending: false, error: null, mutateAsync: vi.fn().mockResolvedValue(evidence) } as unknown as ReturnType<typeof useUploadEvidence>);
@@ -191,13 +201,14 @@ describe("customer screens", () => {
     createView.unmount();
 
     vi.mocked(useMessages).mockReturnValue(queryState({ ...messageList, items: [], total: 0 }) as unknown as ReturnType<typeof useMessages>);
+    vi.mocked(useEvidence).mockReturnValue(queryState({ ...evidenceList, items: [], total: 0 }) as unknown as ReturnType<typeof useEvidence>);
     vi.mocked(useTicket).mockReturnValue(queryState({ ...ticket, evidence: [] }) as unknown as ReturnType<typeof useTicket>);
     renderPage("/complaints/TKT-102", <TicketDetailPage />);
     fireEvent.click(screen.getByRole("tab", { name: "Chat, 0" }));
     expect(screen.getByRole("heading", { name: "No messages yet" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "Evidence, 0" }));
     expect(screen.getByText("0 photos saved on this ticket.")).toBeInTheDocument();
-    expect(screen.getByText(/After a refresh, only the server’s count is available/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "No photos yet" })).toBeInTheDocument();
   });
 
   it("shows order details with amounts and shipment fields straight from the API", () => {
@@ -338,18 +349,23 @@ describe("customer screens", () => {
     expect(mutateAsync).not.toHaveBeenCalled();
   });
 
-  it("shows a same-session uploaded preview using the typed download helper and filename as text", async () => {
+  it("lists saved photos after refresh and revokes safe previews on unmount", async () => {
     const hostileName = '<img onerror="alert(1)">.png';
-    vi.mocked(useUploadEvidence).mockReturnValue({ isPending: false, error: null, mutateAsync: vi.fn().mockResolvedValue({ ...evidence, original_name: hostileName }) } as unknown as ReturnType<typeof useUploadEvidence>);
-    renderPage("/complaints/TKT-102", <TicketDetailPage />);
+    vi.mocked(useEvidence).mockReturnValue(queryState({
+      ...evidenceList,
+      items: [{ ...evidence, original_name: hostileName }],
+    }) as unknown as ReturnType<typeof useEvidence>);
+    const createUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:saved-photo");
+    const revokeUrl = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const view = renderPage("/complaints/TKT-102", <TicketDetailPage />);
     fireEvent.click(screen.getByRole("tab", { name: "Evidence, 1" }));
-    const file = new File(["png"], hostileName, { type: "image/png" });
-    fireEvent.change(screen.getByLabelText("Photo", { exact: true }), { target: { files: [file] } });
-    fireEvent.click(screen.getByRole("button", { name: "Upload photo" }));
     expect(await screen.findByText(hostileName)).toBeInTheDocument();
-    expect(await screen.findByRole("img", { name: `Uploaded photo: ${hostileName}` })).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: `Photo: ${hostileName}` })).toBeInTheDocument();
     expect(document.querySelector("img[onerror]")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Download photo" })).toHaveAttribute("download", "evidence-photo");
+    expect(createUrl).toHaveBeenCalledWith(expect.any(Blob));
+    view.unmount();
+    expect(revokeUrl).toHaveBeenCalledWith("blob:saved-photo");
   });
 
   it("shows Timeline as an honest empty state", () => {

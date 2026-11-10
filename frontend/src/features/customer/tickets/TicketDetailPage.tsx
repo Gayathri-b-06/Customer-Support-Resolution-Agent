@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useParams } from "react-router-dom";
-import type { EvidenceResponse } from "../../../api/generated";
+import type { EvidenceListItem } from "../../../api/generated";
 import { ApiError } from "../../../api/client";
 import { createEvidenceObjectUrl } from "../../../api/evidenceDownload";
-import { useCreateMessage, useDownloadEvidence, useMessages, useOrder, useTicket, useUploadEvidence } from "../../../api/hooks";
+import { useCreateMessage, useDownloadEvidence, useEvidence, useMessages, useOrder, useTicket, useUploadEvidence } from "../../../api/hooks";
 import { Button } from "../../../components/Button";
 import { Card } from "../../../components/Card";
 import { DateText } from "../../../components/DateText";
@@ -22,14 +22,15 @@ export function TicketDetailPage() {
   const { id: ticketId } = useParams();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const messageRef = useRef<HTMLTextAreaElement>(null);
-  const uploadedInfoRef = useRef<HTMLDivElement>(null);
+  const evidenceListRef = useRef<HTMLDivElement>(null);
   const messageLock = useRef(false);
   const uploadLock = useRef(false);
   const toast = useToast();
   const ticket = useTicket(ticketId ?? "");
   const order = useOrder(ticket.data?.order_id ?? "", ticket.data?.order_id !== undefined);
   const messages = useMessages(ticketId ?? "", { limit: 500, offset: 0 });
-  const showSkeleton = useDelayedSkeleton(ticket.isPending || order.isPending || messages.isPending);
+  const evidence = useEvidence(ticketId ?? "", { limit: 100, offset: 0 });
+  const showSkeleton = useDelayedSkeleton(ticket.isPending || order.isPending || messages.isPending || evidence.isPending);
   const createMessage = useCreateMessage(ticketId ?? "");
   const uploadEvidence = useUploadEvidence(ticketId ?? "");
   const [draft, setDraft] = useState("");
@@ -37,45 +38,20 @@ export function TicketDetailPage() {
   const [sentAnnouncement, setSentAnnouncement] = useState("");
   const [uploadError, setUploadError] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [uploaded, setUploaded] = useState<EvidenceResponse | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [previewError, setPreviewError] = useState("");
-  const { mutateAsync: downloadEvidenceAsync } = useDownloadEvidence(ticketId ?? "", uploaded?.id ?? "");
 
   useEffect(() => { if (ticket.data) headingRef.current?.focus(); }, [ticket.data]);
-  useEffect(() => { if (uploaded) uploadedInfoRef.current?.focus(); }, [uploaded]);
-  useEffect(() => {
-    if (!uploaded) return;
-    const controller = new AbortController();
-    let active = true;
-    let objectUrl: string | undefined;
-    setPreviewUrl(null);
-    setPreviewError("");
-    void downloadEvidenceAsync({ signal: controller.signal }).then((blob) => {
-      if (!active) return;
-      objectUrl = createEvidenceObjectUrl(blob);
-      setPreviewUrl(objectUrl);
-    }).catch((error: unknown) => {
-      if (active && !controller.signal.aborted) {
-        setPreviewError(friendlyError(error, "The uploaded photo could not be previewed."));
-      }
-    });
-    return () => {
-      active = false;
-      controller.abort();
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [uploaded, downloadEvidenceAsync]);
 
   if (showSkeleton) return <CustomerSkeleton label="Loading complaint details" />;
   if (ticket.isError) return isNotFound(ticket.error) ? <CustomerNotFound /> : <CustomerError retry={() => { void ticket.refetch(); }} />;
-  if (!ticket.data || !messages.data || !order.data) return null;
+  if (evidence.isError) return isNotFound(evidence.error) ? <CustomerNotFound /> : <CustomerError retry={() => { void evidence.refetch(); }} />;
+  if (!ticket.data || !messages.data || !order.data || !evidence.data) return null;
   if (order.isError) return isNotFound(order.error) ? <CustomerNotFound /> : <CustomerError retry={() => { void order.refetch(); }} />;
   if (messages.isError) return <CustomerError retry={() => { void messages.refetch(); }} />;
 
   const ticketStatus = ticket.data.status;
   const photoCount = ticket.data.evidence.find((item) => item.kind === "photo")?.count ?? 0;
   const descriptionCount = ticket.data.evidence.find((item) => item.kind === "description")?.count ?? 0;
+  const photoRows = evidence.data.items.filter((item) => item.kind === "photo");
 
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -101,17 +77,15 @@ export function TicketDetailPage() {
   async function submitPhoto(file: File | undefined) {
     if (!file || uploadEvidence.isPending || uploadLock.current) return;
     setUploadError("");
-    setPreviewError("");
-    setPreviewUrl(null);
     if (file.type !== "image/jpeg" && file.type !== "image/png") {
       setUploadError("Choose a JPEG or PNG photo.");
       return;
     }
     uploadLock.current = true;
     try {
-      const result = await uploadEvidence.mutateAsync({ file, kind: "photo" });
-      setUploaded(result);
+      await uploadEvidence.mutateAsync({ file, kind: "photo" });
       toast.showToast("Photo uploaded.");
+      evidenceListRef.current?.focus();
     } catch (error) {
       setUploadError(friendlyError(error, "The photo could not be uploaded. Try again."));
     } finally {
@@ -141,11 +115,12 @@ export function TicketDetailPage() {
       </form>
     </section> },
     { id: "evidence", label: "Evidence", count: photoCount, content: <section className="customer-page" aria-label="Evidence">
-      <Card title="Photos"><p>{photoCount} photo{photoCount === 1 ? "" : "s"} saved on this ticket.</p><p className="customer-field-hint">After a refresh, only the server’s count is available. File details and previews for earlier uploads are not provided by the current API.</p>
-        {uploaded && <div ref={uploadedInfoRef} className="customer-file-info" aria-live="polite" tabIndex={-1}><strong>Uploaded this session</strong><span>{uploaded.original_name}</span><span>{uploaded.content_type} · {uploaded.size_bytes} bytes</span>
-          {previewUrl && <><img className="customer-evidence-preview" src={previewUrl} alt={`Uploaded photo: ${uploaded.original_name}`} /><a href={previewUrl} download="evidence-photo">Download photo</a></>}
-          {previewError && <p role="alert">{previewError}</p>}
-        </div>}
+      <Card title="Photos"><p>{photoCount} photo{photoCount === 1 ? "" : "s"} saved on this ticket.</p>
+        <div ref={evidenceListRef} tabIndex={-1} aria-label="Saved photos">
+          {photoRows.length === 0 ? <EmptyState title="No photos yet" detail="Uploaded photos will appear here." /> : <ul className="customer-photo-list">
+            {photoRows.map((item) => <li key={item.id}><EvidencePhoto ticketId={ticketId ?? ""} evidence={item} /></li>)}
+          </ul>}
+        </div>
       </Card>
       <Card title="Upload a photo"><form className="customer-form" onSubmit={(event) => { event.preventDefault(); void submitPhoto(selectedFile ?? undefined); }}>
         <div className="customer-field"><label htmlFor="photo-evidence">Photo</label><input id="photo-evidence" name="photo" type="file" accept="image/jpeg,image/png" onChange={(event) => { const file = event.currentTarget.files?.[0] ?? null; setSelectedFile(file); setUploadError(file && file.type !== "image/jpeg" && file.type !== "image/png" ? "Choose a JPEG or PNG photo." : ""); }} /></div>
@@ -164,6 +139,39 @@ export function TicketDetailPage() {
     <div className="customer-section-heading"><FocusableHeading headingRef={headingRef}>{ticket.data.display_id} · {CATEGORY_LABELS[ticket.data.category]}</FocusableHeading><StatusChip status={ticketStatus} /></div>
     <Tabs tabs={tabs} label="Ticket details" />
   </div>;
+}
+
+function EvidencePhoto({ ticketId, evidence }: { ticketId: string; evidence: EvidenceListItem }) {
+  const { mutateAsync } = useDownloadEvidence(ticketId, evidence.id);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewError, setPreviewError] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    let objectUrl: string | undefined;
+    void mutateAsync({ signal: controller.signal }).then((blob) => {
+      if (!active) return;
+      objectUrl = createEvidenceObjectUrl(blob);
+      setPreviewUrl(objectUrl);
+    }).catch((error: unknown) => {
+      if (active && !controller.signal.aborted) {
+        setPreviewError(friendlyError(error, "This photo could not be displayed."));
+      }
+    });
+    return () => {
+      active = false;
+      controller.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [mutateAsync]);
+
+  return <article className="customer-file-info">
+    <strong>{evidence.original_name}</strong>
+    <span>{evidence.content_type} · {evidence.size_bytes} bytes · <DateText value={evidence.created_at} /></span>
+    {previewUrl ? <><img className="customer-evidence-preview" src={previewUrl} alt={`Photo: ${evidence.original_name}`} /><a href={previewUrl} download="evidence-photo">Download photo</a></> : !previewError ? <p role="status">Loading photo preview…</p> : null}
+    {previewError && <p role="alert">{previewError}</p>}
+  </article>;
 }
 
 function OverviewPanel({ ticket, order }: { ticket: NonNullable<ReturnType<typeof useTicket>["data"]>; order: NonNullable<ReturnType<typeof useOrder>["data"]> }) {

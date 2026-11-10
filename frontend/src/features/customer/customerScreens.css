@@ -43,6 +43,7 @@
 .customer-order-items th { color: var(--color-text-secondary); font-size: .85rem; }
 .customer-status-note { padding: 1rem; border-left: 3px solid var(--color-primary-500); background: var(--color-primary-50); }
 .customer-file-info { display: grid; gap: .4rem; }
+.customer-photo-list { display: grid; gap: 1rem; margin: 0; padding: 0; list-style: none; }
 @media (max-width: 767px) {
   .customer-stats, .customer-choice-grid { grid-template-columns: 1fr; }
   .customer-detail-list { grid-template-columns: 1fr; }

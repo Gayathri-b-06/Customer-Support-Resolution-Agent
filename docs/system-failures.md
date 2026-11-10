@@ -328,6 +328,11 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: the database stores the enum value as text while the response model uses the domain enum.
 - Fix: convert the stored value to `EvidenceKind` at the response boundary; strict mypy then passed.
 - Avoid next time: convert persisted enum strings explicitly when constructing typed API responses.
+### 2026-11-10 — P1-F5 evidence follow-up checks
+- What went wrong: the first typecheck found an unused test import, and parallel frontend checks timed out the existing ESLint source-guard test.
+- Cause: the import was unnecessary, and concurrent checks made that guard exceed its 15-second test timeout.
+- Fix: removed the import and reran checks sequentially; typecheck passed and all 101 tests passed.
+- Avoid next time: keep test imports used and run the frontend suite sequentially if parallel checks trigger a timeout.
 ### 2026-11-10 — P1-F5 validation
 - What went wrong: initial component lint/tests exposed mixed helper exports, async state assumptions and repeated-submit timing.
 - Cause: utilities were colocated with React components and tests did not model delayed requests or mutation timing.

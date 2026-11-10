@@ -10,7 +10,7 @@ import { AppRoutes } from "./router";
 import { PLACEHOLDER_ROUTES } from "./routes";
 
 vi.mock("../api/hooks", () => ({
-  useCreateMessage: vi.fn(), useCreateTicket: vi.fn(), useDownloadEvidence: vi.fn(),
+  useCreateMessage: vi.fn(), useCreateTicket: vi.fn(), useDownloadEvidence: vi.fn(), useEvidence: vi.fn(),
   useLogin: vi.fn(), useLogout: vi.fn(), useMe: vi.fn(), useMessages: vi.fn(),
   useOrder: vi.fn(), useOrders: vi.fn(), useTicket: vi.fn(), useTickets: vi.fn(), useUploadEvidence: vi.fn(),
 }));

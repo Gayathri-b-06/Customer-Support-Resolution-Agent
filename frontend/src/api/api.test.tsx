@@ -7,9 +7,10 @@ import {
   getHealth,
   getOrder,
   login,
+  listEvidence,
   listTickets,
 } from "./client";
-import { useLogin, useLogout } from "./hooks";
+import { queryKeys, useLogin, useLogout, useUploadEvidence } from "./hooks";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -50,6 +51,20 @@ describe("typed API client", () => {
       "investigating",
     ]);
     expect(requestUrl.searchParams.get("limit")).toBe("20");
+  });
+
+  it("lists evidence metadata with encoded ticket ids and paging", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({ items: [], total: 0, limit: 50, offset: 0 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await listEvidence("TKT 102", { limit: 50, offset: 0 });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/tickets/TKT%20102/evidence?limit=50&offset=0",
+      expect.objectContaining({ credentials: "same-origin" }),
+    );
   });
 
   it("returns structured API errors without inventing field details", async () => {
@@ -168,5 +183,26 @@ describe("authentication query cache", () => {
     });
 
     expect(queryClient.getQueryData(["private", "slow"])).toBeUndefined();
+  });
+
+  it("invalidates the evidence metadata query after a successful upload", async () => {
+    const queryClient = new QueryClient();
+    const queryKey = [...queryKeys.evidence("TKT-102"), { limit: 100, offset: 0 }];
+    queryClient.setQueryData(queryKey, { items: [], total: 0, limit: 100, offset: 0 });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({
+      id: "evidence-1",
+      kind: "photo",
+      original_name: "photo.png",
+      content_type: "image/png",
+      size_bytes: 10,
+      created_at: "2026-10-20T10:24:00+05:30",
+    }, 201)));
+    const { result } = renderHook(() => useUploadEvidence("TKT-102"), { wrapper: makeWrapper(queryClient) });
+
+    await act(async () => {
+      await result.current.mutateAsync({ file: new File(["photo"], "photo.png", { type: "image/png" }), kind: "photo" });
+    });
+
+    expect(queryClient.getQueryState(queryKey)?.isInvalidated).toBe(true);
   });
 });
