@@ -85,6 +85,18 @@ class EvidenceDownload:
     file_handle: BinaryIO
 
 
+def list_customer_evidence(
+    session: Session,
+    customer_id: UUID,
+    ticket_display_id: str,
+    limit: int,
+    offset: int,
+) -> tuple[tuple[evidence_repository.EvidenceMetadata, ...], int]:
+    """Use the shared ownership guard before listing evidence metadata."""
+    ticket = ticket_for_customer(session, customer_id, ticket_display_id)
+    return evidence_repository.list_metadata_for_ticket(session, ticket.id, limit, offset)
+
+
 async def upload_customer_photo(
     session: Session,
     customer_id: UUID,

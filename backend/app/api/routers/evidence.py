@@ -4,7 +4,7 @@ from collections.abc import Iterator
 from typing import BinaryIO
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -19,7 +19,8 @@ from app.api.errors import ApiError, openapi_error_responses
 from app.config import Settings
 from app.db.models.models import TicketEvidence
 from app.domain.clock import Clock
-from app.schemas.evidence import EvidenceResponse
+from app.domain.enums import EvidenceKind
+from app.schemas.evidence import EvidenceListItem, EvidenceListResponse, EvidenceResponse
 from app.services import evidence_service
 
 EVIDENCE_UNAVAILABLE_MESSAGE = "Evidence upload is not available right now."
@@ -27,6 +28,40 @@ EVIDENCE_UNAVAILABLE_MESSAGE = "Evidence upload is not available right now."
 
 def build_evidence_router() -> APIRouter:
     router = APIRouter(dependencies=[Depends(require_customer)])
+
+    @router.get(
+        "/tickets/{ticket_id}/evidence",
+        operation_id="listEvidence",
+        response_model=EvidenceListResponse,
+        tags=["evidence"],
+        responses=openapi_error_responses(401, 403, 404, 422, 500),
+    )
+    def list_evidence(
+        ticket_id: str,
+        limit: int = Query(default=50, ge=1, le=100),
+        offset: int = Query(default=0, ge=0),
+        session: Session = Depends(get_db_session),
+        customer_id: UUID = Depends(get_signed_in_customer_id),
+    ) -> EvidenceListResponse:
+        rows, total = evidence_service.list_customer_evidence(
+            session, customer_id, ticket_id, limit, offset
+        )
+        return EvidenceListResponse(
+            items=[
+                EvidenceListItem(
+                    id=row.id,
+                    kind=EvidenceKind(row.kind),
+                    original_name=row.original_name,
+                    content_type=row.content_type,
+                    size_bytes=row.size_bytes,
+                    created_at=row.created_at,
+                )
+                for row in rows
+            ],
+            total=total,
+            limit=limit,
+            offset=offset,
+        )
 
     @router.post(
         "/tickets/{ticket_id}/evidence",

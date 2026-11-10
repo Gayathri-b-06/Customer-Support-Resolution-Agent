@@ -629,5 +629,97 @@ def test_upload_form_body_and_real_app_openapi_are_documented(
 
 def test_real_app_has_no_reviewer_evidence_route(evidence_client: TestClient) -> None:
     paths = cast(FastAPI, evidence_client.app).openapi()["paths"]
-    assert set(paths["/tickets/{ticket_id}/evidence"]) == {"post"}
+    assert set(paths["/tickets/{ticket_id}/evidence"]) == {"get", "post"}
     assert set(paths["/tickets/{ticket_id}/evidence/{evidence_id}"]) == {"get"}
+
+
+def test_owner_lists_evidence_oldest_first_with_paging_and_no_private_fields(
+    evidence_client: TestClient,
+    seeded_evidence_engine: Engine,
+) -> None:
+    assert _login(evidence_client, CUSTOMER_A_EMAIL, CUSTOMER_A_PASSWORD).status_code == 200
+    with Session(seeded_evidence_engine) as session:
+        ticket_a = session.scalar(select(Ticket).where(Ticket.display_id == "TKT-102"))
+        ticket_b = session.scalar(select(Ticket).where(Ticket.display_id == "TKT-117"))
+        assert ticket_a is not None and ticket_b is not None
+        evidence_rows: list[TicketEvidence] = []
+        for offset, original_name in enumerate(("old.png", "middle.png", "new.png")):
+            evidence_rows.append(
+                TicketEvidence(
+                    ticket_id=ticket_a.id,
+                    kind="photo",
+                    storage_key=uuid4().hex,
+                    original_name=original_name,
+                    content_type="image/png",
+                    size_bytes=len(PNG_BYTES),
+                    sha256=hashlib.sha256(PNG_BYTES).hexdigest(),
+                    created_at=FIXED_NOW + timedelta(hours=offset),
+                )
+            )
+        ticket_b_photo = TicketEvidence(
+            ticket_id=ticket_b.id,
+            kind="photo",
+            storage_key=uuid4().hex,
+            original_name="bharat.png",
+            content_type="image/png",
+            size_bytes=len(PNG_BYTES),
+            sha256=hashlib.sha256(PNG_BYTES).hexdigest(),
+            created_at=FIXED_NOW,
+        )
+        session.add_all([*evidence_rows, ticket_b_photo])
+        session.commit()
+        evidence_ids = [str(row.id) for row in evidence_rows]
+
+    first_page = evidence_client.get(
+        "/tickets/TKT-102/evidence", params={"limit": 2, "offset": 0}
+    )
+    second_page = evidence_client.get(
+        "/tickets/TKT-102/evidence", params={"limit": 2, "offset": 2}
+    )
+    assert first_page.status_code == second_page.status_code == 200
+    assert [row["id"] for row in first_page.json()["items"]] == evidence_ids[:2]
+    assert [row["id"] for row in second_page.json()["items"]] == evidence_ids[2:]
+    assert first_page.json()["total"] == second_page.json()["total"] == 3
+    assert first_page.json()["limit"] == 2
+    assert first_page.json()["offset"] == 0
+    public_fields = {
+        "id",
+        "kind",
+        "original_name",
+        "content_type",
+        "size_bytes",
+        "created_at",
+    }
+    assert all(set(item) == public_fields for item in first_page.json()["items"])
+    assert not any(
+        field in first_page.text
+        for field in ("storage_key", "sha256", "ticket_id", "customer_id")
+    )
+
+
+def test_evidence_list_hides_foreign_ticket_like_missing_and_enforces_role(
+    evidence_client: TestClient,
+) -> None:
+    assert _login(evidence_client, CUSTOMER_B_EMAIL, CUSTOMER_B_PASSWORD).status_code == 200
+    own = evidence_client.get("/tickets/TKT-117/evidence")
+    foreign = evidence_client.get("/tickets/TKT-102/evidence")
+    missing = evidence_client.get("/tickets/TKT-999/evidence")
+    assert own.status_code == 200
+    assert own.json() == {"items": [], "total": 0, "limit": 50, "offset": 0}
+    assert foreign.status_code == missing.status_code == 404
+    assert foreign.content == missing.content
+
+    assert _login(evidence_client, REVIEWER_EMAIL, REVIEWER_PASSWORD).status_code == 200
+    assert evidence_client.get("/tickets/TKT-102/evidence").status_code == 403
+
+
+def test_evidence_list_requires_login_and_valid_paging(
+    evidence_client: TestClient,
+) -> None:
+    assert evidence_client.get("/tickets/TKT-102/evidence").status_code == 401
+    assert _login(evidence_client, CUSTOMER_A_EMAIL, CUSTOMER_A_PASSWORD).status_code == 200
+    invalid = evidence_client.get("/tickets/TKT-102/evidence", params={"limit": 101})
+    assert invalid.status_code == 422
+    assert invalid.json() == {
+        "error": {"code": "INVALID_REQUEST", "message": "Request validation failed."}
+    }

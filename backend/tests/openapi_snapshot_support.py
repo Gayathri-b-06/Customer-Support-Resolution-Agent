@@ -31,6 +31,7 @@ EXPECTED_OPERATIONS = frozenset(
         ("get", "/tickets"),
         ("post", "/tickets"),
         ("get", "/tickets/{ticket_id}"),
+        ("get", "/tickets/{ticket_id}/evidence"),
         ("get", "/tickets/{ticket_id}/messages"),
         ("post", "/tickets/{ticket_id}/messages"),
         ("post", "/tickets/{ticket_id}/evidence"),

@@ -31,7 +31,7 @@ def test_generated_schema_matches_committed_snapshot(live_schema: dict[str, Any]
 
 
 def test_schema_has_exact_implemented_method_and_path_pairs(live_schema: dict[str, Any]) -> None:
-    assert len(EXPECTED_OPERATIONS) == 13
+    assert len(EXPECTED_OPERATIONS) == 14
     assert_exact_operations(live_schema)
 
 
@@ -69,6 +69,22 @@ def test_evidence_request_body_must_be_multipart_with_a_file(
     del changed["paths"]["/tickets/{ticket_id}/evidence"]["post"]["requestBody"]
     with pytest.raises(AssertionError, match="Evidence upload"):
         assert_evidence_upload_is_multipart(changed)
+
+
+def test_evidence_list_operation_documents_id_paging_and_structured_errors(
+    live_schema: dict[str, Any]
+) -> None:
+    operation = live_schema["paths"]["/tickets/{ticket_id}/evidence"]["get"]
+    assert operation["operationId"] == "listEvidence"
+    parameters = {parameter["name"]: parameter for parameter in operation["parameters"]}
+    assert parameters["limit"]["schema"]["default"] == 50
+    assert parameters["limit"]["schema"]["maximum"] == 100
+    assert parameters["offset"]["schema"]["default"] == 0
+    for status_code in ("401", "403", "404", "422", "500"):
+        assert (
+            operation["responses"][status_code]["content"]["application/json"]["schema"]
+            == {"$ref": "#/components/schemas/ErrorResponse"}
+        )
 
 
 @pytest.mark.parametrize(
