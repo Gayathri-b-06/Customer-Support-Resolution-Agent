@@ -107,10 +107,16 @@ async function requestJson<T>(
   return (await response.json()) as T;
 }
 
-function queryString(query: Record<string, string | number | null | undefined>): string {
+type QueryValue = string | number | readonly string[] | null | undefined;
+
+function queryString(query: Record<string, QueryValue>): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
-    if (value !== undefined && value !== null) params.set(key, String(value));
+    if (Array.isArray(value)) {
+      for (const item of value) params.append(key, item);
+    } else if (value !== undefined && value !== null) {
+      params.set(key, String(value));
+    }
   }
   const encoded = params.toString();
   return encoded === "" ? "" : `?${encoded}`;

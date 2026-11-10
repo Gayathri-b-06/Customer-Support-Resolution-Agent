@@ -635,7 +635,7 @@ export type ListTicketsData = {
         /**
          * Status
          */
-        status?: TicketStatus | null;
+        status?: Array<TicketStatus> | null;
         /**
          * Limit
          */

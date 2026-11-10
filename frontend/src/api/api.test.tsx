@@ -7,6 +7,7 @@ import {
   getHealth,
   getOrder,
   login,
+  listTickets,
 } from "./client";
 import { useLogin, useLogout } from "./hooks";
 
@@ -32,6 +33,23 @@ describe("typed API client", () => {
       "/api/orders/ORD%201",
       expect.objectContaining({ credentials: "same-origin" }),
     );
+  });
+
+  it("sends repeated ticket status values as repeated query parameters", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({ items: [], limit: 20, offset: 0, total: 0 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await listTickets({ status: ["received", "investigating"], limit: 20 });
+
+    const requestUrl = new URL(String(fetchMock.mock.calls[0]?.[0]), "http://127.0.0.1");
+    expect(requestUrl.pathname).toBe("/api/tickets");
+    expect(requestUrl.searchParams.getAll("status")).toEqual([
+      "received",
+      "investigating",
+    ]);
+    expect(requestUrl.searchParams.get("limit")).toBe("20");
   });
 
   it("returns structured API errors without inventing field details", async () => {
