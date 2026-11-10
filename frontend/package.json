@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --strictPort",
     "generate:api": "openapi-ts --input ../backend/tests/snapshots/openapi.json --output src/api/generated --plugins @hey-api/typescript",
+    "gen:api": "npm run generate:api",
     "build": "tsc -b && vite build && node check-production-bundle.mjs",
     "lint": "eslint src --max-warnings 0",
     "typecheck": "tsc -b --pretty false",

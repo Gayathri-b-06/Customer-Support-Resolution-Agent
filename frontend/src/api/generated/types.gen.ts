@@ -64,6 +64,55 @@ export type ErrorResponse = {
 export type EvidenceKind = 'description' | 'photo';
 
 /**
+ * EvidenceListItem
+ */
+export type EvidenceListItem = {
+    /**
+     * Content Type
+     */
+    content_type: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Id
+     */
+    id: string;
+    kind: EvidenceKind;
+    /**
+     * Original Name
+     */
+    original_name: string;
+    /**
+     * Size Bytes
+     */
+    size_bytes: number;
+};
+
+/**
+ * EvidenceListResponse
+ */
+export type EvidenceListResponse = {
+    /**
+     * Items
+     */
+    items: Array<EvidenceListItem>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * EvidenceResponse
  */
 export type EvidenceResponse = {
@@ -768,6 +817,61 @@ export type GetTicketResponses = {
 };
 
 export type GetTicketResponse = GetTicketResponses[keyof GetTicketResponses];
+
+export type ListEvidenceData = {
+    body?: never;
+    path: {
+        /**
+         * Ticket Id
+         */
+        ticket_id: string;
+    };
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/tickets/{ticket_id}/evidence';
+};
+
+export type ListEvidenceErrors = {
+    /**
+     * Authentication is required or the supplied credentials are invalid.
+     */
+    401: ErrorResponse;
+    /**
+     * The signed-in role is not allowed to use this route.
+     */
+    403: ErrorResponse;
+    /**
+     * The requested record was not found or is not available to this user.
+     */
+    404: ErrorResponse;
+    /**
+     * Request validation failed.
+     */
+    422: ErrorResponse;
+    /**
+     * An unexpected server error occurred.
+     */
+    500: ErrorResponse;
+};
+
+export type ListEvidenceError = ListEvidenceErrors[keyof ListEvidenceErrors];
+
+export type ListEvidenceResponses = {
+    /**
+     * Successful Response
+     */
+    200: EvidenceListResponse;
+};
+
+export type ListEvidenceResponse = ListEvidenceResponses[keyof ListEvidenceResponses];
 
 export type UploadEvidenceData = {
     body: {
