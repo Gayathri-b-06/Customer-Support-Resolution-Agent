@@ -34,7 +34,9 @@ def build_tickets_router() -> APIRouter:
         responses=openapi_error_responses(401, 403, 422, 500),
     )
     def list_tickets(
-        status_filter: TicketStatus | None = Query(default=None, alias="status"),
+        status_filter: list[TicketStatus] | None = Query(
+            default=None, alias="status", max_length=12
+        ),
         limit: int = Query(default=20, ge=1, le=100),
         offset: int = Query(default=0, ge=0),
         session: Session = Depends(get_db_session),
@@ -45,7 +47,9 @@ def build_tickets_router() -> APIRouter:
             customer_id,
             limit,
             offset,
-            status_filter.value if status_filter is not None else None,
+            tuple(dict.fromkeys(status.value for status in status_filter))
+            if status_filter is not None
+            else None,
         )
         return TicketListResponse(
             items=[

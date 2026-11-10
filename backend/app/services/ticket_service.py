@@ -82,10 +82,10 @@ def list_tickets(
     customer_id: UUID,
     limit: int,
     offset: int,
-    status: str | None,
+    statuses: tuple[str, ...] | None,
 ) -> tuple[list[tuple[Ticket, str]], int]:
     tickets, total = ticket_repository.list_for_customer(
-        session, customer_id, limit, offset, status
+        session, customer_id, limit, offset, statuses
     )
     rows: list[tuple[Ticket, str]] = []
     for ticket in tickets:

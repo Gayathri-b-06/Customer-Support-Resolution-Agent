@@ -11,11 +11,15 @@ SEEDED_TICKET_NUMBER_FLOOR = 117
 
 
 def list_for_customer(
-    session: Session, customer_id: UUID, limit: int, offset: int, status: str | None
+    session: Session,
+    customer_id: UUID,
+    limit: int,
+    offset: int,
+    statuses: tuple[str, ...] | None,
 ) -> tuple[list[Ticket], int]:
     filters = [Ticket.customer_id == customer_id]
-    if status is not None:
-        filters.append(Ticket.status == status)
+    if statuses is not None:
+        filters.append(Ticket.status.in_(statuses))
     total = session.scalar(select(func.count()).select_from(Ticket).where(*filters)) or 0
     rows = session.scalars(
         select(Ticket)

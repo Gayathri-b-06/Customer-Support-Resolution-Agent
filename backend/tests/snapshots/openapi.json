@@ -1114,7 +1114,11 @@
             "schema": {
               "anyOf": [
                 {
-                  "$ref": "#/components/schemas/TicketStatus"
+                  "items": {
+                    "$ref": "#/components/schemas/TicketStatus"
+                  },
+                  "maxItems": 12,
+                  "type": "array"
                 },
                 {
                   "type": "null"

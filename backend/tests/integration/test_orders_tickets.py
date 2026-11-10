@@ -134,6 +134,87 @@ def test_ticket_status_filter_rejects_unknown_values(orders_client: TestClient) 
     assert response.json()["error"]["code"] == "INVALID_REQUEST"
 
 
+def test_ticket_status_filter_rejects_invalid_repeated_value_without_echoing_it(
+    orders_client: TestClient,
+) -> None:
+    assert _login(orders_client, CUSTOMER_A_EMAIL, CUSTOMER_A_PASSWORD).status_code == 200
+    response = orders_client.get(
+        "/tickets?status=received&status=private-invalid-status"
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "INVALID_REQUEST"
+    assert "private-invalid-status" not in response.text
+
+
+def test_ticket_status_filter_rejects_more_than_twelve_values(
+    orders_client: TestClient,
+) -> None:
+    assert _login(orders_client, CUSTOMER_A_EMAIL, CUSTOMER_A_PASSWORD).status_code == 200
+    query = "&".join("status=received" for _ in range(13))
+    response = orders_client.get(f"/tickets?{query}")
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "INVALID_REQUEST"
+
+
+def test_ticket_status_filter_combines_statuses_and_deduplicates_values(
+    orders_client: TestClient,
+) -> None:
+    assert _login(orders_client, CUSTOMER_A_EMAIL, CUSTOMER_A_PASSWORD).status_code == 200
+    response = orders_client.get(
+        "/tickets?status=received&status=resolved&status=received&limit=100"
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["total"] == 15
+    assert len(payload["items"]) == 15
+    assert {item["status"] for item in payload["items"]} == {
+        TicketStatus.RECEIVED.value,
+        TicketStatus.RESOLVED.value,
+    }
+
+
+def test_repeated_ticket_status_filter_never_includes_another_customer(
+    orders_client: TestClient,
+) -> None:
+    assert _login(orders_client, CUSTOMER_B_EMAIL, CUSTOMER_B_PASSWORD).status_code == 200
+    response = orders_client.get("/tickets?status=received&status=resolved&limit=100")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["total"] == 1
+    assert [item["display_id"] for item in payload["items"]] == ["TKT-117"]
+
+
+def test_ticket_status_filter_preserves_paging_and_single_status_results(
+    orders_client: TestClient,
+) -> None:
+    assert _login(orders_client, CUSTOMER_A_EMAIL, CUSTOMER_A_PASSWORD).status_code == 200
+    all_tickets = orders_client.get("/tickets?limit=100").json()
+    received = orders_client.get("/tickets?status=received&limit=100").json()
+    old_single_result = [
+        item["display_id"]
+        for item in all_tickets["items"]
+        if item["status"] == TicketStatus.RECEIVED.value
+    ]
+    assert [item["display_id"] for item in received["items"]] == old_single_result
+    assert received["total"] == len(old_single_result) == 12
+
+    paged = orders_client.get("/tickets?status=received&status=resolved&limit=2&offset=2")
+    assert paged.status_code == 200
+    page = paged.json()
+    assert page["total"] == 15
+    assert len(page["items"]) == 2
+    assert page["offset"] == 2
+
+
+def test_ticket_list_without_status_still_returns_all_customer_tickets(
+    orders_client: TestClient,
+) -> None:
+    assert _login(orders_client, CUSTOMER_A_EMAIL, CUSTOMER_A_PASSWORD).status_code == 200
+    response = orders_client.get("/tickets?limit=100")
+    assert response.status_code == 200
+    assert response.json()["total"] == len(response.json()["items"]) == 15
+
+
 def test_ticket_lists_can_filter_by_status(orders_client: TestClient) -> None:
     assert _login(orders_client, CUSTOMER_A_EMAIL, CUSTOMER_A_PASSWORD).status_code == 200
     response = orders_client.get("/tickets?status=received&limit=100")

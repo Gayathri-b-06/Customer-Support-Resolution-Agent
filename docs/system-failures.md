@@ -318,3 +318,8 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: Fast Refresh requires component-only exports, accessible names differed from visual spacing, and Node path joins require filesystem strings.
 - Fix: split helpers/hooks into companion modules, adjusted accessible names and tests, and converted the bundle URL with `fileURLToPath`; all checks passed.
 - Avoid next time: keep component exports separate from utilities and convert file URLs before using Node path APIs.
+### 2026-11-10 — P1-10b verification
+- What went wrong: the first focused test command used a backend-local Python path that does not exist, and import-linter was invoked as a Python module.
+- Cause: the project uses one root `.venv` and exposes import-linter through its `lint-imports.exe` entry point.
+- Fix: ran pytest with `..\.venv\Scripts\python.exe` from `backend` and ran `..\.venv\Scripts\lint-imports.exe`; both checks passed.
+- Avoid next time: use the documented root virtual environment path and its installed CLI entry points.
