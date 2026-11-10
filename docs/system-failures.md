@@ -313,3 +313,8 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: a Node process or antivirus scanning held the native binary open, preventing Windows from replacing it.
 - Fix: the owner stopped Node processes, removed `node_modules`, added the project folder to the antivirus exclusion, then reran `npm ci` successfully.
 - Avoid next time: stop project Node processes before reinstalling; if Windows still locks the native file, use the approved project antivirus exclusion before retrying.
+### 2026-11-10 — P1-F4 validation
+- What went wrong: lint flagged mixed component/helper exports; initial component queries failed; the first production-bundle scan crashed on a URL passed to a path function.
+- Cause: Fast Refresh requires component-only exports, accessible names differed from visual spacing, and Node path joins require filesystem strings.
+- Fix: split helpers/hooks into companion modules, adjusted accessible names and tests, and converted the bundle URL with `fileURLToPath`; all checks passed.
+- Avoid next time: keep component exports separate from utilities and convert file URLs before using Node path APIs.

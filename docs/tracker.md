@@ -36,7 +36,7 @@ Last updated: 2026-11-10
 
 ## Current focus
 
-**P1-F3** Customer app shell, login, session and role-guarded routes.
+**P1-F4** Shared status, money, date, and accessible UI components.
 
 ## Inbox (owner adds new requests here)
 
@@ -91,7 +91,7 @@ Done when: a sample ticket resolves manually through the APIs with correct decis
 | P1-F1 | Frontend scaffold: Vite, React, TypeScript, proxy, design tokens, lint and Vitest | REVIEW | P1-1 | Scaffold and route smoke tests complete; typecheck, lint, 14 Vitest tests, build, and diff-check pass. `npm audit` did not complete because the registry advisory endpoint errored; dev server not started per owner instruction. |
 | P1-F2 | Generated API types, typed fetch client and TanStack Query hooks | REVIEW | P1-16, P1-F1 | Added exact pinned `@hey-api/openapi-ts@0.99.0`, repeatable generation from the committed backend snapshot, generated TypeScript types, typed API client/hooks, and tests. Typecheck, lint, 24 Vitest tests, and build pass. Official-registry `npm audit` did not complete because its advisory endpoint returned an error. Owner accepted P1-F2; keep it REVIEW, not DONE. |
 | P1-F3 | Customer app shell, login, session and role-guarded routes | Done | P1-8, P1-F2 | Added accessible customer/reviewer shells, login, `useMe` session gate, same-origin remembered route validation, role guards and responsive navigation. Lint, strict TypeScript typecheck, 44 tests across 4 files, and production build pass. `npm audit` did not complete because the official registry advisory endpoint errored. No dependencies or backend files changed. |
-| P1-F4 | Shared status, money, empty, loading and error components | TODO | P1-F1 | Every ticket status mapping has a passing component test |
+| P1-F4 | Shared status, money, empty, loading and error components | REVIEW | P1-F1 | Added status and shipment chips, paise/date formatting, Card, Tabs, DataTable, Pagination, Toast and ConfirmDialog. Tests cover all generated ticket statuses, Kolkata UTC boundary, invalid amounts, escaped strings and keyboard behavior. Lint, strict TypeScript typecheck, 74 tests across 5 files, production build and gallery-exclusion bundle check pass. |
 | P1-F5 | Phase 1 customer screens and temporary complaint form | TODO | P1-10 to P1-12, P1-F2 to P1-F4 | Customer can view data, create a ticket and upload evidence |
 | P1-F6 | Phase 1 frontend exit check | TODO | P1-F5 | Seeded customer walkthrough and accessibility checks are recorded |
 
@@ -198,3 +198,4 @@ Done when: a fresh clone runs by the documented setup and reproduces the eval nu
 | 2026-11-09 | P1-F1 | Completed Vite/React/TypeScript scaffold, local proxy, approved design tokens, accessible shell and placeholder routes. Typecheck, lint, 14 Vitest tests, build, and `git diff --check` passed. Registry-backed `npm audit` did not complete: npm reported an error from the registry advisory endpoint; it is not counted as passed. Dev server was not started per instruction. P1-F1 is REVIEW; owner decides Done. |
 | 2026-11-09 | P1-F2 | Added generated OpenAPI types, a typed fetch client, TanStack Query hooks, auth cache clearing, and evidence object-URL handling. Generator `@hey-api/openapi-ts@0.99.0` reads `../backend/tests/snapshots/openapi.json` and writes only under `src/api/generated/`; a repeat run produced identical files. Typecheck, lint, 24 tests, and build passed with TypeScript 6.0.3. P1-F2 is REVIEW; owner decides Done. |
 | 2026-11-10 | P1-F3 | Implemented session loading/error states, cookie-based login, same-origin remembered routes, role guards, responsive customer/reviewer shells and shared accessible controls. Final lint and strict TypeScript typecheck passed; Vitest 44 passed across 4 files; build passed. No dependency or backend changes. Committed as `P1-F3 app shell and login screen`; task is REVIEW, not DONE. |
+| 2026-11-10 | P1-F4 | Added shared chips, safe integer-paise formatting, explicit Asia/Kolkata date formatting, accessible card/tabs/table/pagination/toast/dialog components and 30 component tests. Full frontend suite: 74 passed across 5 files; lint, typecheck, build and post-build gallery exclusion check passed. P1-F4 is REVIEW, not DONE. The local gallery route and ignored gallery file are not committed; the committed router has no gallery import. |

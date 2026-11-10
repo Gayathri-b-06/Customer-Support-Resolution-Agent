@@ -22,6 +22,7 @@ __pycache__/
 htmlcov/
 
 node_modules/
+frontend/src/components/ComponentsGallery.local.tsx
 dist/
 build/
 coverage/
