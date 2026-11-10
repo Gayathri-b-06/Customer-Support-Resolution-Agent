@@ -104,6 +104,7 @@ describe("authentication query cache", () => {
     });
 
     expect(queryClient.getQueryData(["private"])).toBeUndefined();
+    expect(queryClient.getQueryData(["auth", "me"])).toEqual({ id: "user-1", display_name: "Demo", role: "customer" });
   });
 
   it("cancels a request started before logout and prevents its late result from returning to cache", async () => {

@@ -24,10 +24,10 @@ An AI support system for a fictional online electronics retailer. A customer sta
 | Item | State |
 | --- | --- |
 | Current phase | Phase 1 frontend scaffold |
-| Code written | P1-1 through P1-17 backend foundations and P1-F1/P1-F2 frontend foundation |
+| Code written | P1-1 through P1-17 backend foundations and P1-F1 through P1-F3 frontend work |
 | Repository | P1-6 through P1-17 owner-marked Done |
-| Current focus | P1-F3: app shell, login and role-guarded routes; plan approved, awaiting owner go |
-| Blocked on | P1-F2 is accepted by the owner and remains in REVIEW as instructed; `npm audit` advisory lookup did not complete. |
+| Current focus | P1-F3: app shell, login, session and role guards |
+| Blocked on | P1-F2 remains in REVIEW; its official-registry npm audit did not complete. |
 
 ## 3. What is finished so far
 
@@ -82,6 +82,7 @@ Important naming note: the repository contains one PRD file, `docs/prd.md`, and 
 | D-32 | Intentional API changes update the OpenAPI snapshot in the same commit; breaking changes require approval under A2; regenerate frontend types later; FastAPI or Pydantic upgrades may legitimately change the schema. | 2026-11-06 | Owner-approved P1-16 |
 | D-33 | P0-8 approves the blush header/sidebar and the exact colors and typefaces recorded in design.md section 3; use darker chip text, and do not put muted text on active-nav blush because it measures 4.17:1. Customer and reviewer areas have separate sidebars; the reviewer header reads "Reviewer Portal". | 2026-11-08 | Owner-approved design board and values |
 | D-34 | P1-F1 uses Node 26 (`26.x`), runs Vite and its API proxy on `127.0.0.1`, disables Vite `.env` loading, uses `/orders/:orderId` as an approved addition, self-hosts Inter and Source Serif 4, and stores the nav-active text token as a reference to secondary text. The host is fixed because cookies are host-bound; `127.0.0.1` and `localhost` are distinct cookie hosts. | 2026-11-08 | Owner-approved P1-F1 plan |
+| D-35 | P1-F3 routes follow architecture 10.2, with `/orders/:orderId` retained as the approved addition. The customer and reviewer get separate navigation; Conversation History shares `/complaints` with My Complaints in V1; reviewer All Tickets and Policies remain disabled with a “Coming later” tooltip. Frontend role guards are only for usability; the backend is authoritative. | 2026-11-10 | Owner-approved P1-F3 plan |
 
 ## 5. Confirmed assumptions
 
@@ -255,6 +256,18 @@ Owner accepted and marked P1-17 DONE on 2026-11-08. Backend full suite: 757 pass
 | 2026-11-09 | P1-F2 | Owner installed the approved exact generator through PowerShell. Added a repeatable `npm run generate:api` command, which reads the committed backend snapshot and creates only `src/api/generated/index.ts` and `types.gen.ts`; rerunning produced identical output. Added typed API requests, errors, TanStack Query hooks, cancellation/cache clearing on logout, cache clearing after login, and safe evidence object URLs. Error schema contains only `code` and `message`, so form field errors are typed as absent; no input values are echoed. The ticket-list request follows the backend contract with one optional status filter. TypeScript 6.0.3 typecheck, lint, 24 Vitest tests, and build passed. P1-F2 is REVIEW; owner decides Done. |
 | 2026-11-09 | P1-F2 manual live-check helper | Added temporary development-only route `/__dev/auth-check` for owner-run live cookie/ownership verification. It reuses `useLogin`, `useLogout`, TanStack Query, and the typed `listOrders` client; password inputs remain in component memory and are cleared after submit. Typecheck, lint, 24 tests, build, and a production-bundle scan passed. Remove it after use by deleting `frontend/src/dev/ManualAuthCheck.tsx` and removing the `DevelopmentAuthCheck` lazy import constant plus its conditional route from `frontend/src/app/router.tsx`. No live services, database, or `.env` were accessed by the tool. |
 | 2026-11-10 | P1-F2 finalization | Owner confirmed the temporary live-check helper had been tested. Removed `frontend/src/dev/ManualAuthCheck.tsx` and its development-only router import and route. Typecheck, lint, 24 tests, build, and `git diff --check` passed. Node is v26.13.0; `engines` is `26.x`. `npm audit --registry=https://registry.npmjs.org` did not complete because the registry advisory endpoint returned an error. P1-F2 remains REVIEW, not DONE. |
+| 2026-11-10 | P1-F3 | Added the login screen, `useMe` session gate, safe same-origin return targets, customer/reviewer route guards, role-specific responsive shell, drawer focus handling, error retry panel and accessible shared controls. The login uses the existing cookie API and hooks; it stores no password or token in browser storage. Conversation History links to `/complaints`, the same V1 view as My Complaints; reviewer All Tickets and Policies are disabled until later. Shared components: `AppShell`, `Header` (including the user menu and original inline robot mark), `Sidebar`, `SessionSkeleton`, `EmptyState`, `ErrorPanel`, `Button` and `TextField`. No dependencies were added. Final lint and strict TypeScript typecheck passed; 44 tests across 4 files and production build passed. During installation, Windows returned `EPERM` unlinking the Rolldown native binary; stopping Node processes, removing `node_modules`, and adding the project to the antivirus exclusion allowed the owner to complete `npm ci`. `npm audit --registry=https://registry.npmjs.org` did not complete because the registry advisory endpoint errored; it is not counted as passed. No dev server, `.env` or database was accessed. P1-F3 is REVIEW, not DONE. |
+
+## P1-F3 route map and behavior
+
+| Route | Access | Behavior |
+| --- | --- | --- |
+| `/login` | Signed out | Login screen; signed-in users go to their role home or a validated same-role remembered destination. |
+| `/`, `/orders`, `/orders/:orderId`, `/complaints/new`, `/complaints`, `/complaints/:id` | Customer | Customer shell and route placeholder. |
+| `/reviewer`, `/reviewer/:approvalId` | Reviewer | Reviewer shell and route placeholder. |
+| Unknown path | Signed-in user | Not-found view inside that user’s shell; signed-out users are sent to login. |
+
+At app start, `useMe` calls `/auth/me`. A 401 means signed out. A longer-than-300ms request shows a skeleton; a network or service error shows a friendly retry panel. A later 401 cancels requests, clears the query cache and returns to login. Route checks are usability only; the backend continues to enforce access. Remembered targets are restricted to same-origin paths in this route map and then checked against the signed-in role.
 
 ## 14. P1-13 implementation note
 

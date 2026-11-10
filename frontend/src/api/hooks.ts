@@ -94,7 +94,10 @@ export function useLogin() {
   const cache = useQueryClient();
   return useMutation({
     mutationFn: (body: LoginData["body"]) => login(body),
-    onSuccess: () => cache.clear(),
+    onSuccess: (user) => {
+      cache.clear();
+      cache.setQueryData(queryKeys.me, user);
+    },
   });
 }
 

@@ -263,3 +263,53 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: the sandbox denied Git write access to repository metadata.
 - Fix: retry the explicitly requested staging and commit with repository write permission.
 - Avoid next time: check Git metadata permissions before staging in the restricted shell.
+### 2026-11-08 — P1-17 validation
+- What went wrong: the sandboxed full-suite run hit `WinError 5` while pytest cleaned its temp directory, and could not create a fresh run folder.
+- Cause: the restricted process lacked access to the Windows temp path.
+- Fix: reran the full suite with approved access to the requested temp location; all 757 tests passed.
+- Avoid next time: run this suite with the approved temp-directory access from the start.
+### 2026-11-08 — P1-17 validation
+- What went wrong: the process-command-line inspection was denied by Windows CIM permissions.
+- Cause: this shell cannot query process command lines.
+- Fix: checked process names and confirmed no Python or Uvicorn processes remained.
+- Avoid next time: use the permitted process inventory and report its scope.
+### 2026-11-08 — P1-F1
+- What went wrong: `npm install` stopped with `Class extends value undefined` before installing packages.
+- Cause: Node was v26, but npm loaded a stale Node 25 dependency tree; `minipass-flush` required minipass 7.x and resolved minipass 3.3.6.
+- Fix: no repository change can repair this; pause install until npm is paired with the active Node 26 installation.
+- Avoid next time: verify the resolved Node and npm executable paths match before package installation.
+### 2026-11-08 — P1-F1
+- What went wrong: npm install produced a partial dependency tree; lint, typecheck, test and build then failed, and `npm audit` could not reach the advisory endpoint.
+- Cause: package fetches stalled or returned EACCES, the shared npm cache returned EPERM, and the incomplete tree lacked/corrupted required package files.
+- Fix: no safe project code change fixes a partial install; use a clean `npm ci` after registry/cache access is available.
+- Avoid next time: confirm registry access and a writable npm cache before installing; verify `npm ci` completes before running checks.
+### 2026-11-09 — P1-F2
+- What went wrong: the approved `openapi-typescript` install could not fetch its package metadata.
+- Cause: npm returned `EACCES` for the request to the public npm registry from the Codex process; the generator was not present in the local cache.
+- Fix: no dependency version or lockfile was changed; retry the approved install after registry access is available to this process.
+- Avoid next time: verify `npm view openapi-typescript version --registry=https://registry.npmjs.org` and the generator engine requirement before pinning or installing.
+### 2026-11-09 — P1-F2
+- What went wrong: installing `openapi-typescript@7.13.0` failed dependency resolution.
+- Cause: that release declares a TypeScript `^5.x` peer, while the approved frontend currently pins TypeScript 6.0.3.
+- Fix: no peer override or TypeScript version change was applied; implementation is paused at dependency installation pending an approved compatibility choice.
+- Avoid next time: inspect peer and engine ranges against the existing pinned toolchain before installing a package.
+### 2026-11-09 — P1-F2 recovery
+- What went wrong: the Codex shell could not fetch the approved generator from npm (`EACCES`); its direct HTTPS request also could not open a registry socket.
+- Cause: outbound socket access was restricted for that process; the project cache was writable.
+- Fix: the owner installed the exact approved version from PowerShell; no override or version change was used.
+- Avoid next time: run approved registry installs from the PowerShell process with confirmed registry access.
+### 2026-11-09 — P1-F2 verification
+- What went wrong: strict typecheck found a nullable generated ticket-status query parameter, and the first logout-race test used a request fixture that ignored abort signals.
+- Cause: the query helper did not skip `null`; the fixture did not model the real fetch client’s cancellation behavior.
+- Fix: the query helper now omits null values, and the race test uses an abortable mocked fetch; all requested checks pass.
+- Avoid next time: derive query input types from generated schemas and make slow-request fixtures honor abort signals.
+### 2026-11-09 — P1-F2 live-check helper
+- What went wrong: the first helper typecheck found that the query result may have no data even on the non-error branch.
+- Cause: React Query represents absent data in its result type.
+- Fix: added an explicit missing-data response; typecheck, lint, tests, and build then passed.
+- Avoid next time: handle undefined query data before reading response fields.
+### 2026-11-10 — P1-F3 validation
+- What went wrong: `npm ci` stopped with `EPERM` while unlinking the Rolldown native binary; its cleanup left local dependencies incomplete.
+- Cause: a Node process or antivirus scanning held the native binary open, preventing Windows from replacing it.
+- Fix: the owner stopped Node processes, removed `node_modules`, added the project folder to the antivirus exclusion, then reran `npm ci` successfully.
+- Avoid next time: stop project Node processes before reinstalling; if Windows still locks the native file, use the approved project antivirus exclusion before retrying.

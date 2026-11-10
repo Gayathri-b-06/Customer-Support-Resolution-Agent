@@ -3,7 +3,7 @@
 Owner: Gayathri Bura
 Purpose of this file: the task list. The owner adds and prioritizes tasks. The AI tool reads this file at the start of every session and updates it as it works. Rules for the AI are in rules.md; progress context is in memory.md.
 
-Last updated: 2026-11-09
+Last updated: 2026-11-10
 
 ---
 
@@ -36,7 +36,7 @@ Last updated: 2026-11-09
 
 ## Current focus
 
-**P1-16** OpenAPI snapshot test and drift protection.
+**P1-F3** Customer app shell, login, session and role-guarded routes.
 
 ## Inbox (owner adds new requests here)
 
@@ -90,7 +90,7 @@ Done when: a sample ticket resolves manually through the APIs with correct decis
 | P1-17 | Phase 1 exit check: resolve a sample ticket manually via the APIs | Done | P1-7 to P1-16 | Guarded walkthrough and PRD 7.9 test map recorded in memory.md; 8/8 walkthrough steps pass; backend 757 passed from backend and root, mock 44 passed; Ruff, strict mypy, import-linter, and diff-check pass |
 | P1-F1 | Frontend scaffold: Vite, React, TypeScript, proxy, design tokens, lint and Vitest | REVIEW | P1-1 | Scaffold and route smoke tests complete; typecheck, lint, 14 Vitest tests, build, and diff-check pass. `npm audit` did not complete because the registry advisory endpoint errored; dev server not started per owner instruction. |
 | P1-F2 | Generated API types, typed fetch client and TanStack Query hooks | REVIEW | P1-16, P1-F1 | Added exact pinned `@hey-api/openapi-ts@0.99.0`, repeatable generation from the committed backend snapshot, generated TypeScript types, typed API client/hooks, and tests. Typecheck, lint, 24 Vitest tests, and build pass. Official-registry `npm audit` did not complete because its advisory endpoint returned an error. Owner accepted P1-F2; keep it REVIEW, not DONE. |
-| P1-F3 | Customer app shell, login, session and role-guarded routes | TODO | P1-8, P1-F2 | Customer and reviewer sessions reach only their allowed layouts |
+| P1-F3 | Customer app shell, login, session and role-guarded routes | REVIEW | P1-8, P1-F2 | Added accessible customer/reviewer shells, login, `useMe` session gate, same-origin remembered route validation, role guards and responsive navigation. Lint, strict TypeScript typecheck, 44 tests across 4 files, and production build pass. `npm audit` did not complete because the official registry advisory endpoint errored. No dependencies or backend files changed. |
 | P1-F4 | Shared status, money, empty, loading and error components | TODO | P1-F1 | Every ticket status mapping has a passing component test |
 | P1-F5 | Phase 1 customer screens and temporary complaint form | TODO | P1-10 to P1-12, P1-F2 to P1-F4 | Customer can view data, create a ticket and upload evidence |
 | P1-F6 | Phase 1 frontend exit check | TODO | P1-F5 | Seeded customer walkthrough and accessibility checks are recorded |
@@ -197,3 +197,4 @@ Done when: a fresh clone runs by the documented setup and reproduces the eval nu
 | 2026-11-07 | P1-17 | Added shared guarded database checks, the synthetic Phase 1 walkthrough, unsafe-target test, production import-boundary test, and PRD 7.9 test map. Walkthrough 8/8 passed (11.2 seconds); backend 757 passed from backend and root (1 deprecation warning each), mock 44 passed (1 warning); Ruff, strict mypy, import-linter, and diff-check passed. P1-17 is REVIEW; owner decides Done. |
 | 2026-11-09 | P1-F1 | Completed Vite/React/TypeScript scaffold, local proxy, approved design tokens, accessible shell and placeholder routes. Typecheck, lint, 14 Vitest tests, build, and `git diff --check` passed. Registry-backed `npm audit` did not complete: npm reported an error from the registry advisory endpoint; it is not counted as passed. Dev server was not started per instruction. P1-F1 is REVIEW; owner decides Done. |
 | 2026-11-09 | P1-F2 | Added generated OpenAPI types, a typed fetch client, TanStack Query hooks, auth cache clearing, and evidence object-URL handling. Generator `@hey-api/openapi-ts@0.99.0` reads `../backend/tests/snapshots/openapi.json` and writes only under `src/api/generated/`; a repeat run produced identical files. Typecheck, lint, 24 tests, and build passed with TypeScript 6.0.3. P1-F2 is REVIEW; owner decides Done. |
+| 2026-11-10 | P1-F3 | Implemented session loading/error states, cookie-based login, same-origin remembered routes, role guards, responsive customer/reviewer shells and shared accessible controls. Final lint and strict TypeScript typecheck passed; Vitest 44 passed across 4 files; build passed. No dependency or backend changes. Committed as `P1-F3 app shell and login screen`; task is REVIEW, not DONE. |
