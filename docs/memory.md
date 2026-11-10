@@ -3,7 +3,7 @@
 Owner: Gayathri Bura
 Purpose of this file: the project's running memory. It records what is finished, what was decided and why, what is still open, and where we are now, so the AI tool can pick up the project in any session without re-asking. Tasks live in tracker.md; rules live in rules.md.
 
-Last updated: 2026-11-08
+Last updated: 2026-11-10
 
 ---
 
@@ -24,10 +24,10 @@ An AI support system for a fictional online electronics retailer. A customer sta
 | Item | State |
 | --- | --- |
 | Current phase | Phase 1 frontend scaffold |
-| Code written | P1-1 through P1-17 backend foundations and P1-F1 frontend scaffold |
+| Code written | P1-1 through P1-17 backend foundations and P1-F1/P1-F2 frontend foundation |
 | Repository | P1-6 through P1-17 owner-marked Done |
-| Current focus | P1-F1: awaiting owner review |
-| Blocked on | `npm audit` advisory endpoint error; dev server launch left for owner as requested |
+| Current focus | P1-F3: app shell, login and role-guarded routes; plan approved, awaiting owner go |
+| Blocked on | P1-F2 is accepted by the owner and remains in REVIEW as instructed; `npm audit` advisory lookup did not complete. |
 
 ## 3. What is finished so far
 
@@ -250,6 +250,11 @@ Owner accepted and marked P1-17 DONE on 2026-11-08. Backend full suite: 757 pass
 | 2026-11-08 | P1-F1 | Implemented the scaffold files, strict TypeScript config, placeholder routes and shell, token CSS, Vite `/api` proxy, lint rules and smoke/quality tests. Node 26.13.0 and npm 11.20.0 are active. npm produced a partial install; registry fetches stalled/failed, shared-cache access returned Windows EPERM, and resulting lint/typecheck/test/build checks failed due to missing/corrupt packages. `npm audit` could not reach its advisory endpoint. No dev server was started. P1-F1 remains IN_PROGRESS pending a clean `npm ci`, audit and passing checks. |
 | 2026-11-09 | P1-F1 review update | The owner completed npm ci. Fixed TypeScript’s missing Node ambient types, moved route metadata to avoid the React Fast Refresh mixed-export warning, and fixed test source-path resolution and cleanup. `npm run typecheck`, `npm run lint`, `npm run test` (14 passed), `npm run build`, and `git diff --check` all passed. `npm audit` still did not complete because npm’s registry advisory endpoint returned an error; this is recorded as incomplete, not passed. Dev server was not started per instruction. P1-F1 is in REVIEW; owner decides Done. Standard frontend commands from `frontend/`: `npm ci --ignore-scripts --no-audit`, `npm audit`, `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build`, and owner-run `npm run dev` (binds to `127.0.0.1:5173`). |
 | 2026-11-09 | P1-F1 review | Corrected app TypeScript ambient types and test setup, then verified typecheck, lint, 14 Vitest tests, build, and diff-check. npm audit remained incomplete due registry advisory endpoint error. No server was started; P1-F1 is in REVIEW. |
+| 2026-11-09 | P1-F2 start | Compared the P1-F2 request with the committed OpenAPI schema and backend ticket route. The schema and backend accept one ticket status filter; owner confirmed the frontend should follow that contract and consider multi-status filtering in a future backend update. `ErrorDetail` contains only `code` and `message`, with no field-level details. The previously considered `openapi-typescript@7.13.0` was incompatible with the pinned TypeScript 6.0.3; owner later approved `@hey-api/openapi-ts@0.99.0` instead. |
+| 2026-11-09 | P1-F2 install attempt | Ran standard `npm install --save-dev --save-exact @hey-api/openapi-ts@0.99.0 --no-audit --registry=https://registry.npmjs.org --cache .npm-cache-p1-f1`. npm failed with EACCES while fetching the package metadata. No package versions, lockfile, or frontend source files changed; no peer override was used. P1-F2 remains BLOCKED until this process can access the registry. |
+| 2026-11-09 | P1-F2 | Owner installed the approved exact generator through PowerShell. Added a repeatable `npm run generate:api` command, which reads the committed backend snapshot and creates only `src/api/generated/index.ts` and `types.gen.ts`; rerunning produced identical output. Added typed API requests, errors, TanStack Query hooks, cancellation/cache clearing on logout, cache clearing after login, and safe evidence object URLs. Error schema contains only `code` and `message`, so form field errors are typed as absent; no input values are echoed. The ticket-list request follows the backend contract with one optional status filter. TypeScript 6.0.3 typecheck, lint, 24 Vitest tests, and build passed. P1-F2 is REVIEW; owner decides Done. |
+| 2026-11-09 | P1-F2 manual live-check helper | Added temporary development-only route `/__dev/auth-check` for owner-run live cookie/ownership verification. It reuses `useLogin`, `useLogout`, TanStack Query, and the typed `listOrders` client; password inputs remain in component memory and are cleared after submit. Typecheck, lint, 24 tests, build, and a production-bundle scan passed. Remove it after use by deleting `frontend/src/dev/ManualAuthCheck.tsx` and removing the `DevelopmentAuthCheck` lazy import constant plus its conditional route from `frontend/src/app/router.tsx`. No live services, database, or `.env` were accessed by the tool. |
+| 2026-11-10 | P1-F2 finalization | Owner confirmed the temporary live-check helper had been tested. Removed `frontend/src/dev/ManualAuthCheck.tsx` and its development-only router import and route. Typecheck, lint, 24 tests, build, and `git diff --check` passed. Node is v26.13.0; `engines` is `26.x`. `npm audit --registry=https://registry.npmjs.org` did not complete because the registry advisory endpoint returned an error. P1-F2 remains REVIEW, not DONE. |
 
 ## 14. P1-13 implementation note
 
