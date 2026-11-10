@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
@@ -17,6 +17,10 @@ import { ComplaintsPage } from "../features/customer/tickets/ComplaintsPage";
 import { CreateComplaintPage } from "../features/customer/tickets/CreateComplaintPage";
 import { TicketDetailPage } from "../features/customer/tickets/TicketDetailPage";
 import { PLACEHOLDER_ROUTES } from "./routes";
+
+const LocalComponentsGallery = import.meta.env.DEV
+  ? lazy(() => import("../components/ComponentsGallery.local"))
+  : null;
 
 function isUnauthenticated(error: unknown): boolean {
   return error instanceof ApiError && error.status === 401;
@@ -88,6 +92,7 @@ function SessionGate() {
       void logout.mutateAsync().catch(() => undefined).finally(() => navigate("/login", { replace: true }));
     }}>
       <Routes>
+        {import.meta.env.DEV && LocalComponentsGallery && <Route path="/dev/components" element={<Suspense fallback={<p>Loading gallery…</p>}><LocalComponentsGallery /></Suspense>} />}
         <Route path="/" element={<DashboardPage />} />
         <Route path="/orders" element={<OrdersPage />} />
         <Route path="/orders/:orderId" element={<OrderDetailPage />} />
