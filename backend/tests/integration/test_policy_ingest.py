@@ -72,16 +72,29 @@ def test_policy_chunks_match_source_sections_and_have_no_embedding_column(
                 """
             )
         ).mappings().all()
-        column_names = set(
-            connection.execute(
+        column_definitions = {
+            row["column_name"]: (row["column_type"], row["is_nullable"], row["is_generated"])
+            for row in connection.execute(
                 text(
                     """
-                    SELECT column_name FROM information_schema.columns
-                    WHERE table_schema = 'app' AND table_name = 'policy_chunks'
+                    SELECT attribute.attname AS column_name,
+                           pg_catalog.format_type(attribute.atttypid, attribute.atttypmod)
+                               AS column_type,
+                           NOT attribute.attnotnull AS is_nullable,
+                           attribute.attgenerated AS is_generated
+                    FROM pg_catalog.pg_attribute AS attribute
+                    JOIN pg_catalog.pg_class AS relation
+                      ON relation.oid = attribute.attrelid
+                    JOIN pg_catalog.pg_namespace AS namespace
+                      ON namespace.oid = relation.relnamespace
+                    WHERE namespace.nspname = 'app'
+                      AND relation.relname = 'policy_chunks'
+                      AND attribute.attnum > 0
+                      AND NOT attribute.attisdropped
                     """
                 )
-            ).scalars()
-        )
+            ).mappings()
+        }
 
     expected_chunks = {
         (document.document_key, document.version, section.reference): section.content
@@ -103,5 +116,5 @@ def test_policy_chunks_match_source_sections_and_have_no_embedding_column(
                 and document.version == row["version"]
             ),
         }
-    assert "embedding" not in column_names
-    assert "search_vector" not in column_names
+    assert column_definitions["embedding"] == ("vector(2048)", True, "")
+    assert column_definitions["search_vector"] == ("tsvector", False, "s")
