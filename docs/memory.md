@@ -24,10 +24,10 @@ An AI support system for a fictional online electronics retailer. A customer sta
 | Item          | State                                                                   |
 | ------------- | ----------------------------------------------------------------------- |
 | Current phase | Phase 2 hybrid retrieval                                                |
-| Code written  | P1-1 through P1-17 backend foundations, P1-10b repeated ticket filters,<br>P1-F1 through P1-F5 frontend work, P2-0 provider spike, P2-12 migration,<br>P2-1 hybrid retrieval, P2-2 Groq LLM client, and P2-3 typed tools |
+| Code written  | P1-1 through P1-17 backend foundations, P1-10b repeated ticket filters,<br>P1-F1 through P1-F5 frontend work, P2-0 provider spike, P2-12 migration,<br>P2-1 retrieval, P2-2 LLM client, P2-3 tools, P2-4 schemas/repair,<br>P2-5 classifier, and P2-6 single-agent baseline |
 | Repository    | P1-6 through P1-17 and P2-1 owner-marked Done                            |
-| Current focus | P2-3 typed tools (REVIEW, not DONE)                                      |
-| Blocked on    | P2-4 structured output awaits P2-3 owner review                          |
+| Current focus | P2-6 single-agent baseline (REVIEW, not DONE)                           |
+| Blocked on    | P2-7 follows owner review of P2-6                                       |
 
 ## 3. What is finished so far
 
@@ -91,6 +91,8 @@ Important naming note: the repository contains one PRD file, `docs/prd.md`, and 
 | D-41 | P2-1 uses embedding batches of 8 texts with a 3-second minimum between<br>request starts, reciprocal-rank-fusion constant `RRF_K=60`, and a<br>5-passage result limit. `keyword_only` is true when embedding/vector<br>search fails or matching keyword passages lack vectors.                 | 2026-11-13 | P2-1 implementation                   |
 | D-42 | P2-2 uses Groq `openai/gpt-oss-20b`. Each run has its own budget object<br>and at most 8 model attempts (higher configuration values are clamped);<br>output is capped at 2,000 tokens. The process token pacer estimates<br>request tokens then reconciles actual usage; its configured ceiling is<br>8,000 tokens/minute. `MAX_RETRIES` defaults to 2 (existing hard ceiling 3);<br>`LLM_MAX_RETRY_AFTER_SECONDS` defaults to 30. Daily exhaustion is read<br>from provider headers, and free-tier cost is reported as not priced. The<br>only `agents/` module permitted to import `httpx` is<br>`app.agents.llm_client`; R3 remains in force. | 2026-11-13 | Owner-approved P2-2 implementation plan |
 | D-43 | P2-3 supplies seven read tools and `post_ticket_message` only.<br>`update_ticket`, `create_refund_proposal`, and<br>`execute_approved_refund` are absent from agent tools. Agent messages are<br>text-only with a fixed agent sender; workflow code builds cards from<br>verified data in P2-9. `get_payment_status` returns a typed unavailable<br>result until a verified payment-status source exists. | 2026-11-13 | Owner-approved P2-3 decisions |
+| D-44 | Structured model outputs use Pydantic schemas with closed category, confidence and action enums; all fields are required and extra properties are forbidden. Draft proposals contain action, reason, evidence/policy references and missing information, never amount. One repair sends only sanitized validation codes and schema, shares the same per-run call budget, and ends in a reason-coded typed error if invalid or unaffordable. | 2026-11-13 | Owner-approved P2-4 plan |
+| D-45 | P2-6 is read-only: its investigation allowlist excludes `post_ticket_message`, which remains registered for the later customer conversation flow. Code supplies eligibility and amount before the agent; non-eligible results skip model calls. Eligible runs have a maximum of 3 tool rounds via `MAX_AGENT_TOOL_ROUNDS` and the existing 8-call per-run budget. Draft actions and evidence/policy references are checked against the outcome and verified facts/citations. The agent returns typed results only; P2-7 owns routing and Phase 3 owns proposal persistence. | 2026-11-13 | Owner-approved P2-6 plan |
 
 ## 5. Confirmed assumptions
 
@@ -194,6 +196,7 @@ Owner accepted and marked P1-17 DONE on 2026-11-08. Backend full suite: 757 pass
 3. Confirm design tokens (P0-8) and complete the owner concept self-check (P0-9).
 4. Begin Phase 1 with P1-1 as a local-process skeleton without Docker.
 
+
 ## 9. Working notes (fill in as the project grows)
 
 - Backend: `\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 --env-file .env`
@@ -279,6 +282,8 @@ Owner accepted and marked P1-17 DONE on 2026-11-08. Backend full suite: 757 pass
 | 2026-11-13 | P2-2 LLM client               | Added `app/agents/llm_client.py` using `httpx` with no new dependency.<br>Strict Pydantic output and typed tool calls use separate request bodies.<br>Each run has its own 8-attempt cap; max output is 2,000 tokens, the<br>process-shared pacer estimates tokens then reconciles provider usage at<br>an 8,000 TPM ceiling. `MAX_RETRIES` defaults to 2 (hard ceiling 3);<br>timeout covers pacing, network and retry waits and is never retried.<br>`Retry-After` waits cap at 30 seconds; daily and per-minute limits have<br>separate typed failures. Logs contain token counts only; cost is marked<br>not priced for the free tier. Stubbed focused tests: 47 passed. Full<br>backend suite: 811 passed, 4 warnings; Ruff, strict mypy, all 4<br>import-linter contracts and diff-check passed. P2-2 is REVIEW, not DONE;<br>no live API call or `.env` read. |
 
 | 2026-11-13 | P2-3 typed tools             | Added frozen code-built run context and service-backed read tools for<br>order, return, payment status, refund status, policy, current ticket and<br>current ticket messages. `post_ticket_message` saves text only as agent;<br>sender is fixed and card fields do not exist in its schema. Foreign order<br>checks produce the same not-found result. Payment status is typed as<br>unavailable until a verified source exists. `update_ticket`, proposal<br>creation and refund execution are not exposed. Focused tests: 23 passed;<br>full backend: 834 passed, 4 warnings. Ruff, strict mypy, all four<br>import-linter contracts and `git diff --check` passed. P2-3 is REVIEW,<br>not DONE. |
+| 2026-11-13 | P2-5 classifier             | Added advisory classification with prompt version `classifier.v1`.<br>Customer category is a starting point; returned mismatches never route.<br>Message content appears only in a delimited untrusted user message.<br>`mixed_issue` is required and additive. Stubbed classifier/schema tests:<br>39 passed. Full backend: 852 passed, 4 warnings; Ruff, strict mypy and<br>all four import-linter contracts passed. P2-5 is REVIEW, not DONE. |
+| 2026-11-13 | P2-6 single-agent baseline  | Added `agents/single_agent.py` with versioned prompt `single-agent.v1`.<br>The agent uses only passed read-only tool objects; `post_ticket_message`<br>remains registered but is not in its allowlist. Code-computed eligibility<br>and amount are authoritative; non-eligible results skip all LLM calls.<br>Eligible runs gather untrusted tool data for at most 3 tool rounds, then<br>make one separate structured draft call under the existing 8-call budget.<br>Draft action and citations are checked against verified outcomes/facts;<br>mismatches return typed failures. No proposal is saved and no routing occurs.<br>Stubbed tests; no live API. Full backend: 869 passed, 4 warnings; Ruff,<br>strict mypy and all four import-linter contracts passed. P2-6 is REVIEW,<br>not DONE. |
 
 ## P1-F3 route map and behavior
 

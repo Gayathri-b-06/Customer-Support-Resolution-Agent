@@ -557,3 +557,17 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: it used the parent-folder virtual-environment path from the project root.
 - Fix: rerun with `\.venv\Scripts\python.exe`.
 - Avoid next time: match the venv path to the command's working directory.
+
+### 2026-11-13 — P2-4 schema test assumptions
+
+- What went wrong: an early repair test expected an unqualified error name, and schema tests passed Python dicts that strict JSON parsing correctly rejects.
+- Cause: tests did not initially mirror the wire-format error summary and JSON payload.
+- Fix: assert the sanitized field/type summary and validate JSON strings through Pydantic; corrected Ruff import/type syntax findings.
+- Avoid next time: test model contracts using actual JSON request/response shapes and run targeted checks before the full suite.
+
+### 2026-11-13 — P2-6 mock subprocess startup deadline
+
+- What went wrong: the full suite's mock subprocess test timed out waiting for Uvicorn readiness.
+- Cause: importing the mock app took 8.9 seconds, exceeding the test's 8-second deadline on this Windows run.
+- Fix: raised the test-only startup deadline to 30 seconds; isolated subprocess test passed (1 passed in 41.1 seconds).
+- Avoid next time: allow for cold Windows imports when setting subprocess readiness deadlines.
