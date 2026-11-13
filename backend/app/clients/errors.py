@@ -11,6 +11,24 @@ class ProviderClientError(Exception):
         self.safe_message = message
 
 
+class EmbeddingUnavailableError(ProviderClientError):
+    def __init__(self) -> None:
+        super().__init__(
+            "EMBEDDING_UNAVAILABLE",
+            "The embedding service is temporarily unavailable.",
+            retryable=True,
+        )
+
+
+class EmbeddingResponseInvalidError(ProviderClientError):
+    def __init__(self) -> None:
+        super().__init__(
+            "EMBEDDING_RESPONSE_INVALID",
+            "The embedding service returned an invalid response.",
+            retryable=False,
+        )
+
+
 class PaymentRequestInvalidError(ProviderClientError):
     def __init__(self) -> None:
         super().__init__(

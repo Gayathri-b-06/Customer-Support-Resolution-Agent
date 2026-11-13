@@ -475,3 +475,38 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: the workspace process lacks write access to the repository's Git metadata directory.
 - Fix: retry the authorized staging operation through the approved Git write path.
 - Avoid next time: verify repository metadata write access before the commit step.
+
+### 2026-11-13 — P2-1 policy text search
+
+- What went wrong: the first integration-test keyword phrase did not match the policy passages, and an `rg` glob was not accepted by PowerShell.
+- Cause: the synthetic test query was assumed instead of checked against source text, and the search used a Unix-style wildcard path.
+- Fix: inspect policy files through the directory path and use matching synthetic terms in the tests.
+- Avoid next time: confirm search terms in the source corpus and use PowerShell-compatible paths.
+
+### 2026-11-13 — P2-1 ranking fixture
+
+- What went wrong: the first reciprocal-rank test expected the shared passage to rank first, but a keyword leader narrowly won.
+- Cause: all three synthetic rows appeared in both ranked lists, producing a near tie under the chosen RRF ranks.
+- Fix: make the keyword-leading passage lack an embedding, creating a deterministic combined-rank winner.
+- Avoid next time: calculate fixture ranks through both search paths before asserting fused order.
+
+### 2026-11-13 — P2-1 initial static checks
+
+- What went wrong: Ruff found long lines and import ordering; strict mypy found overly broad row and client types.
+- Cause: new repository rows and injected provider stubs did not yet share precise annotations.
+- Fix: use SQLAlchemy's row type and a shared embedding protocol, and format the affected code.
+- Avoid next time: run Ruff and strict mypy after introducing new client/repository boundaries.
+
+### 2026-11-13 — P2-1 full-suite walkthrough failure
+
+- What went wrong: the P1-17 guarded walkthrough failed once during the full backend run.
+- Cause: not established; the same test passed on an immediate isolated rerun.
+- Fix: rerun the full suite to check whether the failure recurs.
+- Avoid next time: preserve the complete failure output and compare suite-order state when a guarded walkthrough fails once.
+
+### 2026-11-13 — P2-1 pytest output capture
+
+- What went wrong: a full-suite retry reported 52 temporary-directory cleanup errors.
+- Cause: its redirected log file was inside `--basetemp`, which pytest removes during cleanup.
+- Fix: remove that exact log and rerun without placing output inside the base-temp folder.
+- Avoid next time: keep command output outside pytest's temporary directory.
