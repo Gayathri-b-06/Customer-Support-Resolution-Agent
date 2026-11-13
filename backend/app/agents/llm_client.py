@@ -77,8 +77,34 @@ class LLMResponseInvalidError(LLMClientError):
     code = "LLM_RESPONSE_INVALID"
 
 
-class LLMStructuredOutputInvalidError(LLMClientError):
+class StructuredOutputError(LLMClientError):
+    """A sanitized structured-output failure with a stable reason code."""
+
+    code = "LLM_STRUCTURED_OUTPUT_ERROR"
+
+    def __init__(
+        self,
+        reason_code: Literal[
+            "repair_invalid_output", "repair_budget_exhausted", "repair_call_failed"
+        ],
+        *,
+        cause_code: str | None = None,
+    ) -> None:
+        self.reason_code = reason_code
+        self.cause_code = cause_code
+        super().__init__()
+
+
+class LLMStructuredOutputInvalidError(StructuredOutputError):
     code = "LLM_STRUCTURED_OUTPUT_INVALID"
+
+    def __init__(self, reason_code: Literal["repair_invalid_output"]) -> None:
+        super().__init__(reason_code)
+
+
+class _StructuredValidationFailure(Exception):
+    def __init__(self, summary: tuple[str, ...]) -> None:
+        self.summary = summary
 
 
 class LLMToolOutputInvalidError(LLMClientError):
@@ -350,12 +376,42 @@ class LLMClient:
         }
         completion, usage = self._request(payload, output_limit)
         content = completion.choices[0].message.content if completion.choices else None
-        if content is None:
-            raise LLMStructuredOutputInvalidError
         try:
-            value = output_model.model_validate_json(content)
-        except (ValidationError, ValueError):
-            raise LLMStructuredOutputInvalidError from None
+            value = _validate_structured_content(content, output_model)
+        except _StructuredValidationFailure as invalid_first_output:
+            repair_payload = dict(payload)
+            repair_payload["messages"] = [
+                {
+                    "role": "user",
+                    "content": json.dumps(
+                        {
+                            "validation_error_summary": invalid_first_output.summary,
+                            "schema": schema,
+                        },
+                        ensure_ascii=False,
+                        sort_keys=True,
+                        separators=(",", ":"),
+                    ),
+                }
+            ]
+            try:
+                repair_completion, repair_usage = self._request(repair_payload, output_limit)
+            except LLMRunCallLimitError:
+                raise StructuredOutputError("repair_budget_exhausted") from None
+            except LLMClientError as error:
+                raise StructuredOutputError(
+                    "repair_call_failed", cause_code=error.code
+                ) from None
+            repair_content = (
+                repair_completion.choices[0].message.content
+                if repair_completion.choices
+                else None
+            )
+            try:
+                value = _validate_structured_content(repair_content, output_model)
+            except _StructuredValidationFailure:
+                raise LLMStructuredOutputInvalidError("repair_invalid_output") from None
+            usage = _combined_usage(usage, repair_usage)
         return StructuredResult(value=value, usage=usage)
 
     def call_tools(
@@ -509,6 +565,33 @@ def _estimate_request_tokens(payload: Mapping[str, object], output_limit: int) -
     encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     estimated_input = math.ceil(len(encoded) / TOKEN_ESTIMATE_CHARS_PER_TOKEN)
     return estimated_input + output_limit
+
+
+def _validate_structured_content[ModelT: BaseModel](
+    content: str | None, output_model: type[ModelT]
+) -> ModelT:
+    if content is None:
+        raise _StructuredValidationFailure(("$: missing_output",))
+    try:
+        return output_model.model_validate_json(content)
+    except ValidationError as error:
+        summary = tuple(
+            f"{'.'.join(str(part) for part in item['loc']) or '$'}: {item['type']}"
+            for item in error.errors(include_input=False)
+        )
+        raise _StructuredValidationFailure(summary or ("$: invalid_output",)) from None
+    except ValueError:
+        raise _StructuredValidationFailure(("$: invalid_json",)) from None
+
+
+def _combined_usage(first: LLMUsage, second: LLMUsage) -> LLMUsage:
+    input_tokens = first.input_tokens + second.input_tokens
+    output_tokens = first.output_tokens + second.output_tokens
+    return LLMUsage(
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        total_tokens=input_tokens + output_tokens,
+    )
 
 
 def _strict_schema(schema: dict[str, object]) -> dict[str, object]:
