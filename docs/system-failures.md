@@ -338,3 +338,53 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: utilities were colocated with React components and tests did not model delayed requests or mutation timing.
 - Fix: split utilities into a helper module, use accessible queries and explicit delayed/mutation fixtures; final lint, typecheck, 99 tests and build passed.
 - Avoid next time: keep utilities separate from component modules and test loading/submission states with controlled async fixtures.
+### 2026-11-11 — P2-0 script checks
+- What went wrong: the first Ruff and mypy runs found formatting and type issues in the new standalone script.
+- Cause: initial code formatting and dynamic settings/tool-name types needed explicit handling.
+- Fix: wrapped long expressions, guarded the parsed tool name and documented the dynamic `Settings()` construction; Ruff and strict mypy then passed.
+- Avoid next time: run targeted lint and type checks immediately after drafting a script.
+### 2026-11-11 — P2-0 documentation inspection
+- What went wrong: a command looked for `docs/system-failures.md` relative to `backend` and another expected a `.github` directory.
+- Cause: the log is at the repository root and this project has no `.github` directory.
+- Fix: reran log inspection from the project root; confirmed the script is outside the configured pytest `tests` path.
+- Avoid next time: use repository-root paths for docs and check whether optional directories exist before scanning them.
+### 2026-11-11 — P2-0 candidate update checks
+- What went wrong: the first candidate-loop Ruff and mypy runs found a long report line and a variable with conflicting inferred types.
+- Cause: the multi-model refactor reused a classification variable for tool-call results.
+- Fix: split the per-stage variables and wrapped the formatter line; final checks are being rerun.
+- Avoid next time: give each provider stage a distinct result variable when adding candidate loops.
+### 2026-11-11 — P2-0 model candidate selection
+- What went wrong: an initial generated report said no models were configured and did not run provider checks.
+- Cause: the first harness version relied on model-name settings instead of the approved candidate list.
+- Fix: the revised harness tests the owner's explicit model IDs and continues after per-model access failures.
+- Avoid next time: use owner-approved fixed candidate IDs for a provider comparison spike.
+### 2026-11-11 — P2-0 candidate validation resolution
+- What went wrong: initial multi-model static checks found a report formatting issue and variable type reuse.
+- Cause: provider stages shared a variable and one report line exceeded the configured limit.
+- Fix: separated stage values and wrapped the line; Ruff, strict mypy, compilation, import-linter, and diff-check passed.
+- Avoid next time: run targeted static checks after changing provider result structures.
+### 2026-11-11 — P2-0 sanitized provider diagnosis
+- What went wrong: the owner-run summary labeled four failed candidates but omitted their HTTP statuses and provider error identifiers, so the root causes could not be established.
+- Cause: the harness reduced failed responses to coarse status labels and discarded safe error metadata.
+- Fix: updated the harness to retain only HTTP status, allowlisted provider type/code, and a generic redacted message; no provider retries were made.
+- Avoid next time: preserve a sanitized diagnostic at the point each provider request fails.
+### 2026-11-11 — P2-0 layered probe static checks
+- What went wrong: Ruff and strict mypy found long expressions and reused one local name for classification and tool results.
+- Cause: the new staged probe loop combined two result shapes.
+- Fix: split the typed variables, wrapped expressions, and reran Ruff, mypy, compilation, import-linter and diff-check successfully.
+- Avoid next time: keep stage results separately typed and run static checks after refactoring probe loops.
+### 2026-11-11 — P2-0 paced probe static checks
+- What went wrong: the first check found unsorted imports, then strict mypy rejected mixed numeric types in the rate-limit summary.
+- Cause: new CLI imports and optional integer/float header values needed sorting and narrowing.
+- Fix: sorted imports, narrowed values to numeric types, and reran lint/type checks successfully.
+- Avoid next time: run static checks after adding CLI and response-header parsing code.
+### 2026-11-11 — P2-0 report secret scan path
+- What went wrong: the final report scan could not open its target file.
+- Cause: I used a repository-root relative path while the shell was in `backend`.
+- Fix: reran it using the parent-relative report path.
+- Avoid next time: use paths relative to the active shell directory for report scans.
+### 2026-11-12 — P2-0 minimal probe lint
+- What went wrong: Ruff found an unused local and one overlong diagnostic request line.
+- Cause: the probe refactor retained an obsolete sample index and packed a request inline.
+- Fix: removed the unused value, named the synthetic messages, and reran Ruff successfully.
+- Avoid next time: run targeted lint immediately after changing the probe stages.
