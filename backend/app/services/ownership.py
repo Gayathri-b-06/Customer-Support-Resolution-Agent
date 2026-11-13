@@ -36,6 +36,28 @@ def order_for_customer(session: Session, customer_id: UUID, display_id: str) -> 
     return order
 
 
+def order_for_customer_context(
+    session: Session, customer_id: UUID, order_id: UUID, ticket_id: UUID
+) -> Order:
+    order = ownership_repository.get_order_for_customer_context(
+        session, order_id, ticket_id, customer_id
+    )
+    if order is None:
+        raise NotFoundError
+    return order
+
+
+def ticket_for_customer_context(
+    session: Session, customer_id: UUID, ticket_id: UUID, order_id: UUID
+) -> Ticket:
+    ticket = ownership_repository.get_ticket_for_customer_context(
+        session, ticket_id, order_id, customer_id
+    )
+    if ticket is None:
+        raise NotFoundError
+    return ticket
+
+
 def ticket_for_customer(session: Session, customer_id: UUID, display_id: str) -> Ticket:
     _check_display_id_length(display_id)
     ticket = ownership_repository.get_ticket_for_customer(session, display_id, customer_id)

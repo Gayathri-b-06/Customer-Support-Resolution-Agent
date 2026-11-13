@@ -20,6 +20,38 @@ def get_order_for_customer(
     return session.scalar(statement)
 
 
+def get_order_for_customer_context(
+    session: Session, order_id: UUID, ticket_id: UUID, customer_id: UUID
+) -> Order | None:
+    statement = (
+        select(Order)
+        .join(Ticket, Ticket.order_id == Order.id)
+        .where(
+            Order.id == order_id,
+            Order.customer_id == customer_id,
+            Ticket.id == ticket_id,
+            Ticket.customer_id == customer_id,
+        )
+    )
+    return session.scalar(statement)
+
+
+def get_ticket_for_customer_context(
+    session: Session, ticket_id: UUID, order_id: UUID, customer_id: UUID
+) -> Ticket | None:
+    statement = (
+        select(Ticket)
+        .join(Order, Ticket.order_id == Order.id)
+        .where(
+            Ticket.id == ticket_id,
+            Ticket.order_id == order_id,
+            Ticket.customer_id == customer_id,
+            Order.customer_id == customer_id,
+        )
+    )
+    return session.scalar(statement)
+
+
 def get_ticket_for_customer(
     session: Session, display_id: str, customer_id: UUID
 ) -> Ticket | None:

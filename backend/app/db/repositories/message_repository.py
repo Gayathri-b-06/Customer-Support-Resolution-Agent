@@ -26,6 +26,16 @@ def list_for_ticket(
     return list(messages), total
 
 
+def all_for_ticket(session: Session, ticket_id: UUID) -> tuple[Message, ...]:
+    """Read the current ticket's complete conversation in stable oldest-first order."""
+    statement = (
+        select(Message)
+        .where(Message.ticket_id == ticket_id)
+        .order_by(Message.created_at, Message.id)
+    )
+    return tuple(session.scalars(statement))
+
+
 def advance_ticket_updated_at(
     session: Session,
     ticket_id: UUID,

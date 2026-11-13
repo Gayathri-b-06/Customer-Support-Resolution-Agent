@@ -45,5 +45,9 @@ def list_order_refund_operations(
     )
 
 
+def list_returns_for_order(session: Session, order_id: object) -> tuple[Return, ...]:
+    return tuple(session.scalars(select(Return).where(Return.order_id == order_id)))
+
+
 def list_policy_versions(session: Session) -> tuple[PolicyDocument, ...]:
     return tuple(session.scalars(select(PolicyDocument)))
