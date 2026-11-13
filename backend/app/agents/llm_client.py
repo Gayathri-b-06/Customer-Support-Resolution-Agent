@@ -420,6 +420,7 @@ class LLMClient:
         tools: Sequence[ToolDefinition],
         *,
         max_output_tokens: int | None = None,
+        allow_no_tool_calls: bool = False,
     ) -> ToolCallResult:
         """Request tool calls as a separate request type from strict JSON output."""
         if not tools:
@@ -455,7 +456,7 @@ class LLMClient:
                     arguments=arguments,
                 )
             )
-        if not calls:
+        if not calls and not allow_no_tool_calls:
             raise LLMToolOutputInvalidError
         return ToolCallResult(calls=tuple(calls), usage=usage)
 

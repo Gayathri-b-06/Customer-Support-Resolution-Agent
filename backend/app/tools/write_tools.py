@@ -22,6 +22,7 @@ def build_write_tools(
             "Save a plain-text agent message on the current ticket.",
             PostTicketMessageInput,
             lambda arguments: _post_message(services, context, arguments),
+            read_only=False,
         )
     }
 

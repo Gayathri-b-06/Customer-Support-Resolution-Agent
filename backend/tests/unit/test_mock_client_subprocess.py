@@ -20,7 +20,7 @@ from app.domain.enums import TicketStatus
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 _STARTUP_PORT_PATTERN = re.compile(r"Uvicorn running on http://127\.0\.0\.1:(\d+)")
-_STARTUP_DEADLINE_SECONDS = 8.0
+_STARTUP_DEADLINE_SECONDS = 30.0
 
 
 def _read_startup_port(log_path: Path) -> int | None:

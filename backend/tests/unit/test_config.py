@@ -31,6 +31,7 @@ def _settings_from_environment(monkeypatch: pytest.MonkeyPatch, **overrides: str
         monkeypatch.delenv(variable_name, raising=False)
     for variable_name in (
         "MAX_MODEL_CALLS_PER_RUN",
+        "MAX_AGENT_TOOL_ROUNDS",
         "MAX_RETRIES",
         "LLM_MAX_OUTPUT_TOKENS",
         "LLM_TOKENS_PER_MINUTE",
@@ -54,6 +55,7 @@ def test_llm_limits_have_approved_defaults(monkeypatch: pytest.MonkeyPatch) -> N
     settings = _settings_from_environment(monkeypatch)
 
     assert settings.max_model_calls_per_run == 8
+    assert settings.max_agent_tool_rounds == 3
     assert settings.max_retries == 2
     assert settings.llm_max_output_tokens == 2000
     assert settings.llm_tokens_per_minute == 8000
@@ -64,6 +66,7 @@ def test_llm_limits_have_approved_defaults(monkeypatch: pytest.MonkeyPatch) -> N
     ("variable_name", "value"),
     (
         ("MAX_RETRIES", "4"),
+        ("MAX_AGENT_TOOL_ROUNDS", "4"),
         ("LLM_MAX_OUTPUT_TOKENS", "2001"),
         ("LLM_TOKENS_PER_MINUTE", "8001"),
     ),
@@ -78,6 +81,13 @@ def test_llm_limits_reject_values_above_the_approved_caps(
 def test_max_retries_keeps_existing_configurable_setting(monkeypatch: pytest.MonkeyPatch) -> None:
     settings = _settings_from_environment(monkeypatch, MAX_RETRIES="3")
     assert settings.max_retries == 3
+
+
+def test_max_agent_tool_rounds_setting_is_configurable_within_approved_cap(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = _settings_from_environment(monkeypatch, MAX_AGENT_TOOL_ROUNDS="2")
+    assert settings.max_agent_tool_rounds == 2
 
 
 def test_max_model_call_setting_can_load_while_client_enforces_its_hard_cap(

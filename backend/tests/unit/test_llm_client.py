@@ -361,6 +361,20 @@ def test_tool_call_is_separate_and_validates_arguments() -> None:
     assert result.usage.cost == "not priced (free tier)"
 
 
+def test_tool_call_can_signal_gathering_complete_only_when_requested() -> None:
+    client = _client(lambda _request: _completion(None))
+    definition = ToolDefinition("read_order", "Read one owned order", LookupArguments)
+    with client:
+        with pytest.raises(LLMToolOutputInvalidError):
+            client.call_tools(({"role": "user", "content": "Synthetic"},), (definition,))
+        result = client.call_tools(
+            ({"role": "user", "content": "Synthetic"},),
+            (definition,),
+            allow_no_tool_calls=True,
+        )
+    assert result.calls == ()
+
+
 @pytest.mark.parametrize(
     "tool_calls",
     (

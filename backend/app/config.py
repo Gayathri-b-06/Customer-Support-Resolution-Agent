@@ -7,6 +7,8 @@ from typing import Annotated
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.domain.agent_limits import MAX_AGENT_TOOL_ROUNDS
+
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 PositiveInteger = Annotated[int, Field(gt=0)]
@@ -42,6 +44,9 @@ class Settings(BaseSettings):
     embedding_model: str | None = None
     max_workflow_steps: PositiveInteger = 25
     max_model_calls_per_run: PositiveInteger = 8
+    max_agent_tool_rounds: Annotated[int, Field(ge=1, le=MAX_AGENT_TOOL_ROUNDS)] = (
+        MAX_AGENT_TOOL_ROUNDS
+    )
     max_retries: Annotated[int, Field(ge=0, le=3)] = 2
     llm_max_output_tokens: Annotated[int, Field(gt=0, le=2000)] = 2000
     llm_tokens_per_minute: Annotated[int, Field(gt=0, le=8000)] = 8000

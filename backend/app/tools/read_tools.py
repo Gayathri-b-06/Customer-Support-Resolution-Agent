@@ -48,6 +48,7 @@ class AgentTool:
     description: str
     arguments_model: type[StrictToolInput]
     _handler: ToolHandler
+    read_only: bool = True
 
     def invoke(self, arguments: object) -> ToolOutput:
         try:
