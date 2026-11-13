@@ -543,3 +543,17 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: another test's logging setup affected pytest's capture state across the longer run.
 - Fix: stub the logger method directly and assert the exact token-only log string.
 - Avoid next time: test secret-safe logging through an isolated logger spy rather than shared capture state.
+
+### 2026-11-13 — P2-3 seeded conversation assumption
+
+- What went wrong: the first PostgreSQL tool test expected seeded messages.
+- Cause: seed data creates tickets without conversation rows.
+- Fix: test the empty conversation, then verify a posted agent message.
+- Avoid next time: assert only seed guarantees; create test rows for other cases.
+
+### 2026-11-13 — P2-3 pytest command path
+
+- What went wrong: the first root-level full-suite command could not find Python.
+- Cause: it used the parent-folder virtual-environment path from the project root.
+- Fix: rerun with `\.venv\Scripts\python.exe`.
+- Avoid next time: match the venv path to the command's working directory.
