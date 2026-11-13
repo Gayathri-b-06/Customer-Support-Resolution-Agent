@@ -510,3 +510,36 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: its redirected log file was inside `--basetemp`, which pytest removes during cleanup.
 - Fix: remove that exact log and rerun without placing output inside the base-temp folder.
 - Avoid next time: keep command output outside pytest's temporary directory.
+### 2026-11-13 — P2-2 import boundary conflict
+
+- What went wrong: import-linter rejects the requested Groq client's `httpx` import in `app/agents`.
+- Cause: the task requires HTTP in `agents/llm_client.py`, while the existing generic contract bans it there.
+- Fix: paused before changing the contract; awaiting the owner’s choice on a narrow exception or revised boundary.
+- Avoid next time: reconcile the agent-client placement with the HTTP import contract before implementation.
+
+### 2026-11-13 — P2-2 test and static-check fixes
+
+- What went wrong: initial stub tests and static checks reported fixture, formatting, and typing errors.
+- Cause: a mock response used an unsupported copy method, one response exceeded its requested output limit, and a pacing test timeout was shorter than its expected wait.
+- Fix: correct the stub responses and timeout; resolve the reported formatting and typing issues.
+- Avoid next time: validate stub usage against request limits and make test deadlines cover deliberate pacing waits.
+
+### 2026-11-13 — P2-2 settings guard
+
+- What went wrong: the first full-suite attempt had many guarded-test setup errors.
+- Cause: the new settings validator rejected a configured model-call limit above 8 before the per-run hard cap could clamp it.
+- Fix: allow the setting to load and enforce the absolute 8-call ceiling in `PerRunBudget` before any request is sent.
+- Avoid next time: enforce runtime ceilings at the budget boundary without making application settings reject older overrides.
+
+### 2026-11-13 — P2-2 import exception approved
+
+- What changed: the owner approved the exact `app.agents.llm_client -> httpx` exception.
+- Fix: keep `app.agents` under the HTTP ban with only that exact import ignored, and add a test proving another agent import breaks lint.
+- Avoid next time: keep any exception module-specific and test the forbidden neighboring case.
+
+### 2026-11-13 — P2-2 full-suite log assertion
+
+- What went wrong: one full-suite run failed while capturing the client usage log, although the focused test passed.
+- Cause: another test's logging setup affected pytest's capture state across the longer run.
+- Fix: stub the logger method directly and assert the exact token-only log string.
+- Avoid next time: test secret-safe logging through an isolated logger spy rather than shared capture state.

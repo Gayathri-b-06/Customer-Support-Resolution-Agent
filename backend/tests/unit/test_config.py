@@ -29,6 +29,14 @@ def _settings_without_environment_file() -> Settings:
 def _settings_from_environment(monkeypatch: pytest.MonkeyPatch, **overrides: str) -> Settings:
     for variable_name in REQUIRED_ENVIRONMENT:
         monkeypatch.delenv(variable_name, raising=False)
+    for variable_name in (
+        "MAX_MODEL_CALLS_PER_RUN",
+        "MAX_RETRIES",
+        "LLM_MAX_OUTPUT_TOKENS",
+        "LLM_TOKENS_PER_MINUTE",
+        "LLM_MAX_RETRY_AFTER_SECONDS",
+    ):
+        monkeypatch.delenv(variable_name, raising=False)
     for variable_name, value in {**REQUIRED_ENVIRONMENT, **overrides}.items():
         monkeypatch.setenv(variable_name, value)
     return _settings_without_environment_file()
@@ -40,6 +48,43 @@ def test_settings_loads_valid_required_values(monkeypatch: pytest.MonkeyPatch) -
     assert settings.jwt_expiry_minutes == 60
     assert settings.provider_timeout_seconds == 5
     assert settings.evidence_dir == Path("evidence_store")
+
+
+def test_llm_limits_have_approved_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = _settings_from_environment(monkeypatch)
+
+    assert settings.max_model_calls_per_run == 8
+    assert settings.max_retries == 2
+    assert settings.llm_max_output_tokens == 2000
+    assert settings.llm_tokens_per_minute == 8000
+    assert settings.llm_max_retry_after_seconds == 30
+
+
+@pytest.mark.parametrize(
+    ("variable_name", "value"),
+    (
+        ("MAX_RETRIES", "4"),
+        ("LLM_MAX_OUTPUT_TOKENS", "2001"),
+        ("LLM_TOKENS_PER_MINUTE", "8001"),
+    ),
+)
+def test_llm_limits_reject_values_above_the_approved_caps(
+    monkeypatch: pytest.MonkeyPatch, variable_name: str, value: str
+) -> None:
+    with pytest.raises(ValidationError):
+        _settings_from_environment(monkeypatch, **{variable_name: value})
+
+
+def test_max_retries_keeps_existing_configurable_setting(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = _settings_from_environment(monkeypatch, MAX_RETRIES="3")
+    assert settings.max_retries == 3
+
+
+def test_max_model_call_setting_can_load_while_client_enforces_its_hard_cap(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = _settings_from_environment(monkeypatch, MAX_MODEL_CALLS_PER_RUN="10")
+    assert settings.max_model_calls_per_run == 10
 
 
 def test_auth_cookie_secure_defaults_to_false(monkeypatch: pytest.MonkeyPatch) -> None:

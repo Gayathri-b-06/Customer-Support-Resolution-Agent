@@ -96,6 +96,7 @@ source_modules = [
     "app.main",
 ]
 forbidden_modules = ["httpx"]
+ignore_imports = ["app.agents.llm_client -> httpx"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]

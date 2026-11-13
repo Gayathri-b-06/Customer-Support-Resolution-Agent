@@ -41,8 +41,11 @@ class Settings(BaseSettings):
     nvidia_api_key: SecretStr | None = None
     embedding_model: str | None = None
     max_workflow_steps: PositiveInteger = 25
-    max_model_calls_per_run: PositiveInteger = 10
-    max_retries: Annotated[int, Field(ge=0)] = 2
+    max_model_calls_per_run: PositiveInteger = 8
+    max_retries: Annotated[int, Field(ge=0, le=3)] = 2
+    llm_max_output_tokens: Annotated[int, Field(gt=0, le=2000)] = 2000
+    llm_tokens_per_minute: Annotated[int, Field(gt=0, le=8000)] = 8000
+    llm_max_retry_after_seconds: PositiveInteger = 30
     poll_interval_hint_seconds: PositiveInteger = 4
 
     @field_validator("database_url")
