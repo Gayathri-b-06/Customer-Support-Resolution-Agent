@@ -27,7 +27,12 @@ def test_classification_uses_closed_category_and_confidence_enums() -> None:
     assert {item.value for item in ClassificationConfidence} == {"low", "medium", "high"}
     parsed = ClassificationOutput.model_validate_json(
         json.dumps(
-            {"category": "unclear", "confidence": "low", "reason": "Synthetic message"}
+            {
+                "category": "unclear",
+                "confidence": "low",
+                "reason": "Synthetic message",
+                "mixed_issue": False,
+            }
         )
     )
     assert parsed.category is ClassificationCategory.UNCLEAR

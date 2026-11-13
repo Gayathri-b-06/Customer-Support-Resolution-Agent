@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict, Field, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 
 
 class ClassificationCategory(StrEnum):
@@ -33,6 +33,7 @@ class ClassificationOutput(StrictModelOutput):
     category: ClassificationCategory
     confidence: ClassificationConfidence
     reason: StrictStr = Field(min_length=1, max_length=240)
+    mixed_issue: StrictBool
 
 
 class EvidenceFact(StrictModelOutput):
