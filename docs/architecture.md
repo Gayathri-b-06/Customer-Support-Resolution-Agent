@@ -7,6 +7,7 @@ Purpose of this file: HOW the system is structured: tech stack, repository layou
 Related files (written separately): prd.md, design.md, rules.md, tracker.md, memory.md.
 
 ### Changes in this version (1.1)
+
 - Docker is deferred to Phase 6. Until then every part runs as a plain local process, with a project-local `.venv` (Sections 1, 2.3, 3, 11).
 - Python packaging is a plain `venv` with `pip`, exact pins in `pyproject.toml` and a lock file made with `pip freeze`; `uv` is no longer used (Section 2.1).
 - Groq is the LLM provider and NVIDIA the embedding provider; retrieval is hybrid (keyword plus embeddings), described in the new Section 6.3 (Sections 2.1, 5, 6.2, 6.3).
@@ -52,6 +53,7 @@ Three deployable parts plus the database. Through Phase 5 they run locally as pl
 Core principle carried from the PRD: **the model proposes, application code decides.** The agents package can only read data and draft proposals. Everything that decides or moves money lives in `services/`, behind the API and the workflow's code nodes.
 
 ### 1.1 Separation rules
+
 - **Frontend** never talks to the database, the LLM, the embedding service or the mock services. It only calls the backend API.
 - **Backend** owns all business rules, authentication, authorization, statuses and customer-facing status wording.
 - **Agents** live inside the backend as a package (`backend/app/agents`) and workflow package (`backend/app/workflows`). They are not a separate service in V1.
@@ -63,45 +65,45 @@ All choices below are confirmed by the owner (2026-10-22) unless marked as open.
 
 ### 2.1 Backend
 
-| Concern | Choice | Notes |
-| --- | --- | --- |
-| Language | Python 3.11 or later | Type hints everywhere; the newest stable installed version is used |
-| Environment | Project-local `.venv` at the repository root, plain `venv` | Shared by the backend and the mock services; never install globally |
-| Web framework | FastAPI | Typed routers, dependency injection for auth |
-| Server | uvicorn, started with `--env-file .env` | python-dotenv loads the file at runtime; AI tools never open `.env` |
-| Validation and settings | Pydantic v2 (and pydantic-settings from P1-2) | API schemas, agent output schemas, settings |
-| Database | PostgreSQL with the pgvector extension | Installed locally |
-| ORM and migrations | SQLAlchemy 2.x (synchronous) with psycopg 3, Alembic | Sync chosen for simpler transactions and locking |
-| Workflow | LangGraph | Checkpointer in Postgres (separate schema), `interrupt()` and `Command(resume=...)` |
-| LLM | Groq, behind `agents/llm_client.py` | Exact model confirmed in Phase 2 after a structured-output and tool-calling check; Gemini may be added later behind the same wrapper |
-| Embeddings | NVIDIA embedding model, behind an embedder interface | Exact model and vector size confirmed in Phase 2; a local model can replace it |
-| Retrieval | Hybrid: PostgreSQL full-text search plus pgvector, fused with reciprocal rank fusion | Section 6.3 |
-| HTTP client | httpx | Calls to mock services and to the embedding API, with timeouts |
-| Auth | Signed JWT (PyJWT) in an httpOnly cookie, passwords hashed with argon2 | Role claim: customer or reviewer |
-| Testing | pytest, httpx test client | Real PostgreSQL test database in tests |
-| Packaging | `pyproject.toml` with exact pins, plus a lock file from `pip freeze --exclude-editable` | Committed |
-| Lint and types | ruff, mypy (strict), import-linter | Run before every task goes to review |
+| Concern                 | Choice                                                                   | Notes                                                                 |
+| ----------------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| Language                | Python 3.11 or later                                                     | Type hints everywhere; the newest stable installed version is used    |
+| Environment             | Project-local `.venv` at the repository root, plain `venv`               | Shared by the backend and the mock services; never install globally   |
+| Web framework           | FastAPI                                                                  | Typed routers, dependency injection for auth                          |
+| Server                  | uvicorn, started with `--env-file .env`                                  | python-dotenv loads the file at runtime; AI tools never open `.env`   |
+| Validation and settings | Pydantic v2 (and pydantic-settings from P1-2)                            | API schemas, agent output schemas, settings                           |
+| Database                | PostgreSQL with the pgvector extension                                   | Installed locally                                                     |
+| ORM and migrations      | SQLAlchemy 2.x (synchronous) with psycopg 3, Alembic                     | Sync chosen for simpler transactions and locking                      |
+| Workflow                | LangGraph                                                                | Checkpointer in Postgres (separate schema), `interrupt()` and<br>`Command(resume=...)` |
+| LLM                     | Groq, behind `agents/llm_client.py`                                      | Exact model confirmed in Phase 2 after a structured-output and<br>tool-calling check; Gemini may be added later behind the same wrapper |
+| Embeddings              | NVIDIA embedding model, behind an embedder interface                     | Exact model and vector size confirmed in Phase 2; a local model can<br>replace it |
+| Retrieval               | Hybrid: PostgreSQL full-text search plus pgvector, fused with reciprocal<br>rank fusion | Section 6.3                                                           |
+| HTTP client             | httpx                                                                    | Calls to mock services and to the embedding API, with timeouts        |
+| Auth                    | Signed JWT (PyJWT) in an httpOnly cookie, passwords hashed with argon2   | Role claim: customer or reviewer                                      |
+| Testing                 | pytest, httpx test client                                                | Real PostgreSQL test database in tests                                |
+| Packaging               | `pyproject.toml` with exact pins, plus a lock file from<br>`pip freeze --exclude-editable` | Committed                                                             |
+| Lint and types          | ruff, mypy (strict), import-linter                                       | Run before every task goes to review                                  |
 
 ### 2.2 Frontend
 
-| Concern | Choice | Notes |
-| --- | --- | --- |
-| Framework | React with TypeScript, built with Vite | Fixed by PRD: React |
-| Routing | React Router | Role-guarded route groups |
-| Server state and polling | TanStack Query | `refetchInterval` for 3 to 5 second polling |
-| API types | Generated from the backend OpenAPI schema | Avoids hand-written drift; generated files are never hand-edited |
-| Styling | Plain CSS with design tokens in `styles/tokens.css` | Matches design.md; no CSS framework |
-| Icons | Lucide | Outline set from design.md |
-| Testing | Vitest and React Testing Library | Component tests for status rendering |
+| Concern                  | Choice                                              | Notes                                                            |
+| ------------------------ | --------------------------------------------------- | ---------------------------------------------------------------- |
+| Framework                | React with TypeScript, built with Vite              | Fixed by PRD: React                                              |
+| Routing                  | React Router                                        | Role-guarded route groups                                        |
+| Server state and polling | TanStack Query                                      | `refetchInterval` for 3 to 5 second polling                      |
+| API types                | Generated from the backend OpenAPI schema           | Avoids hand-written drift; generated files are never hand-edited |
+| Styling                  | Plain CSS with design tokens in `styles/tokens.css` | Matches design.md; no CSS framework                              |
+| Icons                    | Lucide                                              | Outline set from design.md                                       |
+| Testing                  | Vitest and React Testing Library                    | Component tests for status rendering                             |
 
 ### 2.3 Infrastructure
 
-| Concern | Choice |
-| --- | --- |
-| Local environment (Phases 0 to 5) | Plain processes in separate terminals: backend on 8000, mock services on 8100, frontend on 5173; PostgreSQL installed locally |
-| Local environment (Phase 6) | Docker Compose (postgres with pgvector, backend, mock_services, frontend) |
-| File storage | A git-ignored local folder (`EVIDENCE_DIR`); a Docker volume mounted at the same path in Phase 6 |
-| Configuration | Environment variables; `.env.example` committed, `.env` git-ignored and never read by AI tools |
+| Concern                           | Choice                                                                   |
+| --------------------------------- | ------------------------------------------------------------------------ |
+| Local environment (Phases 0 to 5) | Plain processes in separate terminals: backend on 8000, mock services on<br>8100, frontend on 5173; PostgreSQL installed locally |
+| Local environment (Phase 6)       | Docker Compose (postgres with pgvector, backend, mock_services,<br>frontend) |
+| File storage                      | A git-ignored local folder (`EVIDENCE_DIR`); a Docker volume mounted at<br>the same path in Phase 6 |
+| Configuration                     | Environment variables; `.env.example` committed, `.env` git-ignored and<br>never read by AI tools |
 
 ## 3. Repository layout
 
@@ -274,6 +276,7 @@ agents ──►  tools (allowlisted only)
 ```
 
 ### 4.2 Hard rules
+
 - R-A1. Routers contain no business logic. They validate input, call one service function, and shape the response.
 - R-A2. Ownership and role checks live in services (`ownership.py`), not only in routers, so the workflow path is protected too.
 - R-A3. `agents/` must not import `db/`, `services/` or `clients/`. Agents reach data only through tools.
@@ -290,23 +293,23 @@ Enforcement: an import-linter configuration fails the build when these direction
 
 ### 5.1 What is LLM and what is code
 
-| Step | Type | Where |
-| --- | --- | --- |
-| Authenticate, load user | Code | api deps, run start |
-| Classify complaint | LLM (structured output) | `agents/classifier.py` |
-| Gather order, return, payment facts | Code via tools (agent chooses which tools, allowlisted) | `tools/read_tools.py` |
-| Embed the retrieval query | Embedding API through code | `clients/embedding_client.py` |
-| Retrieve policy passages (hybrid) | Code via tool | `policies/retrieval.py` |
-| Check missing information | Code (rules engine) | `services/eligibility.py` |
-| Run eligibility rules and compute amount | Code | `services/eligibility.py` |
-| Draft resolution proposal | LLM (structured output) | `agents/single_agent.py` |
-| Validate proposal against rules | Code | `services/proposal_service.py` |
-| Route (answer, approve, ask, escalate) | Code | `workflows/routing.py` |
-| Save proposal and request approval | Code | workflow node, `proposal_service`, `approval_service` |
-| Wait for reviewer | LangGraph `interrupt()` | dedicated node |
-| Revalidate and execute refund | Code | `refund_service` |
-| Verify provider result, update ticket | Code | `refund_service`, `ticket_service` |
-| Compose customer message | Code templates; LLM may word explanations only | `status_messages.py`, agent text |
+| Step                                     | Type                                                    | Where                                                 |
+| ---------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------- |
+| Authenticate, load user                  | Code                                                    | api deps, run start                                   |
+| Classify complaint                       | LLM (structured output)                                 | `agents/classifier.py`                                |
+| Gather order, return, payment facts      | Code via tools (agent chooses which tools, allowlisted) | `tools/read_tools.py`                                 |
+| Embed the retrieval query                | Embedding API through code                              | `clients/embedding_client.py`                         |
+| Retrieve policy passages (hybrid)        | Code via tool                                           | `policies/retrieval.py`                               |
+| Check missing information                | Code (rules engine)                                     | `services/eligibility.py`                             |
+| Run eligibility rules and compute amount | Code                                                    | `services/eligibility.py`                             |
+| Draft resolution proposal                | LLM (structured output)                                 | `agents/single_agent.py`                              |
+| Validate proposal against rules          | Code                                                    | `services/proposal_service.py`                        |
+| Route (answer, approve, ask, escalate)   | Code                                                    | `workflows/routing.py`                                |
+| Save proposal and request approval       | Code                                                    | workflow node, `proposal_service`, `approval_service` |
+| Wait for reviewer                        | LangGraph `interrupt()`                                 | dedicated node                                        |
+| Revalidate and execute refund            | Code                                                    | `refund_service`                                      |
+| Verify provider result, update ticket    | Code                                                    | `refund_service`, `ticket_service`                    |
+| Compose customer message                 | Code templates; LLM may word explanations only          | `status_messages.py`, agent text                      |
 
 ### 5.2 Workflow graph
 
@@ -370,6 +373,7 @@ Fields: `run_id`, `ticket_id`, `authenticated_user_id`, `customer_id`, `order_id
 State holds ids and small structured facts. Money truth lives in database tables, never only in state.
 
 ### 5.4 Agent rules
+
 - Each agent receives an allowlist from `tools/registry.py`. Investigation: read tools only. Policy: `search_policy` only. Resolution: no tools; it receives facts and policy as input and returns a structured proposal.
 - Identity and ids that grant access (customer id, reviewer id) are injected by the tool layer from workflow state, not from model arguments.
 - Model outputs are Pydantic-validated; one repair attempt, then escalate (FR-24).
@@ -378,6 +382,7 @@ State holds ids and small structured facts. Money truth lives in database tables
 - Prompts live in `agents/prompts/` with a version string recorded in audit events.
 
 ### 5.5 Checkpointing
+
 - LangGraph's Postgres checkpointer uses its own schema (`langgraph`). Thread id equals the `run_id`.
 - Checkpoints let a run resume; they are not the financial ledger. Refund state lives in `refund_operations`.
 
@@ -386,6 +391,7 @@ State holds ids and small structured facts. Money truth lives in database tables
 PostgreSQL with two schemas: `app` (business tables, below) and `langgraph` (checkpointer tables, created by the library). The pgvector extension is enabled in the database.
 
 ### 6.1 Conventions
+
 - Primary keys: UUID. Human-readable `display_id` where users see ids (for example ORD102, TKT-102), unique.
 - Money: BIGINT paise, with a `currency` column constrained to `INR`.
 - Timestamps: `timestamptz`, stored in UTC.
@@ -396,24 +402,24 @@ PostgreSQL with two schemas: `app` (business tables, below) and `langgraph` (che
 
 ### 6.2 Tables (16)
 
-| Table | Key columns | Notes |
-| --- | --- | --- |
-| `users` | id, email (unique), password_hash, role (`customer` or `reviewer`), display_name | One role per user |
-| `customers` | id, user_id (unique, FK), name | Links a customer user to business data |
-| `orders` | id, display_id, customer_id, status, currency, paid_amount_minor, purchased_at, delivered_at | Shipment detail comes from the shipping mock |
-| `order_items` | id, order_id, product_name, quantity, paid_amount_minor | Product name stored here (no products table in V1) |
-| `returns` | id, order_id, status, requested_at, received_at, inspection_status | Status and inspection enums per PRD |
-| `tickets` | id, display_id, customer_id, order_id, category, status, summary, created_at, updated_at | Status set only by code |
-| `messages` | id, ticket_id, sender_role (`customer`, `agent`, `system`), body, card_type, card_payload (jsonb), attachment_id, created_at | The saved conversation |
-| `ticket_evidence` | id, ticket_id, kind, storage_key, original_name, content_type, size_bytes, sha256, created_at | File itself is in the evidence folder |
-| `ticket_notes` | id, ticket_id, author_id (reviewer), kind (`note`, `handled_manually`), body, created_at | Reviewer-only; not shown to customers |
-| `workflow_runs` | id, ticket_id, thread_id, status, started_at, completed_at, metrics (jsonb) | Metrics: model calls, embedding calls, tool calls, retries, latency, estimated cost |
-| `policy_documents` | id, document_key, version, category, effective_from, effective_to, source_uri, rule_params (jsonb) | Rule parameters per version |
-| `policy_chunks` | id, document_id, section_ref, content, metadata (jsonb); embedding and keyword-search columns added in Phase 2 (Section 6.3) | For citations |
-| `action_proposals` | id, run_id, action_type, payload (jsonb), payload_hash, status, created_at | Immutable payload |
-| `approvals` | id, proposal_id, status (`pending`, `approved`, `rejected`, `expired`, `superseded`), reviewer_id, decision, reason, expires_at, decided_at | Bound to one proposal |
-| `refund_operations` | id, order_id, return_id, proposal_id, amount_minor, currency, idempotency_key (unique), provider_reference, status, created_at, updated_at | The financial ledger |
-| `audit_events` | id, run_id, ticket_id, actor, event_type, redacted_payload (jsonb), created_at | Append-only |
+| Table               | Key columns                                                             | Notes                                                                |
+| ------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `users`             | id, email (unique), password_hash, role (`customer` or `reviewer`),<br>display_name | One role per user                                                    |
+| `customers`         | id, user_id (unique, FK), name                                          | Links a customer user to business data                               |
+| `orders`            | id, display_id, customer_id, status, currency, paid_amount_minor,<br>purchased_at, delivered_at | Shipment detail comes from the shipping mock                         |
+| `order_items`       | id, order_id, product_name, quantity, paid_amount_minor                 | Product name stored here (no products table in V1)                   |
+| `returns`           | id, order_id, status, requested_at, received_at, inspection_status      | Status and inspection enums per PRD                                  |
+| `tickets`           | id, display_id, customer_id, order_id, category, status, summary,<br>created_at, updated_at | Status set only by code                                              |
+| `messages`          | id, ticket_id, sender_role (`customer`, `agent`, `system`), body,<br>card_type, card_payload (jsonb), attachment_id, created_at | The saved conversation                                               |
+| `ticket_evidence`   | id, ticket_id, kind, storage_key, original_name, content_type,<br>size_bytes, sha256, created_at | File itself is in the evidence folder                                |
+| `ticket_notes`      | id, ticket_id, author_id (reviewer), kind (`note`, `handled_manually`),<br>body, created_at | Reviewer-only; not shown to customers                                |
+| `workflow_runs`     | id, ticket_id, thread_id, status, started_at, completed_at, metrics<br>(jsonb) | Metrics: model calls, embedding calls, tool calls, retries, latency,<br>estimated cost |
+| `policy_documents`  | id, document_key, version, category, effective_from, effective_to,<br>source_uri, rule_params (jsonb) | Rule parameters per version                                          |
+| `policy_chunks`     | id, document_id, section_ref, content, metadata (jsonb); embedding and<br>keyword-search columns added in Phase 2 (Section 6.3) | For citations                                                        |
+| `action_proposals`  | id, run_id, action_type, payload (jsonb), payload_hash, status,<br>created_at | Immutable payload                                                    |
+| `approvals`         | id, proposal_id, status (`pending`, `approved`, `rejected`, `expired`,<br>`superseded`), reviewer_id, decision, reason, expires_at, decided_at | Bound to one proposal                                                |
+| `refund_operations` | id, order_id, return_id, proposal_id, amount_minor, currency,<br>idempotency_key (unique), provider_reference, status, created_at,<br>updated_at | The financial ledger                                                 |
+| `audit_events`      | id, run_id, ticket_id, actor, event_type, redacted_payload (jsonb),<br>created_at | Append-only                                                          |
 
 `messages` and `audit_events` follow the redaction rules in Section 9: no raw prompts, credentials or stack traces.
 
@@ -446,19 +452,21 @@ Embedding models that distinguish queries from passages are called with the matc
 
 ### 6.5 Reviewer queue derivation
 
-| Tab | Rule |
-| --- | --- |
-| Pending | `approvals.status = 'pending'`, or ticket `escalated` with no `handled_manually` note |
-| In progress | Approval `approved` and the refund operation is not `succeeded` (including `unknown`, `pending_reconciliation`, `failed`) |
-| Completed | Refund operation `succeeded`, or an escalation marked `handled_manually` |
-| Rejected | `approvals.status = 'rejected'` |
+| Tab         | Rule                                                                     |
+| ----------- | ------------------------------------------------------------------------ |
+| Pending     | `approvals.status = 'pending'`, or ticket `escalated` with no<br>`handled_manually` note |
+| In progress | Approval `approved` and the refund operation is not `succeeded`<br>(including `unknown`, `pending_reconciliation`, `failed`) |
+| Completed   | Refund operation `succeeded`, or an escalation marked `handled_manually` |
+| Rejected    | `approvals.status = 'rejected'`                                          |
 
 Order-status tickets, `not_eligible` and `waiting` tickets never appear. Flags: Expired (a previous approval expired), Reconciling (`unknown` or `pending_reconciliation`), Failed (`failed`), Escalated (with reason code).
 
 ### 6.6 Evidence files
+
 Stored in the git-ignored evidence folder (`EVIDENCE_DIR`; a Docker volume in Phase 6) under a random `storage_key`. The database holds the metadata. Downloads go through the API, which checks ownership or reviewer role every time.
 
 ### 6.7 Seed data
+
 `scripts/seed_data.py` creates separate customer and reviewer users, orders, returns and tickets covering the PRD scenarios. It is the only source of demo amounts and dates; the UI reads everything from the API.
 
 ## 7. Refund execution architecture
@@ -519,19 +527,19 @@ Error conventions: 401 not signed in; 403 wrong role; 404 for records the user d
 
 ### 8.2 Endpoint to service map
 
-| Endpoint | Router | Main service |
-| --- | --- | --- |
-| `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` | auth | `auth_service` |
-| `GET /orders`, `GET /orders/{id}` | orders | `ownership` plus order queries, `shipping_client` |
-| `GET /tickets`, `GET /tickets/{id}` | tickets | `ticket_service` |
-| `POST /tickets` | tickets | `ticket_service`, then `workflows.runner.start` from Phase 2 (Phase 1 only persists the ticket) |
-| `GET /tickets/{id}/messages`, `POST /tickets/{id}/messages` | messages | `message_service`, runner resume (from Phase 2) |
-| `POST /tickets/{id}/evidence`, `GET /tickets/{id}/evidence/{eid}` | evidence | `evidence_service` |
-| `GET /runs/{id}`, `GET /runs/{id}/events` | runs | `run_service`, `audit_service` |
-| `GET /approvals`, `GET /approvals/{id}` | approvals | `queue_service`, `approval_service` |
-| `POST /approvals/{id}/decision` | approvals | `approval_service` then runner resume |
-| `POST /tickets/{id}/notes` | tickets | `ticket_service` (reviewer only) |
-| `GET /health` | health | `health_service` |
+| Endpoint                                                          | Router    | Main service                                                          |
+| ----------------------------------------------------------------- | --------- | --------------------------------------------------------------------- |
+| `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`           | auth      | `auth_service`                                                        |
+| `GET /orders`, `GET /orders/{id}`                                 | orders    | `ownership` plus order queries, `shipping_client`                     |
+| `GET /tickets`, `GET /tickets/{id}`                               | tickets   | `ticket_service`                                                      |
+| `POST /tickets`                                                   | tickets   | `ticket_service`, then `workflows.runner.start` from Phase 2 (Phase 1<br>only persists the ticket) |
+| `GET /tickets/{id}/messages`, `POST /tickets/{id}/messages`       | messages  | `message_service`, runner resume (from Phase 2)                       |
+| `POST /tickets/{id}/evidence`, `GET /tickets/{id}/evidence/{eid}` | evidence  | `evidence_service`                                                    |
+| `GET /runs/{id}`, `GET /runs/{id}/events`                         | runs      | `run_service`, `audit_service`                                        |
+| `GET /approvals`, `GET /approvals/{id}`                           | approvals | `queue_service`, `approval_service`                                   |
+| `POST /approvals/{id}/decision`                                   | approvals | `approval_service` then runner resume                                 |
+| `POST /tickets/{id}/notes`                                        | tickets   | `ticket_service` (reviewer only)                                      |
+| `GET /health`                                                     | health    | `health_service`                                                      |
 
 `GET /health` runs `SELECT 1` against the database with a short connect timeout and calls the mock service's own `/health` (built from the scheme, host and port of `PAYMENT_SERVICE_URL`). It returns only `status` (`healthy` or `unhealthy`), `database` and `mock_service` (`ok` or `fail`), with HTTP 503 when unhealthy. It never returns URLs, credentials or exception text; the server logs only the exception class name.
 
@@ -595,14 +603,17 @@ App restart during any of this: startup recovery repeats the reconciliation step
 ```
 
 ### 8.6 Flow: order status ticket
+
 Same ticket creation call. Workflow runs classify, gather facts (order and `shipping_client`), `run_rules` returns an answer-only outcome, `answer_only` posts an order card message, ticket becomes `resolved`. No proposal, approval or refund tables are touched, and the ticket never appears in the reviewer queue.
 
 ### 8.7 Flow: damaged item with photo
+
 1. Customer starts a damaged-item ticket; the agent posts an upload request card.
 2. Customer uploads a photo to `POST /tickets/{id}/evidence`. `evidence_service` checks type and size (rule R15), stores the file, records metadata, posts a system message.
 3. The run, waiting for customer information, resumes. Rules check the 48-hour window and evidence presence; then the flow continues like a refund, or escalates.
 
 ### 8.8 Polling
+
 The frontend polls `GET /runs/{id}` and `GET /tickets/{id}` every 3 to 5 seconds while the ticket is non-terminal. Responses carry `ticket_status` and the template text from `status_messages.py`. Push or streaming is out of scope for V1.
 
 ## 9. Security design
@@ -619,24 +630,26 @@ The frontend polls `GET /runs/{id}` and `GET /tickets/{id}` every 3 to 5 seconds
 ## 10. Frontend architecture
 
 ### 10.1 Structure
+
 Feature folders under `frontend/src/features`, shared components under `components/`, one typed API client under `api/`. Customer and reviewer areas are separate route groups with separate layouts. Visual tokens, components and motion follow design.md.
 
 ### 10.2 Routes
 
-| Route | Role | Screen (prd section 15) |
-| --- | --- | --- |
-| `/login` | public | Login |
-| `/` | customer | Dashboard |
-| `/orders` | customer | My orders |
-| `/complaints/new` | customer | Start a new complaint (a plain form in Phase 1, category cards and chat from Phase 2) |
-| `/complaints` | customer | My complaints and conversation history |
-| `/complaints/:id` | customer | Ticket details (tabs: Overview, Chat, Evidence, Timeline) |
-| `/reviewer` | reviewer | Queue with tabs (a placeholder page until Phase 3) |
-| `/reviewer/:approvalId` | reviewer | Reviewer detail and decision |
+| Route                   | Role     | Screen (prd section 15)                                                 |
+| ----------------------- | -------- | ----------------------------------------------------------------------- |
+| `/login`                | public   | Login                                                                   |
+| `/`                     | customer | Dashboard                                                               |
+| `/orders`               | customer | My orders                                                               |
+| `/complaints/new`       | customer | Start a new complaint (a plain form in Phase 1, category cards and chat<br>from Phase 2) |
+| `/complaints`           | customer | My complaints and conversation history                                  |
+| `/complaints/:id`       | customer | Ticket details (tabs: Overview, Chat, Evidence, Timeline)               |
+| `/reviewer`             | reviewer | Queue with tabs (a placeholder page until Phase 3)                      |
+| `/reviewer/:approvalId` | reviewer | Reviewer detail and decision                                            |
 
 Route guards read `GET /auth/me`. A customer hitting a reviewer route, or the reverse, is redirected.
 
 ### 10.3 Data and state
+
 - TanStack Query for all server state; `refetchInterval` for active tickets and the reviewer queue.
 - No business logic in the UI: it never computes money, eligibility or status. It formats stored values for display only.
 - Status chips map the API's `ticket_status` to label and color in one place (`components/StatusChip`). Customer text is rendered from the API's `status_text`; the frontend does not write refund-status sentences.
@@ -647,30 +660,32 @@ Route guards read `GET /auth/me`. A customer hitting a reviewer route, or the re
 
 ### 11.1 Running locally (Phases 0 to 5)
 
-| Process | How it runs | Port | Notes |
-| --- | --- | --- | --- |
-| PostgreSQL | Installed locally with pgvector | 5432 | Dev and test databases |
-| `backend` | uvicorn from the project `.venv`, with `--env-file .env` | 8000 | Migrations are run by hand with Alembic |
-| `mock_services` | uvicorn from the same `.venv` | 8100 | Payments, shipping, ticketing |
-| `frontend` | Vite dev server | 5173 | Proxies `/api` to the backend |
+| Process         | How it runs                                              | Port | Notes                                   |
+| --------------- | -------------------------------------------------------- | ---- | --------------------------------------- |
+| PostgreSQL      | Installed locally with pgvector                          | 5432 | Dev and test databases                  |
+| `backend`       | uvicorn from the project `.venv`, with `--env-file .env` | 8000 | Migrations are run by hand with Alembic |
+| `mock_services` | uvicorn from the same `.venv`                            | 8100 | Payments, shipping, ticketing           |
+| `frontend`      | Vite dev server                                          | 5173 | Proxies `/api` to the backend           |
 
 The exact PowerShell commands live in memory.md section 9.
 
 ### 11.2 Docker Compose (added in Phase 6)
 
-| Service | Image or build | Port | Notes |
-| --- | --- | --- | --- |
-| `postgres` | postgres with pgvector | 5432 | Volume for data; healthcheck |
-| `backend` | `backend/Dockerfile` | 8000 | Runs migrations then the API; mounts the evidence volume |
-| `mock_services` | `mock_services/Dockerfile` | 8100 | Payments, shipping, ticketing |
-| `frontend` | `frontend/Dockerfile` | 5173 or 3000 | Proxies `/api` to the backend |
+| Service         | Image or build             | Port         | Notes                                                    |
+| --------------- | -------------------------- | ------------ | -------------------------------------------------------- |
+| `postgres`      | postgres with pgvector     | 5432         | Volume for data; healthcheck                             |
+| `backend`       | `backend/Dockerfile`       | 8000         | Runs migrations then the API; mounts the evidence volume |
+| `mock_services` | `mock_services/Dockerfile` | 8100         | Payments, shipping, ticketing                            |
+| `frontend`      | `frontend/Dockerfile`      | 5173 or 3000 | Proxies `/api` to the backend                            |
 
 ### 11.3 Environment variables (`.env.example`)
+
 `DATABASE_URL`, `TEST_DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRY_MINUTES`, `BACKEND_PORT`, `EVIDENCE_DIR`, `PAYMENT_SERVICE_URL`, `SHIPPING_SERVICE_URL`, `TICKETING_SERVICE_URL`, `PROVIDER_TIMEOUT_SECONDS`, `LLM_PROVIDER`, `GROQ_API_KEY`, `LLM_MODEL`, `EMBEDDING_PROVIDER`, `NVIDIA_API_KEY`, `EMBEDDING_MODEL`, `MAX_WORKFLOW_STEPS`, `MAX_MODEL_CALLS_PER_RUN`, `MAX_RETRIES`, `POLL_INTERVAL_HINT_SECONDS`.
 
 Numeric business thresholds (7 days, 48 hours, approval expiry, upload limits) are not environment variables; they live in versioned rule parameters in `policy_documents.rule_params` (prd section 7.2).
 
 ### 11.4 Setup path
+
 Local path (Phases 0 to 5): create `.venv`, install the pinned dependencies, copy `.env.example` to `.env` and fill it in, create the dev and test databases with the pgvector extension, run migrations, run `seed_data.py` and (from Phase 2) `ingest_policies.py`, start the mock services, the backend and the frontend. Phase 6 replaces this with one `docker compose up` flow. Another developer must be able to reproduce eval results from a fresh clone.
 
 ## 12. Observability
@@ -693,15 +708,15 @@ Local path (Phases 0 to 5): create `.venv`, install the pinned dependencies, cop
 
 ## 14. Build order mapped to PRD phases
 
-| Phase | Backend folders mainly touched | Frontend slice |
-| --- | --- | --- |
-| 0 Decisions and setup | docs only, repository skeleton | none |
-| 1 Backend without LLM | `backend/app/domain`, `services`, `db`, `api`, `clients`, `migrations`, `scripts`, `mock_services`, `tests/unit`, `tests/integration` | After the backend exit check: scaffold, login, dashboard, orders, complaints, ticket details with evidence upload |
-| 2 Hybrid RAG and first agent | `policies`, `tools`, `agents`, `workflows`, `clients/embedding_client.py`, message and evidence services, Phase 2 migration | Chat screens, polling, timeline, customer status screens |
-| 3 Approval and safe refunds | `approval_service`, `refund_service`, `queue_service`, recovery in `run_service`, `tests/failure_scenarios` | Reviewer screens, remaining status screens, final resolution |
-| 4 Evaluation | `backend/evals` | Polish: motion, accessibility, mockup corrections |
-| 5 Specialist agents (optional) | `agents/investigation_agent.py`, `policy_agent.py`, `resolution_agent.py` | none |
-| 6 Docker and presentation | Dockerfiles, `docker-compose.yml`, README | Screenshots and demo recordings |
+| Phase                          | Backend folders mainly touched                                          | Frontend slice                                                    |
+| ------------------------------ | ----------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| 0 Decisions and setup          | docs only, repository skeleton                                          | none                                                              |
+| 1 Backend without LLM          | `backend/app/domain`, `services`, `db`, `api`, `clients`, `migrations`,<br>`scripts`, `mock_services`, `tests/unit`, `tests/integration` | After the backend exit check: scaffold, login, dashboard, orders,<br>complaints, ticket details with evidence upload |
+| 2 Hybrid RAG and first agent   | `policies`, `tools`, `agents`, `workflows`,<br>`clients/embedding_client.py`, message and evidence services, Phase 2<br>migration | Chat screens, polling, timeline, customer status screens          |
+| 3 Approval and safe refunds    | `approval_service`, `refund_service`, `queue_service`, recovery in<br>`run_service`, `tests/failure_scenarios` | Reviewer screens, remaining status screens, final resolution      |
+| 4 Evaluation                   | `backend/evals`                                                         | Polish: motion, accessibility, mockup corrections                 |
+| 5 Specialist agents (optional) | `agents/investigation_agent.py`, `policy_agent.py`,<br>`resolution_agent.py` | none                                                              |
+| 6 Docker and presentation      | Dockerfiles, `docker-compose.yml`, README                               | Screenshots and demo recordings                                   |
 
 ## 15. Decisions and open items
 

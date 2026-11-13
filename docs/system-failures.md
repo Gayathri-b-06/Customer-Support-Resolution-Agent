@@ -258,133 +258,220 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - **Cause:** The command session ended before its output was retrieved.
 - **Fix:** Checked that no Python test process remained and reran the root suite; it completed with 757 passing tests.
 - **Prevention:** If a session handle expires, verify no test remains active and rerun the command to capture a final result.
+
 ### 2026-11-07 — P1-17
+
 - What went wrong: Git could not create `.git/index.lock` while staging the reviewed files.
 - Cause: the sandbox denied Git write access to repository metadata.
 - Fix: retry the explicitly requested staging and commit with repository write permission.
 - Avoid next time: check Git metadata permissions before staging in the restricted shell.
+
 ### 2026-11-08 — P1-17 validation
+
 - What went wrong: the sandboxed full-suite run hit `WinError 5` while pytest cleaned its temp directory, and could not create a fresh run folder.
 - Cause: the restricted process lacked access to the Windows temp path.
 - Fix: reran the full suite with approved access to the requested temp location; all 757 tests passed.
 - Avoid next time: run this suite with the approved temp-directory access from the start.
+
 ### 2026-11-08 — P1-17 validation
+
 - What went wrong: the process-command-line inspection was denied by Windows CIM permissions.
 - Cause: this shell cannot query process command lines.
 - Fix: checked process names and confirmed no Python or Uvicorn processes remained.
 - Avoid next time: use the permitted process inventory and report its scope.
+
 ### 2026-11-08 — P1-F1
+
 - What went wrong: `npm install` stopped with `Class extends value undefined` before installing packages.
 - Cause: Node was v26, but npm loaded a stale Node 25 dependency tree; `minipass-flush` required minipass 7.x and resolved minipass 3.3.6.
 - Fix: no repository change can repair this; pause install until npm is paired with the active Node 26 installation.
 - Avoid next time: verify the resolved Node and npm executable paths match before package installation.
+
 ### 2026-11-08 — P1-F1
+
 - What went wrong: npm install produced a partial dependency tree; lint, typecheck, test and build then failed, and `npm audit` could not reach the advisory endpoint.
 - Cause: package fetches stalled or returned EACCES, the shared npm cache returned EPERM, and the incomplete tree lacked/corrupted required package files.
 - Fix: no safe project code change fixes a partial install; use a clean `npm ci` after registry/cache access is available.
 - Avoid next time: confirm registry access and a writable npm cache before installing; verify `npm ci` completes before running checks.
+
 ### 2026-11-09 — P1-F2
+
 - What went wrong: the approved `openapi-typescript` install could not fetch its package metadata.
 - Cause: npm returned `EACCES` for the request to the public npm registry from the Codex process; the generator was not present in the local cache.
 - Fix: no dependency version or lockfile was changed; retry the approved install after registry access is available to this process.
 - Avoid next time: verify `npm view openapi-typescript version --registry=https://registry.npmjs.org` and the generator engine requirement before pinning or installing.
+
 ### 2026-11-09 — P1-F2
+
 - What went wrong: installing `openapi-typescript@7.13.0` failed dependency resolution.
 - Cause: that release declares a TypeScript `^5.x` peer, while the approved frontend currently pins TypeScript 6.0.3.
 - Fix: no peer override or TypeScript version change was applied; implementation is paused at dependency installation pending an approved compatibility choice.
 - Avoid next time: inspect peer and engine ranges against the existing pinned toolchain before installing a package.
+
 ### 2026-11-09 — P1-F2 recovery
+
 - What went wrong: the Codex shell could not fetch the approved generator from npm (`EACCES`); its direct HTTPS request also could not open a registry socket.
 - Cause: outbound socket access was restricted for that process; the project cache was writable.
 - Fix: the owner installed the exact approved version from PowerShell; no override or version change was used.
 - Avoid next time: run approved registry installs from the PowerShell process with confirmed registry access.
+
 ### 2026-11-09 — P1-F2 verification
+
 - What went wrong: strict typecheck found a nullable generated ticket-status query parameter, and the first logout-race test used a request fixture that ignored abort signals.
 - Cause: the query helper did not skip `null`; the fixture did not model the real fetch client’s cancellation behavior.
 - Fix: the query helper now omits null values, and the race test uses an abortable mocked fetch; all requested checks pass.
 - Avoid next time: derive query input types from generated schemas and make slow-request fixtures honor abort signals.
+
 ### 2026-11-09 — P1-F2 live-check helper
+
 - What went wrong: the first helper typecheck found that the query result may have no data even on the non-error branch.
 - Cause: React Query represents absent data in its result type.
 - Fix: added an explicit missing-data response; typecheck, lint, tests, and build then passed.
 - Avoid next time: handle undefined query data before reading response fields.
+
 ### 2026-11-10 — P1-F3 validation
+
 - What went wrong: `npm ci` stopped with `EPERM` while unlinking the Rolldown native binary; its cleanup left local dependencies incomplete.
 - Cause: a Node process or antivirus scanning held the native binary open, preventing Windows from replacing it.
 - Fix: the owner stopped Node processes, removed `node_modules`, added the project folder to the antivirus exclusion, then reran `npm ci` successfully.
 - Avoid next time: stop project Node processes before reinstalling; if Windows still locks the native file, use the approved project antivirus exclusion before retrying.
+
 ### 2026-11-10 — P1-F4 validation
+
 - What went wrong: lint flagged mixed component/helper exports; initial component queries failed; the first production-bundle scan crashed on a URL passed to a path function.
 - Cause: Fast Refresh requires component-only exports, accessible names differed from visual spacing, and Node path joins require filesystem strings.
 - Fix: split helpers/hooks into companion modules, adjusted accessible names and tests, and converted the bundle URL with `fileURLToPath`; all checks passed.
 - Avoid next time: keep component exports separate from utilities and convert file URLs before using Node path APIs.
+
 ### 2026-11-10 — P1-10b verification
+
 - What went wrong: the first focused test command used a backend-local Python path that does not exist, and import-linter was invoked as a Python module.
 - Cause: the project uses one root `.venv` and exposes import-linter through its `lint-imports.exe` entry point.
 - Fix: ran pytest with `..\.venv\Scripts\python.exe` from `backend` and ran `..\.venv\Scripts\lint-imports.exe`; both checks passed.
 - Avoid next time: use the documented root virtual environment path and its installed CLI entry points.
+
 ### 2026-11-10 — P1-12b backend checks
+
 - What went wrong: strict mypy rejected passing the ORM's string evidence kind to the typed response schema.
 - Cause: the database stores the enum value as text while the response model uses the domain enum.
 - Fix: convert the stored value to `EvidenceKind` at the response boundary; strict mypy then passed.
 - Avoid next time: convert persisted enum strings explicitly when constructing typed API responses.
+
 ### 2026-11-10 — P1-F5 evidence follow-up checks
+
 - What went wrong: the first typecheck found an unused test import, and parallel frontend checks timed out the existing ESLint source-guard test.
 - Cause: the import was unnecessary, and concurrent checks made that guard exceed its 15-second test timeout.
 - Fix: removed the import and reran checks sequentially; typecheck passed and all 101 tests passed.
 - Avoid next time: keep test imports used and run the frontend suite sequentially if parallel checks trigger a timeout.
+
 ### 2026-11-10 — P1-F5 validation
+
 - What went wrong: initial component lint/tests exposed mixed helper exports, async state assumptions and repeated-submit timing.
 - Cause: utilities were colocated with React components and tests did not model delayed requests or mutation timing.
 - Fix: split utilities into a helper module, use accessible queries and explicit delayed/mutation fixtures; final lint, typecheck, 99 tests and build passed.
 - Avoid next time: keep utilities separate from component modules and test loading/submission states with controlled async fixtures.
+
 ### 2026-11-11 — P2-0 script checks
+
 - What went wrong: the first Ruff and mypy runs found formatting and type issues in the new standalone script.
 - Cause: initial code formatting and dynamic settings/tool-name types needed explicit handling.
 - Fix: wrapped long expressions, guarded the parsed tool name and documented the dynamic `Settings()` construction; Ruff and strict mypy then passed.
 - Avoid next time: run targeted lint and type checks immediately after drafting a script.
+
 ### 2026-11-11 — P2-0 documentation inspection
+
 - What went wrong: a command looked for `docs/system-failures.md` relative to `backend` and another expected a `.github` directory.
 - Cause: the log is at the repository root and this project has no `.github` directory.
 - Fix: reran log inspection from the project root; confirmed the script is outside the configured pytest `tests` path.
 - Avoid next time: use repository-root paths for docs and check whether optional directories exist before scanning them.
+
 ### 2026-11-11 — P2-0 candidate update checks
+
 - What went wrong: the first candidate-loop Ruff and mypy runs found a long report line and a variable with conflicting inferred types.
 - Cause: the multi-model refactor reused a classification variable for tool-call results.
 - Fix: split the per-stage variables and wrapped the formatter line; final checks are being rerun.
 - Avoid next time: give each provider stage a distinct result variable when adding candidate loops.
+
 ### 2026-11-11 — P2-0 model candidate selection
+
 - What went wrong: an initial generated report said no models were configured and did not run provider checks.
 - Cause: the first harness version relied on model-name settings instead of the approved candidate list.
 - Fix: the revised harness tests the owner's explicit model IDs and continues after per-model access failures.
 - Avoid next time: use owner-approved fixed candidate IDs for a provider comparison spike.
+
 ### 2026-11-11 — P2-0 candidate validation resolution
+
 - What went wrong: initial multi-model static checks found a report formatting issue and variable type reuse.
 - Cause: provider stages shared a variable and one report line exceeded the configured limit.
 - Fix: separated stage values and wrapped the line; Ruff, strict mypy, compilation, import-linter, and diff-check passed.
 - Avoid next time: run targeted static checks after changing provider result structures.
+
 ### 2026-11-11 — P2-0 sanitized provider diagnosis
+
 - What went wrong: the owner-run summary labeled four failed candidates but omitted their HTTP statuses and provider error identifiers, so the root causes could not be established.
 - Cause: the harness reduced failed responses to coarse status labels and discarded safe error metadata.
 - Fix: updated the harness to retain only HTTP status, allowlisted provider type/code, and a generic redacted message; no provider retries were made.
 - Avoid next time: preserve a sanitized diagnostic at the point each provider request fails.
+
 ### 2026-11-11 — P2-0 layered probe static checks
+
 - What went wrong: Ruff and strict mypy found long expressions and reused one local name for classification and tool results.
 - Cause: the new staged probe loop combined two result shapes.
 - Fix: split the typed variables, wrapped expressions, and reran Ruff, mypy, compilation, import-linter and diff-check successfully.
 - Avoid next time: keep stage results separately typed and run static checks after refactoring probe loops.
+
 ### 2026-11-11 — P2-0 paced probe static checks
+
 - What went wrong: the first check found unsorted imports, then strict mypy rejected mixed numeric types in the rate-limit summary.
 - Cause: new CLI imports and optional integer/float header values needed sorting and narrowing.
 - Fix: sorted imports, narrowed values to numeric types, and reran lint/type checks successfully.
 - Avoid next time: run static checks after adding CLI and response-header parsing code.
+
 ### 2026-11-11 — P2-0 report secret scan path
+
 - What went wrong: the final report scan could not open its target file.
 - Cause: I used a repository-root relative path while the shell was in `backend`.
 - Fix: reran it using the parent-relative report path.
 - Avoid next time: use paths relative to the active shell directory for report scans.
+
 ### 2026-11-12 — P2-0 minimal probe lint
+
 - What went wrong: Ruff found an unused local and one overlong diagnostic request line.
 - Cause: the probe refactor retained an obsolete sample index and packed a request inline.
 - Fix: removed the unused value, named the synthetic messages, and reran Ruff successfully.
 - Avoid next time: run targeted lint immediately after changing the probe stages.
+
+### 2026-11-13 — P2-12 focused migration test
+
+- What went wrong: the first migration test run could not import the custom PostgreSQL vector type.
+- Cause: `UserDefinedType` was imported from SQLAlchemy's package root instead of `sqlalchemy.types`.
+- Fix: corrected the import; the focused migration tests are being rerun.
+- Avoid next time: check SQLAlchemy extension types against the installed package API before running database tests.
+
+### 2026-11-13 — P2-12 vector round-trip assertion
+
+- What went wrong: the vector round-trip test expected exact decimal equality and failed on one of 2,048 values.
+- Cause: pgvector stores single-precision values, so some decimal values return with small rounding differences.
+- Fix: compare every returned component with a tight `1e-7` absolute tolerance.
+- Avoid next time: account for the database type's documented numeric precision in round-trip assertions.
+
+### 2026-11-13 — P2-12 static-check command path
+
+- What went wrong: Ruff and mypy did not start because PowerShell could not find the virtual-environment Python executable.
+- Cause: I used a project-root-relative executable path while the shell was in `backend`.
+- Fix: rerun with the parent-relative `.venv` path.
+- Avoid next time: check the active directory before forming virtual-environment command paths.
+
+### 2026-11-13 — P2-12 static checks
+
+- What went wrong: Ruff found one overlong SQL line and strict mypy found an untyped SQL result returned as UUID.
+- Cause: the test query was not wrapped and `scalar_one()` was inferred as `Any`.
+- Fix: wrapped the statement and cast the returned identifier to UUID.
+- Avoid next time: run Ruff and strict mypy after adding integration test helpers.
+
+### 2026-11-13 — P2-12 Git staging
+
+- What went wrong: Git could not create `.git/index.lock` while staging the approved files.
+- Cause: the workspace process lacks write access to the repository's Git metadata directory.
+- Fix: retry the authorized staging operation through the approved Git write path.
+- Avoid next time: verify repository metadata write access before the commit step.

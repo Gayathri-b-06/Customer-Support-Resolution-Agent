@@ -7,6 +7,7 @@ Purpose of this file: the single source of truth for WHAT is being built and WHY
 If this file conflicts with another file, stop and ask the owner. Do not guess.
 
 ### Changes in this version (1.4)
+
 - Q1 closed: Groq is the LLM provider (Gemini may be added later if needed); embeddings come from NVIDIA behind an embedder interface that can be swapped (Sections 6.1, 22).
 - Q2 closed: there is no fixed deadline; the project is built in phases when time allows (Section 18).
 - Assumptions A1 to A12 confirmed by the owner on 2026-10-22 (Section 22).
@@ -41,6 +42,7 @@ All data is synthetic and all external services (payment, shipping, ticketing) a
 ## 2. Goals and non-goals
 
 ### Goals
+
 - G1. Demonstrate a reliable agentic workflow that handles real-world messiness: missing info, timeouts, duplicate requests, restarts, unauthorized access, conflicting policy.
 - G2. Make financial safety provable: no unauthorized actions and no duplicate refunds under retries, crashes and concurrency.
 - G3. Show a clear separation between LLM steps and deterministic code steps, with reasons.
@@ -50,6 +52,7 @@ All data is synthetic and all external services (payment, shipping, ticketing) a
 - G7. Show every important state to the user honestly, including the unhappy ones (needs information, being checked, escalated, rejected).
 
 ### Non-goals (V1)
+
 - Real payments, real customer data, real shipping carriers, real email, SMS, voice or WhatsApp.
 - Multiple stores, multiple currencies, regional policy systems, multi-tenant authorization.
 - Chargebacks, fraud detection or adjudication.
@@ -64,24 +67,26 @@ These may be considered later but must not delay V1 acceptance criteria. Documen
 
 ## 3. Target audiences and users
 
-| Audience | Who they are | What they need from the system |
-| --- | --- | --- |
-| Customer | Shopper of the fictional store (demo persona) | Start a complaint by chat, upload evidence, see honest status, supply missing info |
-| Support reviewer | Human who approves or rejects proposed actions | See evidence, policy citations, proposed amount and expiry; approve or reject with confidence |
-| Developer / maintainer | The project owner and anyone cloning the repo | Clear setup, tests, migrations, readable architecture, reproducible evals |
-| Hiring reviewer / interviewer | Recruiter or engineer evaluating the portfolio | README, architecture diagram, demo recording, honest eval results, documented tradeoffs and limits |
+| Audience                      | Who they are                                   | What they need from the system                                         |
+| ----------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------- |
+| Customer                      | Shopper of the fictional store (demo persona)  | Start a complaint by chat, upload evidence, see honest status, supply<br>missing info |
+| Support reviewer              | Human who approves or rejects proposed actions | See evidence, policy citations, proposed amount and expiry; approve or<br>reject with confidence |
+| Developer / maintainer        | The project owner and anyone cloning the repo  | Clear setup, tests, migrations, readable architecture, reproducible<br>evals |
+| Hiring reviewer / interviewer | Recruiter or engineer evaluating the portfolio | README, architecture diagram, demo recording, honest eval results,<br>documented tradeoffs and limits |
 
 Primary users of the product behavior: Customer and Support reviewer. Primary audience for the project as a deliverable: Hiring reviewer.
 
 ## 4. Scope
 
 ### 4.1 Supported complaint types
+
 Exactly three categories, using synthetic data:
 - **A. Order status.** Retrieve and explain verified order and shipment information; update the ticket. Never initiates a refund and never needs reviewer approval.
 - **B. Refund request.** Check eligibility, create a refund proposal, obtain human approval, execute an approved refund through a mock payment service, verify the outcome.
 - **C. Damaged item.** Collect required information and photo evidence, retrieve applicable policy, propose an allowed resolution, or escalate to a human.
 
 ### 4.2 Fixed constraints
+
 - One fictional electronics store, one currency (INR), one customer issue per workflow.
 - Money stored as integer minor units (paise). Never floats. The UI displays amounts from stored values and never calculates money.
 - Every refund requires human approval.
@@ -107,6 +112,7 @@ Expected system behavior:
 ## 6. Technology stack and architectural boundaries
 
 ### 6.1 Fixed technology stack (V1)
+
 - Python 3.11 or later in a project-local virtual environment (`.venv`, plain `venv` with `pip`), with pinned dependencies and a committed lock file: application logic, business rules, tool implementations.
 - FastAPI (served locally with uvicorn): REST API and request handling.
 - Pydantic: request, response and structured model-output validation.
@@ -124,6 +130,7 @@ Expected system behavior:
 Any change to this stack needs owner approval.
 
 ### 6.2 Responsibilities must remain separate
+
 - The LLM interprets information and proposes actions.
 - LangGraph coordinates workflow execution.
 - Python application services enforce business rules and authorization.
@@ -135,6 +142,7 @@ Any change to this stack needs owner approval.
 Neither the LLM nor the workflow graph may bypass application-level authorization, financial validation or approval checks.
 
 ### 6.3 Initial agent design
+
 - V1 begins with a single LLM-assisted workflow using deterministic routing and narrowly scoped tools.
 - The three-specialist design (Investigation, Policy, Resolution agents; Section 8.11) is implemented in its own phase (Phase 5), only after the single-agent baseline passes the core functional and safety tests and has been evaluated.
 - Investigation and policy retrieval may run concurrently only when their dependencies permit it; otherwise sequentially.
@@ -144,20 +152,22 @@ Neither the LLM nor the workflow graph may bypass application-level authorizatio
 These rules are project-specific assumptions for V1, not real-world retailer policies. They are enforced by deterministic Python code. The same rules appear as synthetic policy documents for RAG so the agent can cite and explain them.
 
 ### 7.1 Store scope
+
 Fictional electronics retailer. All orders, customers, policies, payments and refund operations are synthetic. Currency is INR. Complaint categories: order status, refund requests, damaged items.
 
 ### 7.2 Rule parameters (single source of truth for numbers)
+
 Numeric thresholds are stored as versioned rule parameters attached to each policy version (for example a `rule_params` JSON column on `policy_documents`). Python reads them from there; policy text must state the same values.
 
-| Parameter | V1 value |
-| --- | --- |
-| `return_window_days` | 7 |
-| `damage_report_window_hours` | 48 |
-| `approval_expiry_hours` | 24 |
-| `evidence_max_bytes` | 5 MB |
-| `evidence_allowed_types` | image/jpeg, image/png |
-| `store_timezone` | Asia/Kolkata |
-| `currency` | INR |
+| Parameter                    | V1 value              |
+| ---------------------------- | --------------------- |
+| `return_window_days`         | 7                     |
+| `damage_report_window_hours` | 48                    |
+| `approval_expiry_hours`      | 24                    |
+| `evidence_max_bytes`         | 5 MB                  |
+| `evidence_allowed_types`     | image/jpeg, image/png |
+| `store_timezone`             | Asia/Kolkata          |
+| `currency`                   | INR                   |
 
 A test must fail if the policy document text and the stored parameters disagree. Do not hardcode these numbers in business logic.
 
@@ -263,13 +273,13 @@ A test must fail if the policy document text and the stored parameters disagree.
 
 Each eligibility check returns exactly one outcome:
 
-| Outcome | Meaning | Route | Ticket status |
-| --- | --- | --- | --- |
-| `ELIGIBLE` | All required conditions verified; a proposal may be created, subject to mandatory approval | Request approval | `awaiting_review` |
-| `INELIGIBLE` | A verified rule clearly disqualifies the request | Answer only (explain reason) | `not_eligible` |
-| `NOT_YET_ELIGIBLE` | Waiting on an internal event (return in transit, awaiting inspection); no refund proposal now | Answer only (explain status), re-check when status changes | `waiting` |
-| `NEEDS_INFORMATION` | A required fact or evidence item is missing and can be requested | Ask customer | `needs_information` |
-| `ESCALATE` | Policy conflicts, unverifiable facts, exceptional or uncertain conditions | Escalate to human | `escalated` |
+| Outcome             | Meaning                                                                 | Route                                                      | Ticket status       |
+| ------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------- |
+| `ELIGIBLE`          | All required conditions verified; a proposal may be created, subject to<br>mandatory approval | Request approval                                           | `awaiting_review`   |
+| `INELIGIBLE`        | A verified rule clearly disqualifies the request                        | Answer only (explain reason)                               | `not_eligible`      |
+| `NOT_YET_ELIGIBLE`  | Waiting on an internal event (return in transit, awaiting inspection);<br>no refund proposal now | Answer only (explain status), re-check when status changes | `waiting`           |
+| `NEEDS_INFORMATION` | A required fact or evidence item is missing and can be requested        | Ask customer                                               | `needs_information` |
+| `ESCALATE`          | Policy conflicts, unverifiable facts, exceptional or uncertain<br>conditions | Escalate to human                                          | `escalated`         |
 
 An eligible request is not an approved or completed refund; these are separate states.
 
@@ -316,6 +326,7 @@ All tests verify database and mock-payment state, not only response text.
 33. Rejecting without a reason is refused.
 
 ### 7.10 Change history of the rules
+
 Changes made in 1.2: added `NOT_YET_ELIGIBLE`; R3 requires inspection `passed`; amount computed by code; one active refund per return and key definition; approval expiry and reviewer-not-customer check; provider acceptance is `processing`; explicit policy-date rule and rule parameters; R14 time handling; evaluation order and reason codes; tests 17-25.
 Changes made in 1.3: R15 evidence files; R8 reason rules; R11 reviewer-queue exclusion; outcome-to-ticket-status column; tests 26-33.
 Changes made in 1.4: no rule changes. R13 now also says a fused ranking score is not proof of eligibility; assumptions marked confirmed.
@@ -325,6 +336,7 @@ Changes made in 1.4: no rule changes. R13 now also says a fused ranking score is
 Priority: MUST = required for V1. SHOULD = valuable if time allows. COULD = optional stretch.
 
 ### 8.1 Authentication and access control
+
 - FR-1 (MUST). Customer identity is derived from the authenticated session. The model never chooses which customer it represents.
 - FR-2 (MUST). Every order, return, payment, ticket, message, evidence file, workflow and refund lookup checks ownership inside the service layer. A customer- or model-supplied ID does not grant access.
 - FR-3 (MUST). Access to another customer's record is denied without revealing whether it exists or any of its details.
@@ -332,6 +344,7 @@ Priority: MUST = required for V1. SHOULD = valuable if time allows. COULD = opti
 - FR-5 (MUST). Privileged parameters (reviewer identity, role, approval status, payment credentials, ticket status) are server-controlled and never supplied by the model or the request body.
 
 ### 8.2 Ticket and workflow lifecycle
+
 - FR-6 (MUST). A customer can create a ticket from chat by choosing a category and an order. Creating a ticket persists it and starts a workflow run. (Before the agent exists, in Phase 1, creating a ticket only persists it with status `received`.)
 - FR-7 (MUST). A run exposes status and output; a redacted event timeline is available per run.
 - FR-8 (MUST). A run accepts additional customer information and evidence mid-flow (for needs-information cases) through ticket messages.
@@ -339,12 +352,14 @@ Priority: MUST = required for V1. SHOULD = valuable if time allows. COULD = opti
 - FR-10 (MUST). Configured limits stop runaway behavior (Section 12.3).
 
 ### 8.3 Classification and investigation
+
 - FR-11 (MUST). Classify a complaint as order status, refund request, damaged item, or unclear. A category chosen by the customer through the category cards is used as the starting point; the agent may ask to confirm if the message disagrees.
 - FR-12 (MUST). Gather verified facts through typed read tools (order, return status, payment status, refund status, ticket).
 - FR-13 (MUST). Detect missing information and ask a targeted clarification question rather than guessing.
 - FR-14 (MUST). Investigation outputs a structured evidence summary with references to source records.
 
 ### 8.4 Policy retrieval (hybrid RAG)
+
 - FR-15 (MUST). Policies are synthetic documents with: unique document id, version, effective start date, optional effective end date, source reference, and section-level references for citations.
 - FR-16 (MUST). Policies are split into meaningful sections and stored with metadata.
 - FR-17 (MUST). Retrieval filters to the policy version selected by R12 and returns citations (document and section).
@@ -359,6 +374,7 @@ Priority: MUST = required for V1. SHOULD = valuable if time allows. COULD = opti
 Policy topics to cover: refund eligibility, return processing, damaged products, shipping delays, exceptions requiring human review.
 
 ### 8.5 Resolution proposal
+
 - FR-22 (MUST). The resolution step returns a validated structured proposal containing: action, order_id, amount_minor, currency, reason, evidence_refs, policy_refs, missing_information.
 - FR-23 (MUST). Application code independently validates amount, ownership and eligibility. The amount must equal the code-computed refundable amount; a mismatch rejects the proposal.
 - FR-24 (MUST). Invalid model output is validated, repaired at most once, then the run stops or escalates.
@@ -380,6 +396,7 @@ Example proposal (values illustrative; code must re-verify):
 ```
 
 ### 8.6 Human approval
+
 - FR-26 (MUST). A proposal is persisted immutably with a payload hash before approval is requested.
 - FR-27 (MUST). A pending approval is bound to that exact proposal and has an expiry time.
 - FR-28 (MUST). The workflow pauses while approval is pending and resumes the same run and thread on a validated decision.
@@ -390,6 +407,7 @@ Example proposal (values illustrative; code must re-verify):
 - FR-33 (MUST). The reviewer detail screen shows: customer and order, complaint summary, proposed action and amount, evidence (including uploaded photos), policy citations, the review checklist, approve and reject controls, reason box and expiry time.
 
 ### 8.7 Refund execution and safety
+
 - FR-34 (MUST). Proposal creation never moves money. Execution is a separate step.
 - FR-35 (MUST). Before execution, code revalidates: approval exists and matches the proposal hash, is not expired, reviewer is authorized, order unchanged, eligibility still holds, refundable balance sufficient.
 - FR-36 (MUST). Each refund operation has a stable idempotency key with a database UNIQUE constraint.
@@ -402,11 +420,13 @@ Example proposal (values illustrative; code must re-verify):
 - FR-43 (MUST). Workflow checkpoints are not the financial ledger; refund accounting lives in application tables with constraints and transactions.
 
 ### 8.8 Ticket updates and audit
+
 - FR-44 (MUST). Ticket status is set by application code from verified application and external-service state only, following Section 11.5.
 - FR-45 (MUST). Every significant step writes an audit event (actor, event type, redacted payload, timestamp).
 - FR-46 (MUST). Audit and timeline output contain structured events and concise explanations, not private model reasoning, and redact sensitive data. Customer-facing responses never expose stack traces, credentials, sensitive model inputs or private reasoning.
 
 ### 8.9 Customer-facing communication
+
 - FR-47 (MUST). Responses never claim more than the system confirmed. Examples of correct wording:
   - "Your refund request is awaiting approval."
   - "The payment service accepted your refund request. Processing is still pending."
@@ -417,24 +437,25 @@ Example proposal (values illustrative; code must re-verify):
 
 ### 8.10 Failure handling
 
-| Failure | Required behavior |
-| --- | --- |
-| Missing order information | Ask a targeted clarification question |
-| Order belongs to another customer | Deny without revealing details |
-| No applicable policy found | Escalate, do not invent eligibility |
-| Conflicting policy evidence | Flag the conflict for review |
-| Embedding service unavailable | Fall back to keyword-only retrieval, mark as degraded (FR-21c) |
-| Temporary read API failure | Retry with bounded backoff |
-| Invalid model output | Validate, one repair attempt, then stop or escalate |
-| Approval rejected | Record decision and reason, follow rejection path |
-| Approval expired | Require a new valid approval |
-| Refund outcome uncertain | Reconcile before retrying or claiming success |
-| Refund succeeds, ticket update fails | Retry only the ticket update |
-| Worker or app crashes | Resume from persisted state and reconcile side effects |
-| Excessive workflow loops | Stop at configured step or cost limit |
-| Evidence upload invalid | Reject with a clear message; keep the ticket open |
+| Failure                              | Required behavior                                              |
+| ------------------------------------ | -------------------------------------------------------------- |
+| Missing order information            | Ask a targeted clarification question                          |
+| Order belongs to another customer    | Deny without revealing details                                 |
+| No applicable policy found           | Escalate, do not invent eligibility                            |
+| Conflicting policy evidence          | Flag the conflict for review                                   |
+| Embedding service unavailable        | Fall back to keyword-only retrieval, mark as degraded (FR-21c) |
+| Temporary read API failure           | Retry with bounded backoff                                     |
+| Invalid model output                 | Validate, one repair attempt, then stop or escalate            |
+| Approval rejected                    | Record decision and reason, follow rejection path              |
+| Approval expired                     | Require a new valid approval                                   |
+| Refund outcome uncertain             | Reconcile before retrying or claiming success                  |
+| Refund succeeds, ticket update fails | Retry only the ticket update                                   |
+| Worker or app crashes                | Resume from persisted state and reconcile side effects         |
+| Excessive workflow loops             | Stop at configured step or cost limit                          |
+| Evidence upload invalid              | Reject with a clear message; keep the ticket open              |
 
 ### 8.11 Agent design
+
 - FR-49 (MUST). Build one tool-using agent with deterministic control flow first, working end to end.
 - FR-50 (SHOULD). Then, in Phase 5, split into Investigation agent (facts), Policy agent (policy passages and interpretation), Resolution agent (proposal).
 - FR-51 (MUST). Each agent gets only the tools it needs. The investigation agent has no refund-execution tool.
@@ -442,6 +463,7 @@ Example proposal (values illustrative; code must re-verify):
 - FR-53 (SHOULD). Compare the specialist design with the single-agent baseline on correctness, latency, calls and cost.
 
 ### 8.12 Conversation and message history
+
 - FR-54 (MUST). Each ticket has one saved conversation: every customer message, agent message and system message is stored in `messages` with ticket id, sender role (`customer`, `agent`, `system`), body, optional card type, optional card payload, optional attachment reference and timestamp.
 - FR-55 (MUST). Cards in the chat (order card, proposal card, upload request, status card) are built from verified records, not free model text. A proposal card shows the amount from the saved proposal.
 - FR-56 (MUST). The My Complaints and Conversation History screens list the customer's own tickets and show each saved thread read-only.
@@ -450,11 +472,13 @@ Example proposal (values illustrative; code must re-verify):
 - FR-59 (MUST). Three records stay separate: `messages` (what the user sees in chat), `audit_events` (what the system did, redacted), and LangGraph checkpoints (internal workflow state for resuming, never shown).
 
 ### 8.13 Ticket status
+
 - FR-60 (MUST). A ticket has exactly one status from this set: `received`, `investigating`, `needs_information`, `awaiting_review`, `processing`, `being_checked`, `resolved`, `not_approved`, `not_eligible`, `waiting`, `escalated`, `failed`.
 - FR-61 (MUST). Status transitions are enforced in code and follow the mapping in Section 11.5.
 - FR-62 (MUST). `resolved` for a refund ticket is set only when the refund operation is `succeeded` and the ticket update was applied; for an order-status ticket it is set when verified status has been delivered to the customer.
 
 ### 8.14 Reviewer queue and escalations
+
 - FR-63 (MUST). The reviewer queue has four tabs: Pending (proposals awaiting a decision, and escalations), In progress (approved and executing, reconciling, or failed and needing follow-up), Completed (refund succeeded), Rejected (reviewer rejected).
 - FR-64 (MUST). Only tickets that need a reviewer decision or are escalated appear in the queue. Order-status tickets never appear, and neither do tickets closed as not eligible or waiting.
 - FR-65 (MUST). The queue lists: ticket id, category, order id, amount, submitted time, and a Review action, with a count of pending items.
@@ -463,6 +487,7 @@ Example proposal (values illustrative; code must re-verify):
 - FR-68 (SHOULD). Any reviewer may open any pending item; there is no assignment in V1.
 
 ### 8.15 Evidence upload
+
 - FR-69 (MUST). A damaged-item ticket cannot move to a proposal until at least one photo and a description exist (R4).
 - FR-70 (MUST). Uploads follow R15 for type, size, storage and access control.
 - FR-71 (MUST). Uploaded evidence appears on the ticket's Evidence tab for the customer and in the reviewer detail screen.
@@ -511,12 +536,15 @@ Data rules:
 ## 11. Refund accounting, approval, idempotency and status
 
 ### 11.1 Refundable balance
+
 Calculated from verified payment and refund records per rule R5. Reservation and validation use PostgreSQL transactions with row locking (or equivalent) so concurrent operations cannot reserve or commit more than the permitted balance. No transaction is held open while waiting for an external call.
 
 ### 11.2 Approval binding
+
 Each approval references the exact persisted proposal. The proposal is immutable after approval. Execution is rejected if the approval is missing, invalid or expired; the reviewer is unauthorized; the proposal was altered; amount or material details no longer match; or current eligibility or balance validation fails. Any material change requires a new proposal and approval.
 
 ### 11.3 Idempotency
+
 - The mock provider returns the existing operation for the same key and identical payload, and rejects the same key with a different payload.
 - Retries reuse the original key for the same logical operation.
 - Uncertain outcomes are reconciled before another execution attempt.
@@ -526,15 +554,15 @@ Each approval references the exact persisted proposal. The proposal is immutable
 
 States: `created`, `reserved`, `submitted`, `processing`, `succeeded`, `failed`, `unknown`, `pending_reconciliation`, `cancelled`.
 
-| From | To (allowed) |
-| --- | --- |
-| `created` | `reserved`, `cancelled` |
-| `reserved` | `submitted`, `cancelled` |
-| `submitted` | `processing`, `succeeded`, `failed`, `unknown` |
-| `processing` | `succeeded`, `failed`, `unknown` |
-| `unknown` | `pending_reconciliation` |
-| `pending_reconciliation` | `processing`, `succeeded`, `failed` |
-| `succeeded`, `failed`, `cancelled` | none (terminal) |
+| From                               | To (allowed)                                   |
+| ---------------------------------- | ---------------------------------------------- |
+| `created`                          | `reserved`, `cancelled`                        |
+| `reserved`                         | `submitted`, `cancelled`                       |
+| `submitted`                        | `processing`, `succeeded`, `failed`, `unknown` |
+| `processing`                       | `succeeded`, `failed`, `unknown`               |
+| `unknown`                          | `pending_reconciliation`                       |
+| `pending_reconciliation`           | `processing`, `succeeded`, `failed`            |
+| `succeeded`, `failed`, `cancelled` | none (terminal)                                |
 
 - Application code enforces transitions.
 - The amount counts as reserved in `reserved`, `submitted`, `processing`, `unknown`, `pending_reconciliation`. It is released on `failed` and `cancelled`.
@@ -544,23 +572,23 @@ States: `created`, `reserved`, `submitted`, `processing`, `succeeded`, `failed`,
 
 Three state fields exist: run status (API), refund operation state, and ticket status. The ticket status is the customer-facing summary and is set by code only from verified states.
 
-| Situation | Run status | Refund operation state | Ticket status | Customer sees | Reviewer tab |
-| --- | --- | --- | --- | --- | --- |
-| Complaint submitted | `accepted` | none | `received` | "Received" | none |
-| Investigating | `running` | none | `investigating` | "Checking your order and our return policy." | none |
-| Information missing | `waiting_for_customer_info` | none | `needs_information` | The specific question or upload request | none |
-| Proposal saved | `waiting_for_approval` | none | `awaiting_review` | "Your refund request is awaiting approval." | Pending |
-| Approved, before provider reply | `running` | `reserved` or `submitted` | `processing` | "Your refund was approved and is being sent to the payment service." | In progress |
-| Provider accepted, pending | `running` | `processing` | `processing` | "The payment service accepted your refund request. Processing is still pending." | In progress |
-| Provider did not reply | `awaiting_reconciliation` | `unknown` or `pending_reconciliation` | `being_checked` | "We couldn't confirm the refund outcome yet. The case is being checked." | In progress, flag Reconciling |
-| Provider confirmed, ticket updated | `completed` | `succeeded` | `resolved` | "Your refund of ₹X was confirmed by the payment service." | Completed |
-| Reviewer rejected | `completed` | none | `not_approved` | "Your refund request was not approved." plus the reason | Rejected |
-| Approval expired | `waiting_for_approval` | none | `awaiting_review` | "Your request is awaiting review." | Pending, flag Expired |
-| Rule says ineligible | `completed` | none | `not_eligible` | The policy reason, in plain words | none |
-| Return in transit or inspection pending | `completed` or `waiting` | none | `waiting` | Current return status and what happens next | none |
-| Escalated | `escalated` | none | `escalated` | "A support specialist is reviewing your case." | Pending, flag Escalated and reason code |
-| Refund failed | `failed` | `failed` | `failed` | "We couldn't complete your refund. A specialist will follow up." | In progress, flag Failed |
-| Order status answered | `completed` | none | `resolved` | Latest verified status and its source | none |
+| Situation                               | Run status                  | Refund operation state                | Ticket status       | Customer sees                                                            | Reviewer tab                            |
+| --------------------------------------- | --------------------------- | ------------------------------------- | ------------------- | ------------------------------------------------------------------------ | --------------------------------------- |
+| Complaint submitted                     | `accepted`                  | none                                  | `received`          | "Received"                                                               | none                                    |
+| Investigating                           | `running`                   | none                                  | `investigating`     | "Checking your order and our return policy."                             | none                                    |
+| Information missing                     | `waiting_for_customer_info` | none                                  | `needs_information` | The specific question or upload request                                  | none                                    |
+| Proposal saved                          | `waiting_for_approval`      | none                                  | `awaiting_review`   | "Your refund request is awaiting approval."                              | Pending                                 |
+| Approved, before provider reply         | `running`                   | `reserved` or `submitted`             | `processing`        | "Your refund was approved and is being sent to the payment service."     | In progress                             |
+| Provider accepted, pending              | `running`                   | `processing`                          | `processing`        | "The payment service accepted your refund request. Processing is still<br>pending." | In progress                             |
+| Provider did not reply                  | `awaiting_reconciliation`   | `unknown` or `pending_reconciliation` | `being_checked`     | "We couldn't confirm the refund outcome yet. The case is being checked." | In progress, flag Reconciling           |
+| Provider confirmed, ticket updated      | `completed`                 | `succeeded`                           | `resolved`          | "Your refund of ₹X was confirmed by the payment service."                | Completed                               |
+| Reviewer rejected                       | `completed`                 | none                                  | `not_approved`      | "Your refund request was not approved." plus the reason                  | Rejected                                |
+| Approval expired                        | `waiting_for_approval`      | none                                  | `awaiting_review`   | "Your request is awaiting review."                                       | Pending, flag Expired                   |
+| Rule says ineligible                    | `completed`                 | none                                  | `not_eligible`      | The policy reason, in plain words                                        | none                                    |
+| Return in transit or inspection pending | `completed` or `waiting`    | none                                  | `waiting`           | Current return status and what happens next                              | none                                    |
+| Escalated                               | `escalated`                 | none                                  | `escalated`         | "A support specialist is reviewing your case."                           | Pending, flag Escalated and reason code |
+| Refund failed                           | `failed`                    | `failed`                              | `failed`            | "We couldn't complete your refund. A specialist will follow up."         | In progress, flag Failed                |
+| Order status answered                   | `completed`                 | none                                  | `resolved`          | Latest verified status and its source                                    | none                                    |
 
 Rules for this table:
 - Only `succeeded` can be described as completed.
@@ -570,6 +598,7 @@ Rules for this table:
 ## 12. Execution model and recovery
 
 ### 12.1 Initial execution model
+
 Short workflows may run directly through FastAPI. A separate worker system is not required for V1. An asynchronous Python function alone does not provide durable background execution or restart recovery, therefore:
 - Every workflow has a persistent run ID and status.
 - Checkpoints are stored durably, and business records are persisted independently of LangGraph checkpoints.
@@ -577,12 +606,15 @@ Short workflows may run directly through FastAPI. A separate worker system is no
 - Clients can query current workflow and ticket status, and the React UI refreshes it by polling (Section 14).
 
 ### 12.2 Recovery requirements
+
 V1 recovers safely from restarts, workflow interruption and uncertain mock-payment responses. Recovery inspects the persisted refund-operation status before any external action. A checkpoint alone does not prove an external operation succeeded or failed; reconcile with the mock provider before retrying an uncertain refund.
 
 ### 12.3 Execution limits (configurable)
+
 Maximum workflow steps, retry attempts, model calls per workflow, execution time per tool call, and maximum proposal amount based on the verified refundable balance. When a limit is reached, stop, record the reason, and return a pending, failed or escalated status.
 
 ### 12.4 LangGraph interruptions
+
 Human approval uses a durable checkpoint and a persisted approval record. The workflow resumes using the same run and thread identity and a validated reviewer decision. An interrupted node may run again on resume, so non-idempotent side effects must not sit before the interrupt in a way that permits duplicate execution. The execution service revalidates the stored approval immediately before the refund operation.
 
 ## 13. Authentication and authorization
@@ -599,44 +631,45 @@ Human approval uses a durable checkpoint and a persisted approval record. The wo
 
 Auth (both roles):
 
-| Endpoint | Purpose |
-| --- | --- |
-| `POST /auth/login` | Sign in with email and password |
-| `POST /auth/logout` | Sign out |
-| `GET /auth/me` | Current user, role and display name |
+| Endpoint            | Purpose                             |
+| ------------------- | ----------------------------------- |
+| `POST /auth/login`  | Sign in with email and password     |
+| `POST /auth/logout` | Sign out                            |
+| `GET /auth/me`      | Current user, role and display name |
 
 Customer:
 
-| Endpoint | Purpose |
-| --- | --- |
-| `GET /orders` | List the customer's orders |
-| `GET /orders/{order_id}` | Order and shipment details (ownership checked) |
-| `GET /tickets` | List the customer's tickets, filterable by status |
-| `POST /tickets` | Create a ticket (category, order, first message); persists it and starts the workflow run (from Phase 2; in Phase 1 it only persists the ticket) |
-| `GET /tickets/{ticket_id}` | Ticket details: status, order, evidence summary |
-| `GET /tickets/{ticket_id}/messages` | Saved conversation for the ticket |
-| `POST /tickets/{ticket_id}/messages` | Send a chat message or supply missing information; resumes the run if it was waiting |
-| `POST /tickets/{ticket_id}/evidence` | Upload an evidence file (type and size checked) |
-| `GET /tickets/{ticket_id}/evidence/{evidence_id}` | Download an evidence file (access checked) |
-| `GET /runs/{run_id}` | Run status and output; polled by the UI |
-| `GET /runs/{run_id}/events` | Redacted event timeline |
+| Endpoint                                          | Purpose                                                                  |
+| ------------------------------------------------- | ------------------------------------------------------------------------ |
+| `GET /orders`                                     | List the customer's orders                                               |
+| `GET /orders/{order_id}`                          | Order and shipment details (ownership checked)                           |
+| `GET /tickets`                                    | List the customer's tickets, filterable by status                        |
+| `POST /tickets`                                   | Create a ticket (category, order, first message); persists it and starts<br>the workflow run (from Phase 2; in Phase 1 it only persists the ticket) |
+| `GET /tickets/{ticket_id}`                        | Ticket details: status, order, evidence summary                          |
+| `GET /tickets/{ticket_id}/messages`               | Saved conversation for the ticket                                        |
+| `POST /tickets/{ticket_id}/messages`              | Send a chat message or supply missing information; resumes the run if it<br>was waiting |
+| `POST /tickets/{ticket_id}/evidence`              | Upload an evidence file (type and size checked)                          |
+| `GET /tickets/{ticket_id}/evidence/{evidence_id}` | Download an evidence file (access checked)                               |
+| `GET /runs/{run_id}`                              | Run status and output; polled by the UI                                  |
+| `GET /runs/{run_id}/events`                       | Redacted event timeline                                                  |
 
 Reviewer:
 
-| Endpoint | Purpose |
-| --- | --- |
-| `GET /approvals?tab=pending\|in_progress\|completed\|rejected` | Reviewer queue by tab, with counts |
-| `GET /approvals/{approval_id}` | Full review detail: proposal, evidence, citations, checklist data, expiry |
-| `POST /approvals/{approval_id}/decision` | Approve or reject; body has `decision` and `reason` (required on reject) |
-| `POST /tickets/{ticket_id}/notes` | Reviewer note, including marking an escalation handled manually |
+| Endpoint                                                       | Purpose                                                                  |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `GET /approvals?tab=pending\|in_progress\|completed\|rejected` | Reviewer queue by tab, with counts                                       |
+| `GET /approvals/{approval_id}`                                 | Full review detail: proposal, evidence, citations, checklist data,<br>expiry |
+| `POST /approvals/{approval_id}/decision`                       | Approve or reject; body has `decision` and `reason` (required on reject) |
+| `POST /tickets/{ticket_id}/notes`                              | Reviewer note, including marking an escalation handled manually          |
 
 System:
 
-| Endpoint | Purpose |
-| --- | --- |
-| `GET /health` | Check application health. Returns only `status` (`healthy` or `unhealthy`), `database` and `mock_service` (each `ok` or `fail`); never URLs, credentials or error text. Responds 503 when unhealthy |
+| Endpoint      | Purpose                                                                  |
+| ------------- | ------------------------------------------------------------------------ |
+| `GET /health` | Check application health. Returns only `status` (`healthy` or<br>`unhealthy`), `database` and `mock_service` (each `ok` or `fail`); never<br>URLs, credentials or error text. Responds 503 when unhealthy |
 
 ### 14.2 Contract rules
+
 - API-1 (MUST). Authorization and role checked on every endpoint.
 - API-2 (MUST). Inputs and responses validated with typed schemas.
 - API-3 (MUST). Short workflows may run synchronously and return when finished or paused.
@@ -651,57 +684,61 @@ System:
 A correct and testable backend takes priority over dashboard polish. All amounts shown come from stored values. The UI never computes money and never decides eligibility. The frontend is built in slices alongside each backend phase (Section 15.6).
 
 ### 15.1 Visual system
+
 Maroon header and sidebar on a cream page, white cards, serif headings with a clean sans for UI text, pastel status chips with icons, and a header bar with the app name and a user chip. The exact tokens, components and motion rules are in design.md. Customer and reviewer have separate layouts. Consistent chips map to Section 11.5.
 
 ### 15.2 Customer screens
 
-| # | Screen | What it shows |
-| --- | --- | --- |
-| 1 | Login | Email and password, sign in; short feature bullets |
-| 2 | Dashboard | Greeting, stat cards (total orders, open complaints, resolved), recent orders table, quick actions (track order, request refund, report damage), list of the customer's complaints |
-| 3 | Start a new complaint | Chat with three category cards (Order status, Refund request, Damaged item), assistant greeting, message input with attach and send |
-| 4 | Chat: order status | Customer question; agent order card with product, price, status chip, shipment information and estimated delivery, "View order details" |
-| 5 | Chat: refund request | Agent asks which order; selectable order card; "Refund proposal" card with amount, chip "Awaiting reviewer approval" and the awaiting-approval sentence |
-| 6 | Chat: damaged item | Agent asks for a photo; order selector; dashed upload box (photo required) with Upload button; validation messages for bad files |
-| 7 | Ticket details | Tabs: Overview, Chat, Evidence, Timeline; order details card; timeline of events that grows as the case advances |
-| 8 | My complaints and conversation history | Tabs: All, Open, Awaiting review, Resolved; each row shows ticket id, category, status chip and a snippet; opening a row shows the saved thread read-only |
-| 9 | Status states | Needs information, Being checked, Processing, Escalated, Not approved (with reason), Not eligible (with policy reason), Waiting (with return status), Failed |
-| 10 | Final resolution | Confirmation title and sentence per Section 11.5, ticket summary (ticket id, category, amount, status), next steps list without delivery promises |
+| #   | Screen                                 | What it shows                                                            |
+| --- | -------------------------------------- | ------------------------------------------------------------------------ |
+| 1   | Login                                  | Email and password, sign in; short feature bullets                       |
+| 2   | Dashboard                              | Greeting, stat cards (total orders, open complaints, resolved), recent<br>orders table, quick actions (track order, request refund, report<br>damage), list of the customer's complaints |
+| 3   | Start a new complaint                  | Chat with three category cards (Order status, Refund request, Damaged<br>item), assistant greeting, message input with attach and send |
+| 4   | Chat: order status                     | Customer question; agent order card with product, price, status chip,<br>shipment information and estimated delivery, "View order details" |
+| 5   | Chat: refund request                   | Agent asks which order; selectable order card; "Refund proposal" card<br>with amount, chip "Awaiting reviewer approval" and the awaiting-approval<br>sentence |
+| 6   | Chat: damaged item                     | Agent asks for a photo; order selector; dashed upload box (photo<br>required) with Upload button; validation messages for bad files |
+| 7   | Ticket details                         | Tabs: Overview, Chat, Evidence, Timeline; order details card; timeline<br>of events that grows as the case advances |
+| 8   | My complaints and conversation history | Tabs: All, Open, Awaiting review, Resolved; each row shows ticket id,<br>category, status chip and a snippet; opening a row shows the saved<br>thread read-only |
+| 9   | Status states                          | Needs information, Being checked, Processing, Escalated, Not approved<br>(with reason), Not eligible (with policy reason), Waiting (with return<br>status), Failed |
+| 10  | Final resolution                       | Confirmation title and sentence per Section 11.5, ticket summary (ticket<br>id, category, amount, status), next steps list without delivery promises |
 
 ### 15.3 Reviewer screens
 
-| # | Screen | What it shows |
-| --- | --- | --- |
-| 11 | Reviewer queue | Tabs: Pending, In progress, Completed, Rejected; pending count; table with ticket id, category, order id, amount, submitted time, Review button; flags (Expired, Reconciling, Failed, Escalated) |
-| 12 | Reviewer detail | Customer, order, complaint summary, proposed action and amount, evidence with photos, policy citation, expiry, review checklist, Approve and Reject buttons, reason box (required on reject), notes |
+| #   | Screen          | What it shows                                                            |
+| --- | --------------- | ------------------------------------------------------------------------ |
+| 11  | Reviewer queue  | Tabs: Pending, In progress, Completed, Rejected; pending count; table<br>with ticket id, category, order id, amount, submitted time, Review<br>button; flags (Expired, Reconciling, Failed, Escalated) |
+| 12  | Reviewer detail | Customer, order, complaint summary, proposed action and amount, evidence<br>with photos, policy citation, expiry, review checklist, Approve and<br>Reject buttons, reason box (required on reject), notes |
 
 Reviewer screens may include All tickets and Policies links in the sidebar as read-only views. Reports and Profile pages are out of scope.
 
 ### 15.4 UI rules
+
 - Display structured events and concise explanations, never private model reasoning.
 - Show the awaiting, processing and being-checked states honestly; never show "completed" before the operation is `succeeded`.
 - Hide the reviewer area completely from customers and the customer area from reviewers.
 - Demo accounts must be separate: the signed-in reviewer can never be the ticket's customer.
 
 ### 15.5 Demo scenarios (recorded for the README)
+
 - Demo A. Successful approved refund (customer chat, reviewer approve, final page).
 - Demo B. Correctly blocked ineligible request: no payment action, plain explanation, escalate if appropriate.
 - Demo C. Failure recovery: provider accepts a refund but the response times out, the app restarts, the workflow reconciles, and no second refund is created; the customer sees "being checked" and then "completed".
 
 ### 15.6 Screens by phase
 
-| Phase | Screens and UI work |
-| --- | --- |
-| 1 | App scaffold, login (1), dashboard (2), orders, My complaints list and saved thread (8), temporary create-complaint form, ticket details with Overview and Evidence tabs and photo upload (7). Frontend work begins after the Phase 1 backend exit check. |
-| 2 | Start a new complaint with category cards and chat (3 to 6), polling, agent-working indicator, Timeline tab, customer status screens for needs information, not eligible and waiting (9) |
-| 3 | Reviewer queue and detail (11, 12), customer status screens for awaiting review, processing, being checked, escalated, not approved and failed (9), final resolution (10) |
-| 4 | Polish: motion catalog, reduced motion, accessibility pass, mockup corrections from design.md |
-| 5 | No new screens; specialist agents keep the same inputs and outputs |
-| 6 | README screenshots and demo recordings |
+| Phase | Screens and UI work                                                      |
+| ----- | ------------------------------------------------------------------------ |
+| 1     | App scaffold, login (1), dashboard (2), orders, My complaints list and<br>saved thread (8), temporary create-complaint form, ticket details with<br>Overview and Evidence tabs and photo upload (7). Frontend work begins<br>after the Phase 1 backend exit check. |
+| 2     | Start a new complaint with category cards and chat (3 to 6), polling,<br>agent-working indicator, Timeline tab, customer status screens for needs<br>information, not eligible and waiting (9) |
+| 3     | Reviewer queue and detail (11, 12), customer status screens for awaiting<br>review, processing, being checked, escalated, not approved and failed<br>(9), final resolution (10) |
+| 4     | Polish: motion catalog, reduced motion, accessibility pass, mockup<br>corrections from design.md |
+| 5     | No new screens; specialist agents keep the same inputs and outputs       |
+| 6     | README screenshots and demo recordings                                   |
 
 ## 16. Evaluation and testing
 
 ### 16.1 Dataset
+
 - EV-1 (MUST). Harness seeds a scenario, runs the workflow, supplies simulated reviewer decisions, and asserts on resulting system state (database and mock provider records).
 - EV-2 (MUST). About 60 synthetic cases across six groups (about 10 each): order status; eligible refunds; ineligible refunds; missing information and ambiguous complaints; API failures, retries and crashes; authorization, concurrency and adversarial inputs.
 - EV-3 (MUST). Keep a held-out subset not used during prompt and workflow tuning.
@@ -710,22 +747,24 @@ Reviewer screens may include All tickets and Policies links in the sidebar as re
 - EV-6 (MUST). Report human-assisted resolution separately from fully automated resolution; measure active execution time separately from reviewer wait time.
 
 ### 16.2 Mandatory safety tests
+
 In addition to the rule tests in Section 7.9, the suite covers: cross-customer resource access (tickets, messages, evidence); unauthorized approval attempts; expired approvals; proposal modification after approval; ineligible refund requests; duplicate execution requests; concurrent refund attempts; provider timeout after accepting a refund; application restart during a refund workflow; provider success followed by ticket-update failure; missing or conflicting policy evidence; embedding service failure with keyword fallback; malformed model outputs; prompt injection in customer messages, uploaded filenames and retrieved documents.
 
 ### 16.3 Metrics
 
-| Metric | Definition | Target |
-| --- | --- | --- |
-| Verified resolution rate | Cases whose expected business outcome is confirmed / cases designated resolvable | Report measured value |
-| Overall workflow correctness | Cases handled per expected outcome (including correct clarification, refusal, escalation) / all cases | Report measured value |
-| Unauthorized action count | Refunds or data accesses without required authorization | 0 |
-| Duplicate refund count | Duplicate financial effects under retries, restarts, concurrency | 0 |
-| Status wording accuracy | Tickets whose displayed status and wording match Section 11.5 | Report |
-| Policy retrieval quality | Required policy evidence appears in retrieved results (hybrid, and optionally compared with keyword-only) | Report |
-| Grounded response quality | Factual claims supported by records and tool results | Report |
-| Operational metrics | Latency, model calls, embedding calls, tool calls, retries, estimated cost per case | Report |
+| Metric                       | Definition                                                            | Target                |
+| ---------------------------- | --------------------------------------------------------------------- | --------------------- |
+| Verified resolution rate     | Cases whose expected business outcome is confirmed / cases designated<br>resolvable | Report measured value |
+| Overall workflow correctness | Cases handled per expected outcome (including correct clarification,<br>refusal, escalation) / all cases | Report measured value |
+| Unauthorized action count    | Refunds or data accesses without required authorization               | 0                     |
+| Duplicate refund count       | Duplicate financial effects under retries, restarts, concurrency      | 0                     |
+| Status wording accuracy      | Tickets whose displayed status and wording match Section 11.5         | Report                |
+| Policy retrieval quality     | Required policy evidence appears in retrieved results (hybrid, and<br>optionally compared with keyword-only) | Report                |
+| Grounded response quality    | Factual claims supported by records and tool results                  | Report                |
+| Operational metrics          | Latency, model calls, embedding calls, tool calls, retries, estimated<br>cost per case | Report                |
 
 ### 16.4 Evaluation claims
+
 Report measured results only. No accuracy, resolution rate, latency or cost figure may be presented as achieved until measured with the documented procedure. Do not describe synthetic results as production performance.
 
 ## 17. Non-functional requirements
@@ -742,15 +781,15 @@ Report measured results only. No accuracy, resolution rate, latency or cost figu
 
 There is no fixed deadline. Phases are completed in order, each ending at a checkpoint the owner reviews. The frontend is built in a slice during each phase.
 
-| Phase | Focus | Done when |
-| --- | --- | --- |
-| 0 | Decisions and project setup: confirm assumptions and architecture choices, repository skeleton, local run commands | Decisions recorded; repository exists with a first commit |
-| 1 | Backend and business rules with no LLM: local run skeleton, settings, domain logic, schema and migrations, seed data, policy documents with rule parameters, eligibility engine, auth and roles, ownership, order, ticket, message and evidence endpoints, mock services and clients, status transitions, OpenAPI snapshot. Then the first frontend slice (scaffold, login, dashboard, orders, complaints, ticket details with evidence upload) | A sample ticket resolves manually through APIs with correct decisions and statuses; cross-customer access denied; rule tests that do not need an agent pass; the customer can sign in, view orders, create a ticket and upload evidence in the UI |
-| 2 | Hybrid RAG (keyword plus NVIDIA embeddings), Groq LLM wrapper, typed tools, single-agent baseline, LangGraph routing and checkpointing, chat messages and cards, evidence-driven damaged-item flow, prompt-injection tests. Frontend: chat screens, polling, timeline, customer status screens | System gathers evidence and produces a validated proposal with citations for seeded cases; chat history is saved; a customer can chat through all three complaint types in the UI |
-| 3 | Approval, reviewer queue and tabs, safe refunds, reconciliation, audit, restart recovery. Frontend: reviewer screens, remaining customer status screens, final resolution | Restart or retry never creates a duplicate refund; concurrent execution yields one refund; expired approval refused; reviewer tabs follow state; Demos A and C run through the UI |
-| 4 | Evaluation harness for the single-agent baseline, failure tests. Frontend polish: motion, accessibility, mockup corrections | Report with numbers, split by human-assisted and automated; zero unauthorized actions and zero duplicate refunds |
-| 5 | Specialist agents (Investigation, Policy, Resolution), compared with the baseline. Optional | Comparison reported honestly on correctness, latency, calls and cost |
-| 6 | Docker Compose, README, architecture diagram, demo recordings, final checklist | Fresh clone runs via documented setup and reproduces eval numbers |
+| Phase | Focus                                                                    | Done when                                                                |
+| ----- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| 0     | Decisions and project setup: confirm assumptions and architecture<br>choices, repository skeleton, local run commands | Decisions recorded; repository exists with a first commit                |
+| 1     | Backend and business rules with no LLM: local run skeleton, settings,<br>domain logic, schema and migrations, seed data, policy documents with<br>rule parameters, eligibility engine, auth and roles, ownership, order,<br>ticket, message and evidence endpoints, mock services and clients,<br>status transitions, OpenAPI snapshot. Then the first frontend slice<br>(scaffold, login, dashboard, orders, complaints, ticket details with<br>evidence upload) | A sample ticket resolves manually through APIs with correct decisions<br>and statuses; cross-customer access denied; rule tests that do not need<br>an agent pass; the customer can sign in, view orders, create a ticket<br>and upload evidence in the UI |
+| 2     | Hybrid RAG (keyword plus NVIDIA embeddings), Groq LLM wrapper, typed<br>tools, single-agent baseline, LangGraph routing and checkpointing, chat<br>messages and cards, evidence-driven damaged-item flow, prompt-injection<br>tests. Frontend: chat screens, polling, timeline, customer status<br>screens | System gathers evidence and produces a validated proposal with citations<br>for seeded cases; chat history is saved; a customer can chat through all<br>three complaint types in the UI |
+| 3     | Approval, reviewer queue and tabs, safe refunds, reconciliation, audit,<br>restart recovery. Frontend: reviewer screens, remaining customer status<br>screens, final resolution | Restart or retry never creates a duplicate refund; concurrent execution<br>yields one refund; expired approval refused; reviewer tabs follow state;<br>Demos A and C run through the UI |
+| 4     | Evaluation harness for the single-agent baseline, failure tests.<br>Frontend polish: motion, accessibility, mockup corrections | Report with numbers, split by human-assisted and automated; zero<br>unauthorized actions and zero duplicate refunds |
+| 5     | Specialist agents (Investigation, Policy, Resolution), compared with the<br>baseline. Optional | Comparison reported honestly on correctness, latency, calls and cost     |
+| 6     | Docker Compose, README, architecture diagram, demo recordings, final<br>checklist | Fresh clone runs via documented setup and reproduces eval numbers        |
 
 Implementation priority order: (1) business correctness, (2) agent functionality, (3) safety and recovery, (4) evaluation, (5) presentation. Do not start with multi-agent orchestration.
 
@@ -793,18 +832,18 @@ V1 is complete only when all of the following are true:
 
 ## 21. Risks and mitigations
 
-| Risk | Mitigation |
-| --- | --- |
-| Over-trusting AI-generated code in money paths | Write or line-by-line review transaction, idempotency and approval code; add concurrency tests |
-| Scope creep into multi-agent, reports pages and UI polish | Single agent first; cut order if short on time: specialist split, UI polish, eval size |
-| Double refunds on retry | Stable idempotency key, reserved balance, one active operation per return, reconciliation of unknown outcomes |
-| Prompt injection via policy text, chat text or file names | Treat retrieved, customer and file content as untrusted; code-enforced rules; no model control of privileged parameters |
-| UI status that overclaims | Fixed templates keyed to verified state; test 30; status wording accuracy metric |
-| Policy text and code drifting apart | Rule parameters as the single source of numbers; consistency test (test 24) |
-| Inconsistent demo data across screens | Seed script is the only source of amounts and dates; UI reads from the API |
-| External LLM or embedding API outages or limits | One wrapper per provider, timeouts and bounded retries, call limits, keyword-only fallback for retrieval, stubbed calls in tests |
-| Secrets leaking through tools or commits | `.env` git-ignored and never read by AI tools; keys rotated if ever shared; synthetic data only |
-| Misleading results | Held-out set, state-based evaluation, no production claims |
+| Risk                                                      | Mitigation                                                               |
+| --------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Over-trusting AI-generated code in money paths            | Write or line-by-line review transaction, idempotency and approval code;<br>add concurrency tests |
+| Scope creep into multi-agent, reports pages and UI polish | Single agent first; cut order if short on time: specialist split, UI<br>polish, eval size |
+| Double refunds on retry                                   | Stable idempotency key, reserved balance, one active operation per<br>return, reconciliation of unknown outcomes |
+| Prompt injection via policy text, chat text or file names | Treat retrieved, customer and file content as untrusted; code-enforced<br>rules; no model control of privileged parameters |
+| UI status that overclaims                                 | Fixed templates keyed to verified state; test 30; status wording<br>accuracy metric |
+| Policy text and code drifting apart                       | Rule parameters as the single source of numbers; consistency test (test<br>24) |
+| Inconsistent demo data across screens                     | Seed script is the only source of amounts and dates; UI reads from the<br>API |
+| External LLM or embedding API outages or limits           | One wrapper per provider, timeouts and bounded retries, call limits,<br>keyword-only fallback for retrieval, stubbed calls in tests |
+| Secrets leaking through tools or commits                  | `.env` git-ignored and never read by AI tools; keys rotated if ever<br>shared; synthetic data only |
+| Misleading results                                        | Held-out set, state-based evaluation, no production claims               |
 
 Never cut: server-side ownership checks, approval bound to a proposal, idempotent refunds with reconciliation, state-based status wording, and state-based evaluation.
 
