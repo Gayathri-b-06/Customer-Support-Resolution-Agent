@@ -3,7 +3,7 @@
 Owner: Gayathri Bura
 Purpose of this file: the project's running memory. It records what is finished, what was decided and why, what is still open, and where we are now, so the AI tool can pick up the project in any session without re-asking. Tasks live in tracker.md; rules live in rules.md.
 
-Last updated: 2026-11-13
+Last updated: 2026-11-14
 
 ---
 
@@ -23,11 +23,11 @@ An AI support system for a fictional online electronics retailer. A customer sta
 
 | Item          | State                                                                   |
 | ------------- | ----------------------------------------------------------------------- |
-| Current phase | Phase 2 hybrid retrieval                                                |
-| Code written  | P1-1 through P1-17 backend foundations, P1-10b repeated ticket filters,<br>P1-F1 through P1-F5 frontend work, P2-0 provider spike, P2-12 migration,<br>P2-1 retrieval, P2-2 LLM client, P2-3 tools, P2-4 schemas/repair,<br>P2-5 classifier, and P2-6 single-agent baseline |
+| Current phase | Phase 2 workflow                                                        |
+| Code written  | P1-1 through P1-17 backend foundations, P1-10b repeated ticket filters,<br>P1-F1 through P1-F5 frontend work, P2-0 provider spike, P2-12 migration,<br>P2-1 retrieval, P2-2 LLM client, P2-3 tools, P2-4 schemas/repair,<br>P2-5 classifier, P2-6 baseline, and P2-7 workflow |
 | Repository    | P1-6 through P1-17 and P2-1 owner-marked Done                            |
-| Current focus | P2-6 single-agent baseline (REVIEW, not DONE)                           |
-| Blocked on    | P2-7 follows owner review of P2-6                                       |
+| Current focus | P2-7 LangGraph workflow (REVIEW)                                         |
+| Blocked on    | None                                                                   |
 
 ## 3. What is finished so far
 
@@ -93,6 +93,7 @@ Important naming note: the repository contains one PRD file, `docs/prd.md`, and 
 | D-43 | P2-3 supplies seven read tools and `post_ticket_message` only.<br>`update_ticket`, `create_refund_proposal`, and<br>`execute_approved_refund` are absent from agent tools. Agent messages are<br>text-only with a fixed agent sender; workflow code builds cards from<br>verified data in P2-9. `get_payment_status` returns a typed unavailable<br>result until a verified payment-status source exists. | 2026-11-13 | Owner-approved P2-3 decisions |
 | D-44 | Structured model outputs use Pydantic schemas with closed category, confidence and action enums; all fields are required and extra properties are forbidden. Draft proposals contain action, reason, evidence/policy references and missing information, never amount. One repair sends only sanitized validation codes and schema, shares the same per-run call budget, and ends in a reason-coded typed error if invalid or unaffordable. | 2026-11-13 | Owner-approved P2-4 plan |
 | D-45 | P2-6 is read-only: its investigation allowlist excludes `post_ticket_message`, which remains registered for the later customer conversation flow. Code supplies eligibility and amount before the agent; non-eligible results skip model calls. Eligible runs have a maximum of 3 tool rounds via `MAX_AGENT_TOOL_ROUNDS` and the existing 8-call per-run budget. Draft actions and evidence/policy references are checked against the outcome and verified facts/citations. The agent returns typed results only; P2-7 owns routing and Phase 3 owns proposal persistence. | 2026-11-13 | Owner-approved P2-6 plan |
+| D-46 | P2-7 routes by the PRD 7.8 outcome table. The customer's category remains authoritative and classifier mismatch/mixed-issue data is retained for audit. Graph handlers cannot alter code-set identity, ticket/order, policy date, category or run-id context. The configured `max_workflow_steps` value caps node execution. `run_id` is the checkpointer thread id; saver tables use the `langgraph` search path. The Alembic downgrade intentionally retains checkpoint history. Proposal-save and approval nodes are no-write Phase 3 stubs. | 2026-11-14 | P2-7 implementation within approved plan |
 
 ## 5. Confirmed assumptions
 
@@ -284,6 +285,8 @@ Owner accepted and marked P1-17 DONE on 2026-11-08. Backend full suite: 757 pass
 | 2026-11-13 | P2-3 typed tools             | Added frozen code-built run context and service-backed read tools for<br>order, return, payment status, refund status, policy, current ticket and<br>current ticket messages. `post_ticket_message` saves text only as agent;<br>sender is fixed and card fields do not exist in its schema. Foreign order<br>checks produce the same not-found result. Payment status is typed as<br>unavailable until a verified source exists. `update_ticket`, proposal<br>creation and refund execution are not exposed. Focused tests: 23 passed;<br>full backend: 834 passed, 4 warnings. Ruff, strict mypy, all four<br>import-linter contracts and `git diff --check` passed. P2-3 is REVIEW,<br>not DONE. |
 | 2026-11-13 | P2-5 classifier             | Added advisory classification with prompt version `classifier.v1`.<br>Customer category is a starting point; returned mismatches never route.<br>Message content appears only in a delimited untrusted user message.<br>`mixed_issue` is required and additive. Stubbed classifier/schema tests:<br>39 passed. Full backend: 852 passed, 4 warnings; Ruff, strict mypy and<br>all four import-linter contracts passed. P2-5 is REVIEW, not DONE. |
 | 2026-11-13 | P2-6 single-agent baseline  | Added `agents/single_agent.py` with versioned prompt `single-agent.v1`.<br>The agent uses only passed read-only tool objects; `post_ticket_message`<br>remains registered but is not in its allowlist. Code-computed eligibility<br>and amount are authoritative; non-eligible results skip all LLM calls.<br>Eligible runs gather untrusted tool data for at most 3 tool rounds, then<br>make one separate structured draft call under the existing 8-call budget.<br>Draft action and citations are checked against verified outcomes/facts;<br>mismatches return typed failures. No proposal is saved and no routing occurs.<br>Stubbed tests; no live API. Full backend: 869 passed, 4 warnings; Ruff,<br>strict mypy and all four import-linter contracts passed. P2-6 is REVIEW,<br>not DONE. |
+
+| 2026-11-14 | P2-7 LangGraph workflow      | Added architecture-shaped typed state, PRD 7.8 routing, classifier mismatch auditing, and guards against handlers changing run identity/ticket/order/policy/category context. Interrupts are side-effect-free; step exhaustion returns a typed stop. Phase 3 proposal-save and approval stubs write nothing. Added Alembic `langgraph` schema and guarded PostgreSQL tests proving saver tables stay out of `app` and a run resumes after saver recreation. Full backend: 885 passed, 3 existing SQLAlchemy deprecation warnings; Ruff, strict mypy, all 4 import-linter contracts and diff-check passed. P2-7 is REVIEW, not DONE. |
 
 ## P1-F3 route map and behavior
 

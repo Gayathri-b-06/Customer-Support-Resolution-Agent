@@ -571,3 +571,24 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: importing the mock app took 8.9 seconds, exceeding the test's 8-second deadline on this Windows run.
 - Fix: raised the test-only startup deadline to 30 seconds; isolated subprocess test passed (1 passed in 41.1 seconds).
 - Avoid next time: allow for cold Windows imports when setting subprocess readiness deadlines.
+
+### 2026-11-14 — P2-7 dependency resolution
+
+- Symptom: the initial package-resolution command failed with `WinError 10013`.
+- Cause: sandbox network access was denied; the exact dependency set resolved without pin changes.
+- Fix: install only from the owner-approved `requirements.lock` after access was available.
+- Verification: locked installation completed; the final backend suite passed (885 tests).
+
+### 2026-11-14 — P2-7 strict test typing
+
+- Symptom: strict mypy rejected Starlette test responses passed to helpers typed only as `httpx.Response`.
+- Cause: the approved dependency tree adds `httpx2`, which Starlette selects for its test client.
+- Fix: type the helpers by the response interface they actually use; runtime test behavior is unchanged.
+- Verification: `mypy app tests` passed with no issues.
+
+### 2026-11-14 — P2-7 workflow stub assertions
+
+- Symptom: an early graph assertion expected trace entries from no-write stub functions, and the finish node initially omitted a completed status.
+- Cause: stub handlers intentionally emit no trace; the default finish behavior was not explicit for injected handlers.
+- Fix: assert the traced nodes only and set `completed` only when no Phase 3 stub status exists.
+- Verification: focused workflow tests passed (16 tests), then the full backend suite passed (885 tests).

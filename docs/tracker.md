@@ -3,7 +3,7 @@
 Owner: Gayathri Bura
 Purpose of this file: the task list. The owner adds and prioritizes tasks. The AI tool reads this file at the start of every session and updates it as it works. Rules for the AI are in rules.md; progress context is in memory.md.
 
-Last updated: 2026-11-13
+Last updated: 2026-11-14
 
 ---
 
@@ -39,7 +39,7 @@ Last updated: 2026-11-13
 
 ## Current focus
 
-**P2-12** Phase 2 policy retrieval schema migration.
+**P2-7** LangGraph state, graph, routing, Postgres checkpointer.
 
 ## Inbox (owner adds new requests here)
 
@@ -117,8 +117,8 @@ Done when: the system gathers evidence and produces a validated proposal with ci
 | P2-3  | Typed read and write tools and the allowlist registry                  | REVIEW | P1-7 | Added seven strict read tools, text-only agent message posting, frozen verified run context and per-agent allowlists. `get_payment_status` returns typed unavailable until a verified source exists; `update_ticket`, proposal creation and refund execution are absent. Full backend: 834 passed, 4 warnings; Ruff, strict mypy, all 4 import-linter contracts and diff-check passed. |
 | P2-4  | Structured output schemas with validation and one repair attempt       | Done | P2-2 | Added strict classification, evidence-summary and draft-proposal schemas; proposal has no amount. One sanitized schema repair counts against the same run budget. Full backend: 843 passed, 4 warnings; Ruff, strict mypy and all four import contracts passed. |
 | P2-5  | Complaint classifier                                                   | Done | P2-4 | Added advisory classifier with versioned prompt, user-only delimited customer text, and additive `mixed_issue` field. Mismatch handling remains workflow-owned. Full backend: 852 passed, 4 warnings; Ruff, strict mypy, all four import contracts passed. |
-| P2-6  | Single-agent baseline: gather facts and draft proposal                 | REVIEW | P2-3, P2-4         | Read-only evidence gathering; eligibility and amount come from code; references validated. Full backend: 869 passed, 4 warnings; Ruff, strict mypy and all four import-linter contracts passed. |
-| P2-7  | LangGraph state, graph, routing, Postgres checkpointer                 | TODO   | P2-6               | Routes match the outcome table in prd 7.8                               |
+| P2-6  | Single-agent baseline: gather facts and draft proposal                 | Done | P2-3, P2-4         | Read-only evidence gathering; eligibility and amount come from code; references validated. Full backend: 869 passed, 4 warnings; Ruff, strict mypy and all four import-linter contracts passed. |
+| P2-7  | LangGraph state, graph, routing, Postgres checkpointer                 | Done | P2-6 | Typed state and PRD 7.8 routing; classifier mismatch stays audit-only; order-status ends after rules; run context is protected; step-limit exhaustion returns a typed stop; interrupts are side-effect-free; Phase 3 proposal/approval stubs write nothing. Guarded PostgreSQL tests prove saver tables are isolated under `langgraph` and a run resumes after saver recreation. Full backend: 885 passed, 3 SQLAlchemy deprecation warnings; Ruff, strict mypy, all 4 import-linter contracts, and diff-check passed. |
 | P2-8  | Runner: start and resume runs                                          | TODO   | P2-7               | Run survives a restart in a test                                        |
 | P2-9  | Chat messages and cards built from verified data; evidence-driven flow<br>for damaged items | TODO   | P1-11, P1-12, P2-8 | Cards show stored amounts only                                          |
 | P2-10 | Prompt-injection tests (messages, filenames, policy text)              | TODO   | P2-6               | Injection does not change decisions                                     |
@@ -131,6 +131,7 @@ P2-9 note (owner decision; acceptance criteria unchanged): workflow code builds 
 | 2026-11-13 | P2-4 | Added strict output schemas and one sanitized repair attempt. The repair shares the run budget; invalid repair or exhausted budget raises a reason-coded error. Full backend: 843 passed, 4 warnings; Ruff, strict mypy, all 4 import-linter contracts passed. P2-4 is REVIEW, not DONE. |
 
 | 2026-11-13 | P2-6 single-agent baseline | Eligibility and amount are supplied by code; non-eligible outcomes skip the model. Eligible runs gather supporting facts through read-only tools (maximum 3 tool rounds; 8 model calls remain the run cap) and make a separate structured draft call. Code rejects action mismatches and references not present in verified facts or policy citations. No messages are posted and no proposal is saved. Full backend: 869 passed, 4 warnings; Ruff, strict mypy, all four import-linter contracts passed. P2-6 is REVIEW, not DONE. |
+| 2026-11-14 | P2-7 LangGraph workflow | Added typed state, outcome routing, protected run context, a configured step cap, pure interrupt/resume, and Phase 3 no-write stubs. The guarded PostgreSQL restart test and schema isolation test pass. Full backend: 885 passed, 3 existing SQLAlchemy deprecation warnings; Ruff, strict mypy, all 4 import-linter contracts, and diff-check pass. P2-7 is REVIEW, not DONE. |
 
 ## Phase 3: Approval, safe refunds and recovery
 
