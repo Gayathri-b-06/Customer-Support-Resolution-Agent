@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Generator, Iterator
+from collections.abc import Generator, Iterator, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import cast
+from typing import Protocol, cast
 from urllib.parse import quote
 from uuid import UUID
 
@@ -192,8 +192,20 @@ def _evidence_id(engine: Engine, ticket_display_id: str) -> str:
     return str(evidence_id)
 
 
-def _not_found_signature(response: HttpxResponse) -> tuple[int, bytes, dict[str, str]]:
-    return response.status_code, response.content, dict(response.headers)
+class _ResponseLike(Protocol):
+    @property
+    def status_code(self) -> int: ...
+
+    @property
+    def content(self) -> bytes: ...
+
+    @property
+    def headers(self) -> object: ...
+
+
+def _not_found_signature(response: _ResponseLike) -> tuple[int, bytes, dict[str, str]]:
+    headers = cast(Mapping[str, str], response.headers)
+    return response.status_code, response.content, dict(headers)
 
 
 def _request(client: TestClient, method: str, path: str) -> HttpxResponse:

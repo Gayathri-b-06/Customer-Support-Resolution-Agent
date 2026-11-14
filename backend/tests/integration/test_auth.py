@@ -9,7 +9,7 @@ from collections.abc import Generator, Iterator
 from datetime import UTC, datetime
 from http.cookies import SimpleCookie
 from pathlib import Path
-from typing import cast
+from typing import Protocol, cast
 from uuid import UUID
 
 import jwt
@@ -127,7 +127,11 @@ def _token_response(client: TestClient, token: str) -> HttpxResponse:
     return cast(HttpxResponse, client.get("/auth/me"))
 
 
-def _error(response: HttpxResponse) -> dict[str, object]:
+class _ResponseLike(Protocol):
+    def json(self) -> object: ...
+
+
+def _error(response: _ResponseLike) -> dict[str, object]:
     body = response.json()
     assert isinstance(body, dict)
     error = body.get("error")
