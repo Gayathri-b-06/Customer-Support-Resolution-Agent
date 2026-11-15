@@ -36,6 +36,7 @@ EXPECTED_OPERATIONS = frozenset(
         ("post", "/tickets/{ticket_id}/messages"),
         ("post", "/tickets/{ticket_id}/evidence"),
         ("get", "/tickets/{ticket_id}/evidence/{evidence_id}"),
+        ("get", "/runs/{run_id}"),
     }
 )
 HTTP_METHODS = frozenset(

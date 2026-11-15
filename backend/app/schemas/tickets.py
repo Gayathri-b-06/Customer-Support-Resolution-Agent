@@ -1,10 +1,11 @@
 """Typed ticket request and response schemas."""
 
 from datetime import datetime
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.domain.enums import ComplaintCategory, EvidenceKind, TicketStatus
+from app.domain.enums import ComplaintCategory, EvidenceKind, RunStatus, TicketStatus
 from app.schemas.message_body import CustomerMessageBody
 
 
@@ -25,6 +26,8 @@ class TicketCreateResponse(BaseModel):
     order_id: str
     created_at: datetime
     updated_at: datetime
+    run_id: UUID | None = None
+    run_status: RunStatus | None = None
 
 
 class TicketListItem(BaseModel):

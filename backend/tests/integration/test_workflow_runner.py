@@ -1,0 +1,576 @@
+"""Guarded PostgreSQL tests for workflow run start, resume and recovery."""
+
+from __future__ import annotations
+
+from collections.abc import Generator
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
+from pathlib import Path
+from threading import Event, Lock
+from uuid import UUID, uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from langgraph.types import Command
+from pydantic import SecretStr
+from sqlalchemy import Engine, func, select
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.api.deps import get_app_settings, get_clock, get_db_session
+from app.config import Settings
+from app.db.models.models import Approval, Customer, Order, Ticket, User, WorkflowRun
+from app.domain.clock import FixedClock
+from app.domain.enums import EligibilityOutcome, RunStatus, TicketStatus
+from app.main import create_app
+from app.services import run_service
+from app.services.ownership import NotFoundError
+from app.workflows.checkpointer import open_postgres_checkpointer
+from app.workflows.graph import WorkflowHandler
+from app.workflows.runner import (
+    PostgresWorkflowExecutor,
+    RunNotResumableError,
+    WorkflowExecutor,
+    WorkflowRunner,
+)
+from app.workflows.state import WorkflowState
+from scripts.seed_data import seed_data
+from tests.integration.conftest import MigrationControl
+
+pytestmark = pytest.mark.integration
+
+NOW = datetime(2026, 10, 25, 18, 20, tzinfo=UTC)
+CLOCK = FixedClock(NOW)
+UNUSED_DATABASE_URL = "postgresql+psycopg://fake:fake@127.0.0.1:5432/workflow_test"
+TEST_SECRET = "P2-8-synthetic-test-secret-" + "r" * 48
+
+
+@pytest.fixture(scope="module")
+def prepared_test_database(
+    migration_control: MigrationControl,
+) -> Generator[MigrationControl, None, None]:
+    """Upgrade and seed once for this module; runner tests need real PostgreSQL locks."""
+    migration_control.reset_and_upgrade()
+    with migration_control.engine.begin() as connection:
+        seed_data(connection, NOW)
+    yield migration_control
+
+
+class SequenceExecutor:
+    def __init__(self, *results: WorkflowState) -> None:
+        self.results = list(results)
+        self.calls: list[WorkflowState | Command[object]] = []
+        self.lock = Lock()
+
+    def invoke(
+        self, state: WorkflowState | Command[object], *, run_id: str
+    ) -> WorkflowState:
+        assert run_id
+        with self.lock:
+            self.calls.append(state)
+            result = self.results.pop(0)
+        return result
+
+
+class BlockingExecutor:
+    def __init__(self, result: WorkflowState | None = None) -> None:
+        self.started = Event()
+        self.release = Event()
+        self.calls = 0
+        self.lock = Lock()
+        self.result = result or {"run_status": RunStatus.COMPLETED.value}
+
+    def invoke(
+        self, state: WorkflowState | Command[object], *, run_id: str
+    ) -> WorkflowState:
+        del state, run_id
+        with self.lock:
+            self.calls += 1
+        self.started.set()
+        self.release.wait(timeout=10)
+        return self.result
+
+
+class RaisingExecutor:
+    def invoke(
+        self, _state: WorkflowState | Command[object], *, run_id: str
+    ) -> WorkflowState:
+        assert run_id
+        raise SyntheticWorkflowFailure("synthetic internal detail")
+
+
+class SyntheticWorkflowFailure(RuntimeError):
+    reason_code = "SYNTHETIC_WORKFLOW_FAILURE"
+
+
+def _runner(
+    engine: Engine,
+    executor: WorkflowExecutor,
+    *,
+    timeout: float = 2,
+    database_url: str | None = None,
+) -> WorkflowRunner:
+    del database_url
+    return WorkflowRunner(
+        engine=engine,
+        session_factory=sessionmaker(engine, expire_on_commit=False),
+        executor=executor,
+        clock=CLOCK,
+        max_request_time_seconds=timeout,
+    )
+
+
+def _new_ticket(engine: Engine, suffix: str) -> tuple[UUID, UUID, UUID, str]:
+    with Session(engine) as session:
+        user = session.scalar(select(User).where(User.email == "ananya.customer@example.test"))
+        assert user is not None
+        customer = session.scalar(select(Customer).where(Customer.user_id == user.id))
+        assert customer is not None
+        order = session.scalar(select(Order).where(Order.display_id == "ORD102"))
+        assert order is not None
+        display_id = f"TKT-{suffix}"
+        ticket = Ticket(
+            display_id=display_id,
+            customer_id=customer.id,
+            order_id=order.id,
+            category="refund_request",
+            status=TicketStatus.RECEIVED.value,
+            summary="Synthetic runner test ticket",
+            created_at=NOW,
+            updated_at=NOW,
+        )
+        session.add(ticket)
+        session.commit()
+        return ticket.id, customer.id, user.id, display_id
+
+
+def _new_run(
+    engine: Engine,
+    *,
+    customer_id: UUID,
+    ticket_id: UUID,
+    status: RunStatus,
+) -> UUID:
+    run_id = uuid4()
+    with Session(engine) as session:
+        session.add(
+            WorkflowRun(
+                id=run_id,
+                ticket_id=ticket_id,
+                thread_id=str(run_id),
+                status=status.value,
+                metrics={},
+            )
+        )
+        session.commit()
+    return run_id
+
+
+def _ticket_and_run(
+    engine: Engine, ticket_id: UUID, run_id: UUID
+) -> tuple[Ticket, WorkflowRun]:
+    with Session(engine) as session:
+        ticket = session.get(Ticket, ticket_id)
+        run = session.get(WorkflowRun, run_id)
+        assert ticket is not None and run is not None
+        return ticket, run
+
+
+def _http_settings() -> Settings:
+    return Settings(
+        _env_file=None,  # type: ignore[call-arg]
+        database_url=SecretStr(UNUSED_DATABASE_URL),
+        test_database_url=SecretStr(UNUSED_DATABASE_URL),
+        jwt_secret=SecretStr(TEST_SECRET),
+        jwt_expiry_minutes=60,
+        auth_cookie_secure=False,
+        evidence_dir=Path("synthetic-runner-evidence"),
+        payment_service_url="http://127.0.0.1:8100/payments",
+        shipping_service_url="http://127.0.0.1:8100/shipping",
+        ticketing_service_url="http://127.0.0.1:8100/ticketing",
+        provider_timeout_seconds=5,
+    )
+
+
+def _http_client(engine: Engine, runner: WorkflowRunner) -> TestClient:
+    app = create_app(workflow_runner=runner)
+
+    def override_session() -> Generator[Session, None, None]:
+        with Session(engine) as session:
+            yield session
+
+    app.dependency_overrides[get_db_session] = override_session
+    app.dependency_overrides[get_app_settings] = _http_settings
+    app.dependency_overrides[get_clock] = lambda: CLOCK
+    return TestClient(app, raise_server_exceptions=False)
+
+
+def test_eligible_phase3_stub_waits_for_approval_but_ticket_stays_investigating(
+    prepared_test_database: MigrationControl,
+) -> None:
+    engine = prepared_test_database.engine
+    ticket_id, customer_id, user_id, display_id = _new_ticket(engine, "91001")
+    executor = SequenceExecutor({"run_status": "not_implemented_until_phase3"})
+    runner = _runner(engine, executor)
+    try:
+        with Session(engine) as session:
+            result = runner.start(
+                session,
+                customer_id=customer_id,
+                authenticated_user_id=user_id,
+                ticket_display_id=display_id,
+            )
+        ticket, run = _ticket_and_run(engine, ticket_id, result.run.run_id)
+        with Session(engine) as session:
+            approvals = session.scalar(select(func.count()).select_from(Approval))
+        assert result.run.status is RunStatus.WAITING_FOR_APPROVAL
+        assert run.metrics == {"phase3_stub": True}
+        assert ticket.status == TicketStatus.INVESTIGATING.value
+        assert approvals == 0
+    finally:
+        runner.close()
+
+
+def test_duplicate_start_reuses_the_same_active_run(
+    prepared_test_database: MigrationControl,
+) -> None:
+    engine = prepared_test_database.engine
+    ticket_id, customer_id, user_id, display_id = _new_ticket(engine, "91002")
+    runner = _runner(engine, SequenceExecutor({"run_status": "not_implemented_until_phase3"}))
+    try:
+        with Session(engine) as session:
+            first = runner.start(
+                session,
+                customer_id=customer_id,
+                authenticated_user_id=user_id,
+                ticket_display_id=display_id,
+            )
+        with Session(engine) as session:
+            second = runner.start(
+                session,
+                customer_id=customer_id,
+                authenticated_user_id=user_id,
+                ticket_display_id=display_id,
+            )
+        with Session(engine) as session:
+            count = session.scalar(
+                select(func.count()).select_from(WorkflowRun).where(
+                    WorkflowRun.ticket_id == ticket_id
+                )
+            )
+        assert first.run.run_id == second.run.run_id
+        assert count == 1
+    finally:
+        runner.close()
+
+
+def test_workflow_failure_is_recorded_safely_without_ticket_status_write(
+    prepared_test_database: MigrationControl,
+) -> None:
+    engine = prepared_test_database.engine
+    ticket_id, customer_id, user_id, display_id = _new_ticket(engine, "91010")
+    runner = _runner(engine, RaisingExecutor())
+    try:
+        with Session(engine) as session:
+            result = runner.start(
+                session,
+                customer_id=customer_id,
+                authenticated_user_id=user_id,
+                ticket_display_id=display_id,
+            )
+        ticket, run = _ticket_and_run(engine, ticket_id, result.run.run_id)
+        assert run.status == RunStatus.FAILED.value
+        assert run.metrics == {
+            "failure_reason": "SYNTHETIC_WORKFLOW_FAILURE",
+            "step_count": 0,
+            "model_call_count": 0,
+        }
+        assert ticket.status == TicketStatus.INVESTIGATING.value
+        assert "synthetic internal detail" not in str(run.metrics)
+    finally:
+        runner.close()
+
+
+def test_request_timeout_returns_current_run_status_while_work_continues(
+    prepared_test_database: MigrationControl,
+) -> None:
+    engine = prepared_test_database.engine
+    _ticket_id, customer_id, user_id, display_id = _new_ticket(engine, "91003")
+    executor = BlockingExecutor()
+    runner = _runner(engine, executor, timeout=0.05)
+    try:
+        with Session(engine) as session:
+            result = runner.start(
+                session,
+                customer_id=customer_id,
+                authenticated_user_id=user_id,
+                ticket_display_id=display_id,
+            )
+        assert executor.started.wait(timeout=2)
+        assert result.completed_within_request is False
+        assert result.run.status is RunStatus.RUNNING
+        executor.release.set()
+        future = runner._get_future(result.run.run_id)
+        assert future is not None
+        future.result(timeout=3)
+        with Session(engine) as session:
+            final = run_service.run_status_for_customer(session, customer_id, result.run.run_id)
+        assert final.status is RunStatus.COMPLETED
+    finally:
+        executor.release.set()
+        runner.close()
+
+
+def test_resume_requires_same_owned_ticket_and_customer_information_wait(
+    prepared_test_database: MigrationControl,
+) -> None:
+    engine = prepared_test_database.engine
+    ticket_id, customer_id, user_id, display_id = _new_ticket(engine, "91004")
+    executor = SequenceExecutor(
+        {"run_status": RunStatus.WAITING_FOR_CUSTOMER_INFO.value},
+        {
+            "run_status": RunStatus.COMPLETED.value,
+            "eligibility_outcome": EligibilityOutcome.INELIGIBLE,
+        },
+    )
+    runner = _runner(engine, executor)
+    try:
+        with Session(engine) as session:
+            first = runner.start(
+                session,
+                customer_id=customer_id,
+                authenticated_user_id=user_id,
+                ticket_display_id=display_id,
+            )
+        assert first.run.status is RunStatus.WAITING_FOR_CUSTOMER_INFO
+        ticket, _run = _ticket_and_run(engine, ticket_id, first.run.run_id)
+        assert ticket.status == TicketStatus.NEEDS_INFORMATION.value
+
+        with Session(engine) as session:
+            with pytest.raises(RunNotResumableError):
+                runner.resume(
+                    session,
+                    customer_id=customer_id,
+                    authenticated_user_id=user_id,
+                    ticket_display_id=display_id,
+                    run_id=uuid4(),
+                    customer_reply="synthetic reply",
+                )
+        with Session(engine) as session:
+            resumed = runner.resume(
+                session,
+                customer_id=customer_id,
+                authenticated_user_id=user_id,
+                ticket_display_id=display_id,
+                run_id=first.run.run_id,
+                customer_reply="synthetic reply",
+            )
+        ticket, run = _ticket_and_run(engine, ticket_id, first.run.run_id)
+        assert resumed.run.run_id == first.run.run_id
+        assert run.thread_id == str(first.run.run_id)
+        assert run.status == RunStatus.COMPLETED.value
+        assert ticket.status == TicketStatus.NOT_ELIGIBLE.value
+        assert isinstance(executor.calls[1], Command)
+    finally:
+        runner.close()
+
+
+def test_foreign_customer_cannot_start_ticket_run(
+    prepared_test_database: MigrationControl,
+) -> None:
+    engine = prepared_test_database.engine
+    _ticket_id, _customer_id, _user_id, display_id = _new_ticket(engine, "91005")
+    with Session(engine) as session:
+        bharat = session.scalar(
+            select(Customer).join(User).where(User.email == "bharat.customer@example.test")
+        )
+        user = session.scalar(select(User).where(User.email == "bharat.customer@example.test"))
+        assert bharat is not None and user is not None
+        runner = _runner(engine, SequenceExecutor({"run_status": RunStatus.COMPLETED.value}))
+        try:
+            with pytest.raises(NotFoundError):
+                runner.start(
+                    session,
+                    customer_id=bharat.id,
+                    authenticated_user_id=user.id,
+                    ticket_display_id=display_id,
+                )
+        finally:
+            runner.close()
+
+
+def test_ticket_creation_starts_run_and_polling_is_owner_scoped(
+    prepared_test_database: MigrationControl,
+) -> None:
+    engine = prepared_test_database.engine
+    runner = _runner(engine, SequenceExecutor({"run_status": "not_implemented_until_phase3"}))
+    with _http_client(engine, runner) as client:
+        login = client.post(
+            "/auth/login",
+            json={"email": "ananya.customer@example.test", "password": "FakeCustomerOne!2026"},
+        )
+        assert login.status_code == 200
+        created = client.post(
+            "/tickets",
+            json={
+                "category": "refund_request",
+                "order_id": "ORD102",
+                "message": "Synthetic request for a return update",
+            },
+        )
+        assert created.status_code == 201
+        created_body = created.json()
+        assert created_body["run_status"] == RunStatus.WAITING_FOR_APPROVAL.value
+        assert created_body["status"] == TicketStatus.INVESTIGATING.value
+        run_id = created_body["run_id"]
+        own_status = client.get(f"/runs/{run_id}")
+        assert own_status.status_code == 200
+        assert own_status.json()["status"] == RunStatus.WAITING_FOR_APPROVAL.value
+
+        missing = client.get(f"/runs/{uuid4()}")
+        assert missing.status_code == 404
+        client.post(
+            "/auth/logout",
+        )
+        assert client.post(
+            "/auth/login",
+            json={"email": "bharat.customer@example.test", "password": "FakeCustomerTwo!2026"},
+        ).status_code == 200
+        foreign = client.get(f"/runs/{run_id}")
+        assert foreign.status_code == 404
+        assert foreign.content == missing.content
+
+
+def test_recovery_skips_customer_and_approval_waits(
+    prepared_test_database: MigrationControl,
+) -> None:
+    engine = prepared_test_database.engine
+    for suffix, status in (
+        ("91006", RunStatus.WAITING_FOR_CUSTOMER_INFO),
+        ("91007", RunStatus.WAITING_FOR_APPROVAL),
+    ):
+        ticket_id, customer_id, _user_id, _display_id = _new_ticket(engine, suffix)
+        _new_run(engine, customer_id=customer_id, ticket_id=ticket_id, status=status)
+    executor = SequenceExecutor({"run_status": RunStatus.COMPLETED.value})
+    runner = _runner(engine, executor)
+    try:
+        assert runner.recover_unfinished() == 0
+        assert executor.calls == []
+    finally:
+        runner.close()
+
+
+def test_two_concurrent_recoveries_execute_a_run_only_once(
+    prepared_test_database: MigrationControl,
+) -> None:
+    engine = prepared_test_database.engine
+    ticket_id, customer_id, _user_id, _display_id = _new_ticket(engine, "91008")
+    run_id = _new_run(
+        engine,
+        customer_id=customer_id,
+        ticket_id=ticket_id,
+        status=RunStatus.RUNNING,
+    )
+    executor = BlockingExecutor({"run_status": "not_implemented_until_phase3"})
+    first_runner = _runner(engine, executor)
+    second_runner = _runner(engine, executor)
+    recoveries = ThreadPoolExecutor(max_workers=2)
+    try:
+        first = recoveries.submit(first_runner.recover_unfinished)
+        assert executor.started.wait(timeout=3)
+        second = recoveries.submit(second_runner.recover_unfinished)
+        first.result(timeout=3)
+        second.result(timeout=3)
+        assert executor.calls == 1
+        executor.release.set()
+        future = first_runner._get_future(run_id) or second_runner._get_future(run_id)
+        assert future is not None
+        future.result(timeout=3)
+    finally:
+        executor.release.set()
+        recoveries.shutdown(wait=True)
+        first_runner.close()
+        second_runner.close()
+
+
+def _checkpoint_handlers() -> dict[str, WorkflowHandler]:
+    from app.workflows.nodes.phase3_stubs import save_proposal_stub, wait_for_approval_stub
+    from app.workflows.nodes.wait_for_customer import wait_for_customer
+
+    def passthrough(_state: WorkflowState) -> dict[str, object]:
+        return {}
+
+    def ask(_state: WorkflowState) -> dict[str, object]:
+        return {"pending_question": "Please share one synthetic detail."}
+
+    def rules(state: WorkflowState) -> dict[str, object]:
+        return {
+            "eligibility_outcome": (
+                EligibilityOutcome.INELIGIBLE
+                if state.get("customer_reply")
+                else EligibilityOutcome.NEEDS_INFORMATION
+            )
+        }
+
+    return {
+        "load_context": passthrough,
+        "classify": passthrough,
+        "gather_facts": passthrough,
+        "retrieve_policy": passthrough,
+        "run_rules": rules,
+        "ask_customer": ask,
+        "wait_for_customer": wait_for_customer,
+        "answer_only": passthrough,
+        "escalate": passthrough,
+        "draft_proposal": passthrough,
+        "validate_proposal": passthrough,
+        "save_proposal": save_proposal_stub,
+        "wait_for_approval": wait_for_approval_stub,
+        "finish": passthrough,
+    }
+
+
+def test_runner_resume_survives_executor_and_saver_recreation(
+    prepared_test_database: MigrationControl,
+) -> None:
+    control = prepared_test_database
+    ticket_id, customer_id, user_id, display_id = _new_ticket(control.engine, "91009")
+    handlers = _checkpoint_handlers()
+    first_runner = _runner(
+        control.engine,
+        PostgresWorkflowExecutor(control.database_url, handlers, 25),
+    )
+    try:
+        with Session(control.engine) as session:
+            paused = first_runner.start(
+                session,
+                customer_id=customer_id,
+                authenticated_user_id=user_id,
+                ticket_display_id=display_id,
+            )
+        assert paused.run.status is RunStatus.WAITING_FOR_CUSTOMER_INFO
+    finally:
+        first_runner.close()
+
+    # A new executor and saver prove the thread id and interrupted state came from PostgreSQL.
+    second_runner = _runner(
+        control.engine,
+        PostgresWorkflowExecutor(control.database_url, handlers, 25),
+    )
+    try:
+        with Session(control.engine) as session:
+            resumed = second_runner.resume(
+                session,
+                customer_id=customer_id,
+                authenticated_user_id=user_id,
+                ticket_display_id=display_id,
+                run_id=paused.run.run_id,
+                customer_reply="A synthetic detail",
+            )
+        ticket, run = _ticket_and_run(control.engine, ticket_id, paused.run.run_id)
+        assert resumed.run.status is RunStatus.COMPLETED
+        assert run.thread_id == str(paused.run.run_id)
+        assert ticket.status == TicketStatus.NOT_ELIGIBLE.value
+        with open_postgres_checkpointer(control.database_url) as saver:
+            assert saver is not None
+    finally:
+        second_runner.close()

@@ -7,21 +7,24 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import (
     get_app_settings,
     get_clock,
     get_db_session,
     get_signed_in_customer_id,
+    get_workflow_runner,
     require_customer,
 )
 from app.api.errors import ApiError, openapi_error_responses
 from app.config import Settings
-from app.db.models.models import TicketEvidence
+from app.db.models.models import TicketEvidence, User
 from app.domain.clock import Clock
 from app.domain.enums import EvidenceKind
 from app.schemas.evidence import EvidenceListItem, EvidenceListResponse, EvidenceResponse
 from app.services import evidence_service
+from app.workflows.runner import WorkflowRunner
 
 EVIDENCE_UNAVAILABLE_MESSAGE = "Evidence upload is not available right now."
 
@@ -99,6 +102,8 @@ def build_evidence_router() -> APIRouter:
         request: Request,
         session: Session = Depends(get_db_session),
         customer_id: UUID = Depends(get_signed_in_customer_id),
+        current_user: User = Depends(require_customer),
+        workflow_runner: WorkflowRunner | None = Depends(get_workflow_runner),
         settings: Settings = Depends(get_app_settings),
         clock: Clock = Depends(get_clock),
     ) -> EvidenceResponse:
@@ -121,6 +126,14 @@ def build_evidence_router() -> APIRouter:
                 "EVIDENCE_UNAVAILABLE",
                 EVIDENCE_UNAVAILABLE_MESSAGE,
             ) from error
+        if workflow_runner is not None:
+            await run_in_threadpool(
+                workflow_runner.resume_waiting_for_ticket_in_new_session,
+                customer_id=customer_id,
+                authenticated_user_id=current_user.id,
+                ticket_display_id=ticket_id,
+                customer_reply=None,
+            )
         return _evidence_response(evidence)
 
     @router.get(

@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from functools import lru_cache
+from typing import TYPE_CHECKING
 from uuid import UUID
 
-from fastapi import Cookie, Depends, status
+from fastapi import Cookie, Depends, Request, status
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.errors import ApiError
@@ -18,6 +19,9 @@ from app.domain.clock import Clock, SystemClock
 from app.domain.enums import Role
 from app.services.auth_service import AUTH_COOKIE_NAME, InvalidAuthTokenError, decode_access_token
 from app.services.ownership import CustomerProfileMissingError, customer_for_user
+
+if TYPE_CHECKING:
+    from app.workflows.runner import WorkflowRunner
 
 
 @lru_cache(maxsize=1)
@@ -41,6 +45,11 @@ def get_app_settings() -> Settings:
 def get_clock() -> Clock:
     """Provide the system clock; tests can replace it with a fixed clock."""
     return SystemClock()
+
+
+def get_workflow_runner(request: Request) -> WorkflowRunner | None:
+    """Read the injected workflow runner without importing node composition here."""
+    return getattr(request.app.state, "workflow_runner", None)
 
 
 def get_current_user(

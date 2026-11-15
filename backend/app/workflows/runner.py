@@ -1,0 +1,456 @@
+"""Durable start, resume and recovery around an injected LangGraph executor."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Mapping
+from concurrent.futures import Future, ThreadPoolExecutor, TimeoutError
+from dataclasses import dataclass
+from threading import Lock
+from typing import Protocol
+from uuid import UUID, uuid4
+
+from langgraph.types import Command
+from sqlalchemy import Engine, text
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.config import Settings
+from app.db.models.models import Ticket
+from app.domain.clock import Clock
+from app.domain.enums import RunStatus, TicketStatus
+from app.services import run_service
+from app.services.run_service import RunStatusView
+from app.services.ticket_service import change_ticket_status
+from app.workflows.checkpointer import open_postgres_checkpointer
+from app.workflows.graph import (
+    WorkflowHandler,
+    WorkflowStepLimitExceeded,
+    build_workflow_graph,
+    invoke_workflow,
+)
+from app.workflows.state import WorkflowState
+
+logger = logging.getLogger(__name__)
+RECOVERY_BATCH_SIZE = 100
+_PHASE3_STUB_STATUS = "not_implemented_until_phase3"
+
+
+class WorkflowExecutor(Protocol):
+    """An injected graph executor owns node wiring and checkpointed invocation."""
+
+    def invoke(
+        self, state: WorkflowState | Command[object], *, run_id: str
+    ) -> WorkflowState | WorkflowStepLimitExceeded: ...
+
+
+class PostgresWorkflowExecutor:
+    """Open the app-owned LangGraph schema for each durable graph invocation."""
+
+    def __init__(
+        self,
+        database_url: str,
+        handlers: Mapping[str, WorkflowHandler],
+        max_workflow_steps: int,
+    ) -> None:
+        self.database_url = database_url
+        self.handlers = dict(handlers)
+        self.max_workflow_steps = max_workflow_steps
+
+    def invoke(
+        self, state: WorkflowState | Command[object], *, run_id: str
+    ) -> WorkflowState | WorkflowStepLimitExceeded:
+        with open_postgres_checkpointer(self.database_url) as saver:
+            saver.setup()
+            graph = build_workflow_graph(
+                self.handlers,
+                checkpointer=saver,
+                max_workflow_steps=self.max_workflow_steps,
+            )
+            return invoke_workflow(graph, state, run_id=run_id)
+
+
+@dataclass(frozen=True)
+class StartRunResult:
+    run: RunStatusView
+    completed_within_request: bool
+
+
+class RunNotResumableError(ValueError):
+    """The requested run does not belong to this ticket or is not awaiting input."""
+
+
+class WorkflowRunner:
+    """Coordinate run rows without putting run decisions in the HTTP router."""
+
+    def __init__(
+        self,
+        *,
+        engine: Engine,
+        session_factory: sessionmaker[Session],
+        executor: WorkflowExecutor,
+        clock: Clock,
+        max_request_time_seconds: float,
+        pool: ThreadPoolExecutor | None = None,
+    ) -> None:
+        if max_request_time_seconds <= 0:
+            raise ValueError("max_request_time_seconds must be positive")
+        self.engine = engine
+        self.session_factory = session_factory
+        self.executor = executor
+        self.clock = clock
+        self.max_request_time_seconds = max_request_time_seconds
+        self._pool = pool or ThreadPoolExecutor(max_workers=4, thread_name_prefix="workflow-run")
+        self._owns_pool = pool is None
+        self._futures: dict[UUID, Future[None]] = {}
+        self._futures_lock = Lock()
+
+    @classmethod
+    def from_settings(
+        cls,
+        *,
+        settings: Settings,
+        engine: Engine,
+        session_factory: sessionmaker[Session],
+        executor: WorkflowExecutor,
+        clock: Clock,
+        pool: ThreadPoolExecutor | None = None,
+    ) -> WorkflowRunner:
+        """Apply the named request-wait limit at the composition boundary."""
+        return cls(
+            engine=engine,
+            session_factory=session_factory,
+            executor=executor,
+            clock=clock,
+            max_request_time_seconds=settings.workflow_max_request_time_seconds,
+            pool=pool,
+        )
+
+    def start(
+        self,
+        session: Session,
+        *,
+        customer_id: UUID,
+        authenticated_user_id: UUID,
+        ticket_display_id: str,
+    ) -> StartRunResult:
+        """Create or reuse one active owned run and wait only for the configured time."""
+        run_id = uuid4()
+        ticket, state = run_service.owned_ticket_context(
+            session,
+            customer_id,
+            authenticated_user_id,
+            ticket_display_id,
+            run_id,
+        )
+        now = run_service.checked_clock(self.clock)
+        run, ticket, created = run_service.create_or_get_active_run(
+            session, customer_id, ticket_display_id, run_id, now
+        )
+        if created:
+            state["run_id"] = str(run.id)
+            self._submit(run.id, state, mode="start")
+        future = self._get_future(run.id)
+        if future is not None:
+            try:
+                future.result(timeout=self.max_request_time_seconds)
+            except TimeoutError:
+                pass
+        session.rollback()
+        current = run_service.run_status_for_customer(session, customer_id, run.id)
+        return StartRunResult(current, future is not None and future.done())
+
+    def resume(
+        self,
+        session: Session,
+        *,
+        customer_id: UUID,
+        authenticated_user_id: UUID,
+        ticket_display_id: str,
+        run_id: UUID,
+        customer_reply: str | None,
+    ) -> StartRunResult:
+        """Resume only the same owned ticket's run when it waits for customer input."""
+        ticket, state = run_service.owned_ticket_context(
+            session,
+            customer_id,
+            authenticated_user_id,
+            ticket_display_id,
+            run_id,
+        )
+        session.rollback()
+        with session.begin():
+            owned = run_service.lock_run_for_customer(session, customer_id, run_id)
+            if (
+                owned is None
+                or owned[1].display_id != ticket_display_id
+                or RunStatus(owned[0].status) is not RunStatus.WAITING_FOR_CUSTOMER_INFO
+            ):
+                raise RunNotResumableError
+            run_service.transition_run(
+                session,
+                owned[0],
+                RunStatus.RUNNING,
+                run_service.checked_clock(self.clock),
+            )
+            if TicketStatus(owned[1].status) is TicketStatus.NEEDS_INFORMATION:
+                change_ticket_status(
+                    session,
+                    owned[1].id,
+                    TicketStatus.NEEDS_INFORMATION,
+                    TicketStatus.INVESTIGATING,
+                    run_service.checked_clock(self.clock),
+                )
+        state["run_id"] = str(run_id)
+        session.rollback()
+        future = self._submit(run_id, state, mode="resume", customer_reply=customer_reply)
+        try:
+            future.result(timeout=self.max_request_time_seconds)
+        except TimeoutError:
+            pass
+        session.rollback()
+        current = run_service.run_status_for_customer(session, customer_id, run_id)
+        return StartRunResult(current, future.done())
+
+    def resume_waiting_for_ticket(
+        self,
+        session: Session,
+        *,
+        customer_id: UUID,
+        authenticated_user_id: UUID,
+        ticket_display_id: str,
+        customer_reply: str | None,
+    ) -> StartRunResult | None:
+        """Resume only the owned ticket's current customer-information wait."""
+        run = run_service.waiting_run_for_ticket(session, customer_id, ticket_display_id)
+        if run is None:
+            return None
+        run_id = run.id
+        session.rollback()
+        return self.resume(
+            session,
+            customer_id=customer_id,
+            authenticated_user_id=authenticated_user_id,
+            ticket_display_id=ticket_display_id,
+            run_id=run_id,
+            customer_reply=customer_reply,
+        )
+
+    def resume_waiting_for_ticket_in_new_session(
+        self,
+        *,
+        customer_id: UUID,
+        authenticated_user_id: UUID,
+        ticket_display_id: str,
+        customer_reply: str | None,
+    ) -> StartRunResult | None:
+        """Open a worker-owned session for callers running in an async endpoint."""
+        with self.session_factory() as session:
+            return self.resume_waiting_for_ticket(
+                session,
+                customer_id=customer_id,
+                authenticated_user_id=authenticated_user_id,
+                ticket_display_id=ticket_display_id,
+                customer_reply=customer_reply,
+            )
+
+    def recover_unfinished(self) -> int:
+        """Submit interrupted accepted/running work; waiting runs are intentionally skipped."""
+        with self.session_factory() as session:
+            run_ids = run_service.recoverable_run_ids(session, RECOVERY_BATCH_SIZE)
+            session.rollback()
+        submitted = 0
+        for run_id in run_ids:
+            with self.session_factory() as session:
+                run = run_service.run_by_id(session, run_id)
+                if run is None or RunStatus(run.status) not in {
+                    RunStatus.ACCEPTED,
+                    RunStatus.RUNNING,
+                }:
+                    continue
+                context = run_service.run_context_for_recovery(session, run)
+                if context is None:
+                    continue
+                state, _ticket = context
+            self._submit(run_id, state, mode="recover")
+            submitted += 1
+        return submitted
+
+    def close(self) -> None:
+        """Stop accepting work and wait for active runs when the app shuts down."""
+        if self._owns_pool:
+            self._pool.shutdown(wait=True, cancel_futures=False)
+
+    def _submit(
+        self,
+        run_id: UUID,
+        state: WorkflowState,
+        *,
+        mode: str,
+        customer_reply: str | None = None,
+    ) -> Future[None]:
+        with self._futures_lock:
+            existing = self._futures.get(run_id)
+            if existing is not None and not existing.done():
+                return existing
+            future = self._pool.submit(self._execute, run_id, state, mode, customer_reply)
+            self._futures[run_id] = future
+            return future
+
+    def _get_future(self, run_id: UUID) -> Future[None] | None:
+        with self._futures_lock:
+            return self._futures.get(run_id)
+
+    def _execute(
+        self,
+        run_id: UUID,
+        state: WorkflowState,
+        mode: str,
+        customer_reply: str | None,
+    ) -> None:
+        with self.engine.connect() as claim:
+            claimed = bool(
+                claim.execute(
+                    text(
+                    "SELECT pg_try_advisory_lock(hashtextextended(:run_id, 0))"
+                    ),
+                    {"run_id": str(run_id)},
+                ).scalar_one()
+            )
+            claim.commit()
+            if not claimed:
+                return
+            try:
+                self._execute_claimed(run_id, state, mode, customer_reply)
+            finally:
+                claim.execute(
+                    text(
+                        "SELECT pg_advisory_unlock(hashtextextended(:run_id, 0))"
+                    ),
+                    {"run_id": str(run_id)},
+                )
+                claim.commit()
+
+    def _execute_claimed(
+        self,
+        run_id: UUID,
+        state: WorkflowState,
+        mode: str,
+        customer_reply: str | None,
+    ) -> None:
+        with self.session_factory() as session:
+            run = run_service.run_by_id(session, run_id, lock=True)
+            if run is None or RunStatus(run.status) in {
+                RunStatus.WAITING_FOR_CUSTOMER_INFO,
+                RunStatus.WAITING_FOR_APPROVAL,
+                RunStatus.AWAITING_RECONCILIATION,
+                RunStatus.COMPLETED,
+                RunStatus.FAILED,
+                RunStatus.ESCALATED,
+            }:
+                session.rollback()
+                return
+            if RunStatus(run.status) is RunStatus.ACCEPTED:
+                run_service.transition_run(
+                    session, run, RunStatus.RUNNING, run_service.checked_clock(self.clock)
+                )
+            session.commit()
+
+        invocation: WorkflowState | Command[object]
+        if mode == "resume":
+            invocation = Command(resume=customer_reply)
+        elif mode == "recover":
+            invocation = Command()
+        else:
+            invocation = state
+
+        try:
+            result = self.executor.invoke(invocation, run_id=str(run_id))
+            if isinstance(result, WorkflowStepLimitExceeded):
+                state_result = result.workflow_state
+                failure_reason = result.stop_reason
+            else:
+                state_result = result
+                failure_reason = None
+            self._save_result(run_id, state_result, failure_reason)
+        except Exception as error:
+            candidate = getattr(error, "reason_code", "WORKFLOW_EXECUTION_FAILED")
+            reason = (
+                candidate
+                if isinstance(candidate, str)
+                and candidate.isascii()
+                and candidate.replace("_", "").isalnum()
+                and candidate.isupper()
+                else "WORKFLOW_EXECUTION_FAILED"
+            )
+            logger.warning("Workflow run failed safely; reason_code=%s", reason)
+            self._save_result(run_id, state, str(reason))
+
+    def _save_result(
+        self,
+        run_id: UUID,
+        state: WorkflowState,
+        failure_reason: str | None,
+    ) -> None:
+        now = run_service.checked_clock(self.clock)
+        with self.session_factory.begin() as session:
+            run = run_service.run_by_id(session, run_id, lock=True)
+            if run is None or RunStatus(run.status) is not RunStatus.RUNNING:
+                return
+            ticket = session.get(Ticket, run.ticket_id, with_for_update=True)
+            if ticket is None:
+                run_service.transition_run(
+                    session,
+                    run,
+                    RunStatus.FAILED,
+                    now,
+                    metrics={"failure_reason": "RUN_TICKET_MISSING"},
+                    completed=True,
+                )
+                return
+            if failure_reason is not None:
+                next_status = RunStatus.FAILED
+                metrics: dict[str, object] = {"failure_reason": failure_reason}
+            else:
+                next_status, metrics = _map_final_status(state)
+                if next_status is not RunStatus.FAILED:
+                    run_service.apply_ticket_status_from_workflow(session, ticket, state, now)
+            run_service.transition_run(
+                session,
+                run,
+                next_status,
+                now,
+                metrics=_safe_metrics(state, metrics),
+                completed=next_status
+                in {RunStatus.COMPLETED, RunStatus.FAILED, RunStatus.ESCALATED},
+            )
+
+
+def _map_final_status(state: WorkflowState) -> tuple[RunStatus, dict[str, object]]:
+    raw_status = state.get("run_status")
+    if state.get("__interrupt__"):
+        return RunStatus.WAITING_FOR_CUSTOMER_INFO, {}
+    if raw_status == _PHASE3_STUB_STATUS:
+        # I keep the customer-facing ticket investigating until an approval row exists.
+        return RunStatus.WAITING_FOR_APPROVAL, {"phase3_stub": True}
+    if raw_status == RunStatus.WAITING_FOR_CUSTOMER_INFO.value:
+        return RunStatus.WAITING_FOR_CUSTOMER_INFO, {}
+    if raw_status == RunStatus.WAITING_FOR_APPROVAL.value:
+        return RunStatus.WAITING_FOR_APPROVAL, {}
+    if raw_status == RunStatus.ESCALATED.value:
+        return RunStatus.ESCALATED, {}
+    if raw_status == RunStatus.FAILED.value:
+        return RunStatus.FAILED, {"failure_reason": "WORKFLOW_REPORTED_FAILURE"}
+    if raw_status == RunStatus.COMPLETED.value:
+        return RunStatus.COMPLETED, {}
+    return RunStatus.FAILED, {"failure_reason": "WORKFLOW_STATUS_MISSING_OR_INVALID"}
+
+
+def _safe_metrics(
+    state: WorkflowState, extra: dict[str, object]
+) -> dict[str, object]:
+    safe: dict[str, object] = dict(extra)
+    for key in ("step_count", "model_call_count"):
+        value = state.get(key)
+        if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+            safe[key] = value
+    return safe

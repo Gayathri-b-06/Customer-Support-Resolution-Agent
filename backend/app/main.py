@@ -1,5 +1,8 @@
 """Backend application factory."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -17,13 +20,29 @@ from app.api.routers.evidence import build_evidence_router
 from app.api.routers.health import build_health_router
 from app.api.routers.messages import build_messages_router
 from app.api.routers.orders import build_orders_router
+from app.api.routers.runs import build_runs_router
 from app.api.routers.tickets import build_tickets_router
 from app.services.health_service import HealthChecker, check_dependencies
 from app.services.ownership import NotFoundError
+from app.workflows.runner import WorkflowRunner
 
 
-def create_app(health_checker: HealthChecker = check_dependencies) -> FastAPI:
-    app = FastAPI(title="Customer Support Resolution Agent")
+def create_app(
+    health_checker: HealthChecker = check_dependencies,
+    workflow_runner: WorkflowRunner | None = None,
+) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        if workflow_runner is not None:
+            workflow_runner.recover_unfinished()
+        try:
+            yield
+        finally:
+            if workflow_runner is not None:
+                workflow_runner.close()
+
+    app = FastAPI(title="Customer Support Resolution Agent", lifespan=lifespan)
+    app.state.workflow_runner = workflow_runner
     app.add_exception_handler(ApiError, api_error_handler)
     app.add_exception_handler(NotFoundError, not_found_error_handler)
     app.add_exception_handler(StarletteHTTPException, http_error_handler)
@@ -35,6 +54,7 @@ def create_app(health_checker: HealthChecker = check_dependencies) -> FastAPI:
     app.include_router(build_tickets_router())
     app.include_router(build_messages_router())
     app.include_router(build_evidence_router())
+    app.include_router(build_runs_router())
     return app
 
 

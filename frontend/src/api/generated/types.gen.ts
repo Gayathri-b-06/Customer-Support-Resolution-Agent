@@ -324,6 +324,27 @@ export type OrderResponse = {
 };
 
 /**
+ * RunStatus
+ */
+export type RunStatus = 'accepted' | 'running' | 'waiting_for_approval' | 'waiting_for_customer_info' | 'completed' | 'failed' | 'awaiting_reconciliation' | 'escalated';
+
+/**
+ * RunStatusResponse
+ */
+export type RunStatusResponse = {
+    /**
+     * Run Id
+     */
+    run_id: string;
+    status: RunStatus;
+    /**
+     * Ticket Display Id
+     */
+    ticket_display_id: string;
+    ticket_status: TicketStatus;
+};
+
+/**
  * TicketCreateRequest
  */
 export type TicketCreateRequest = {
@@ -355,6 +376,11 @@ export type TicketCreateResponse = {
      * Order Id
      */
     order_id: string;
+    /**
+     * Run Id
+     */
+    run_id?: string | null;
+    run_status?: RunStatus | null;
     status: TicketStatus;
     /**
      * Status Text
@@ -676,6 +702,52 @@ export type GetOrderResponses = {
 };
 
 export type GetOrderResponse = GetOrderResponses[keyof GetOrderResponses];
+
+export type GetRunData = {
+    body?: never;
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: never;
+    url: '/runs/{run_id}';
+};
+
+export type GetRunErrors = {
+    /**
+     * Authentication is required or the supplied credentials are invalid.
+     */
+    401: ErrorResponse;
+    /**
+     * The signed-in role is not allowed to use this route.
+     */
+    403: ErrorResponse;
+    /**
+     * The requested record was not found or is not available to this user.
+     */
+    404: ErrorResponse;
+    /**
+     * Request validation failed.
+     */
+    422: ErrorResponse;
+    /**
+     * An unexpected server error occurred.
+     */
+    500: ErrorResponse;
+};
+
+export type GetRunError = GetRunErrors[keyof GetRunErrors];
+
+export type GetRunResponses = {
+    /**
+     * Successful Response
+     */
+    200: RunStatusResponse;
+};
+
+export type GetRunResponse = GetRunResponses[keyof GetRunResponses];
 
 export type ListTicketsData = {
     body?: never;

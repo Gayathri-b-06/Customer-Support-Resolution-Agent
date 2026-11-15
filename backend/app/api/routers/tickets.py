@@ -5,9 +5,15 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_clock, get_db_session, get_signed_in_customer_id, require_customer
+from app.api.deps import (
+    get_clock,
+    get_db_session,
+    get_signed_in_customer_id,
+    get_workflow_runner,
+    require_customer,
+)
 from app.api.errors import openapi_error_responses
-from app.db.models.models import Ticket
+from app.db.models.models import Ticket, User
 from app.domain.clock import Clock
 from app.domain.enums import EvidenceKind, TicketStatus
 from app.domain.status_messages import StatusMessageError
@@ -20,6 +26,7 @@ from app.schemas.tickets import (
     TicketListResponse,
 )
 from app.services import ticket_service
+from app.workflows.runner import WorkflowRunner
 
 
 def build_tickets_router() -> APIRouter:
@@ -65,6 +72,7 @@ def build_tickets_router() -> APIRouter:
         "",
         operation_id="createTicket",
         response_model=TicketCreateResponse,
+        response_model_exclude_none=True,
         status_code=status.HTTP_201_CREATED,
         responses=openapi_error_responses(401, 403, 404, 422, 500, 503),
     )
@@ -72,7 +80,9 @@ def build_tickets_router() -> APIRouter:
         body: TicketCreateRequest,
         session: Session = Depends(get_db_session),
         customer_id: UUID = Depends(get_signed_in_customer_id),
+        current_user: User = Depends(require_customer),
         clock: Clock = Depends(get_clock),
+        workflow_runner: WorkflowRunner | None = Depends(get_workflow_runner),
     ) -> TicketCreateResponse:
         ticket, order_display_id = ticket_service.create_ticket(
             session,
@@ -82,6 +92,20 @@ def build_tickets_router() -> APIRouter:
             body.message,
             clock,
         )
+        run_id = None
+        run_status = None
+        if workflow_runner is not None:
+            started = workflow_runner.start(
+                session,
+                customer_id=customer_id,
+                authenticated_user_id=current_user.id,
+                ticket_display_id=ticket.display_id,
+            )
+            run_id = started.run.run_id
+            run_status = started.run.status
+            ticket, _order_display_id, _counts = ticket_service.get_ticket(
+                session, customer_id, ticket.display_id
+            )
         return TicketCreateResponse(
             display_id=ticket.display_id,
             category=ticket.category,  # type: ignore[arg-type]
@@ -91,6 +115,8 @@ def build_tickets_router() -> APIRouter:
             order_id=order_display_id,
             created_at=ticket.created_at,
             updated_at=ticket.updated_at,
+            run_id=run_id,
+            run_status=run_status,
         )
 
     @router.get(

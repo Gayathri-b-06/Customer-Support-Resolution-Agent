@@ -27,6 +27,12 @@ def test_only_ticket_service_functions_write_ticket_status() -> None:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
         )
         for function in functions:
+            workflow_run_parameters = {
+                argument.arg
+                for argument in function.args.args
+                if isinstance(argument.annotation, ast.Name)
+                and argument.annotation.id == "WorkflowRun"
+            }
             for node in ast.walk(function):
                 assignment_targets: list[ast.expr] = []
                 if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
@@ -38,6 +44,13 @@ def test_only_ticket_service_functions_write_ticket_status() -> None:
                     isinstance(target, ast.Attribute)
                     and target.attr == "status"
                     and isinstance(target.ctx, ast.Store)
+                    and not (
+                        isinstance(target.value, ast.Name)
+                        and (
+                            target.value.id == "self"
+                            or target.value.id in workflow_run_parameters
+                        )
+                    )
                     for target in assignment_targets
                 ):
                     observed.add((relative_path, function.name, "assignment"))

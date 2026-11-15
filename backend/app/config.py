@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     nvidia_api_key: SecretStr | None = None
     embedding_model: str | None = None
     max_workflow_steps: PositiveInteger = 25
+    workflow_max_request_time_seconds: PositiveInteger = 10
     max_model_calls_per_run: PositiveInteger = 8
     max_agent_tool_rounds: Annotated[int, Field(ge=1, le=MAX_AGENT_TOOL_ROUNDS)] = (
         MAX_AGENT_TOOL_ROUNDS

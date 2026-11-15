@@ -5,9 +5,15 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_clock, get_db_session, get_signed_in_customer_id, require_customer
+from app.api.deps import (
+    get_clock,
+    get_db_session,
+    get_signed_in_customer_id,
+    get_workflow_runner,
+    require_customer,
+)
 from app.api.errors import openapi_error_responses
-from app.db.models.models import Message
+from app.db.models.models import Message, User
 from app.domain.clock import Clock
 from app.schemas.messages import (
     CustomerMessageCreateRequest,
@@ -15,6 +21,7 @@ from app.schemas.messages import (
     MessageResponse,
 )
 from app.services import message_service
+from app.workflows.runner import WorkflowRunner
 
 
 def build_messages_router() -> APIRouter:
@@ -58,11 +65,21 @@ def build_messages_router() -> APIRouter:
         request: CustomerMessageCreateRequest,
         session: Session = Depends(get_db_session),
         customer_id: UUID = Depends(get_signed_in_customer_id),
+        current_user: User = Depends(require_customer),
+        workflow_runner: WorkflowRunner | None = Depends(get_workflow_runner),
         clock: Clock = Depends(get_clock),
     ) -> MessageResponse:
         message = message_service.post_customer_message(
             session, customer_id, ticket_id, request.body, clock
         )
+        if workflow_runner is not None:
+            workflow_runner.resume_waiting_for_ticket(
+                session,
+                customer_id=customer_id,
+                authenticated_user_id=current_user.id,
+                ticket_display_id=ticket_id,
+                customer_reply=message.body,
+            )
         return _message_response(message)
 
     return router
