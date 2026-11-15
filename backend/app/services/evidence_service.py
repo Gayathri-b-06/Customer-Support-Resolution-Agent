@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from app.db.models.models import Ticket, TicketEvidence
 from app.db.repositories import eligibility_repository, evidence_repository, message_repository
 from app.domain.clock import Clock
-from app.domain.enums import ComplaintCategory, EvidenceKind
+from app.domain.enums import ComplaintCategory, EligibilityOutcome, EvidenceKind
 from app.services.message_service import add_evidence_system_message_in_transaction
 from app.services.ownership import (
     NotFoundError,
@@ -49,6 +49,7 @@ MAX_ORIGINAL_NAME_CHARACTERS = 255
 JPEG_PREFIX = b"\xff\xd8\xff"
 PNG_PREFIX = b"\x89PNG\r\n\x1a\n"
 STORAGE_KEY_PATTERN = re.compile(r"^[0-9a-f]{32}$")
+DAMAGE_DESCRIPTION_MINIMUM_CHARACTERS = 20
 
 
 class EvidenceUploadRejected(Exception):
@@ -95,6 +96,44 @@ def list_customer_evidence(
     """Use the shared ownership guard before listing evidence metadata."""
     ticket = ticket_for_customer(session, customer_id, ticket_display_id)
     return evidence_repository.list_metadata_for_ticket(session, ticket.id, limit, offset)
+
+
+def capture_damage_description_from_message(
+    session: Session,
+    customer_id: UUID,
+    ticket_display_id: str,
+    source_message_id: UUID,
+) -> EligibilityOutcome | None:
+    """Save adequate customer text as evidence without interpreting its contents."""
+    ticket = ticket_for_customer(session, customer_id, ticket_display_id)
+    if ComplaintCategory(ticket.category) is not ComplaintCategory.DAMAGED_ITEM:
+        raise ValueError("damage descriptions apply only to damaged-item tickets")
+    session.rollback()
+    with session.begin():
+        locked_ticket = evidence_repository.lock_customer_ticket_by_display_id(
+            session, ticket_display_id, customer_id
+        )
+        if locked_ticket is None:
+            raise NotFoundError
+        message = evidence_repository.customer_message_for_ticket(
+            session, locked_ticket.id, source_message_id
+        )
+        if message is None:
+            raise NotFoundError
+        trimmed_length = len(message.body.strip())
+        if trimmed_length < DAMAGE_DESCRIPTION_MINIMUM_CHARACTERS:
+            return EligibilityOutcome.NEEDS_INFORMATION
+
+        # I keep the original message as untrusted data and link the evidence row to its source.
+        evidence_repository.save_description_for_message(
+            session,
+            ticket_id=locked_ticket.id,
+            message=message,
+            storage_key=f"message-{message.id.hex}",
+            size_bytes=len(message.body.encode("utf-8")),
+            sha256=hashlib.sha256(message.body.encode("utf-8")).hexdigest(),
+        )
+    return None
 
 
 async def upload_customer_photo(

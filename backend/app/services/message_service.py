@@ -11,11 +11,17 @@ from app.db.models.models import Message
 from app.db.repositories import message_repository
 from app.domain.clock import Clock
 from app.domain.enums import MessageSenderRole
+from app.schemas.chat_cards import validate_card_payload
 from app.schemas.message_body import normalize_customer_message
 from app.schemas.messages import InternalMessageSender
+from app.services.chat_card_service import BuiltChatCard
 from app.services.ownership import NotFoundError, ticket_for_customer
 
 EVIDENCE_UPLOAD_SYSTEM_MESSAGE = "Photo evidence uploaded."
+
+
+class WorkflowCardConflictError(ValueError):
+    """A workflow tried to reuse a card key for different customer-visible content."""
 
 
 def list_customer_messages(
@@ -66,6 +72,7 @@ def add_internal_message(
 ) -> Message:
     """Save an agent or system message for trusted Phase 2 service callers."""
     normalized_body = normalize_customer_message(body)
+    normalized_card_type, normalized_payload = _validated_card(card_type, card_payload)
     session.rollback()
     return _save_message_and_advance_ticket(
         session,
@@ -74,9 +81,51 @@ def add_internal_message(
         sender_role=MessageSenderRole(sender_role),
         body=normalized_body,
         created_at=clock.now_utc(),
-        card_type=card_type,
-        card_payload=card_payload,
+        card_type=normalized_card_type,
+        card_payload=normalized_payload,
     )
+
+
+def add_agent_card_message(
+    session: Session,
+    ticket_id: UUID,
+    card: BuiltChatCard,
+    workflow_key: str,
+    clock: Clock,
+) -> Message:
+    """Persist a validated workflow card once, always as an agent message."""
+    if not workflow_key or len(workflow_key) > 200:
+        raise ValueError("workflow card key is invalid")
+    body = normalize_customer_message(card.body)
+    payload = validate_card_payload(card.card_type, card.payload)
+    session.rollback()
+    with session.begin():
+        message, inserted = message_repository.insert_workflow_card_message(
+            session,
+            ticket_id=ticket_id,
+            body=body,
+            card_type=card.card_type,
+            card_payload=payload,
+            workflow_key=workflow_key,
+            created_at=clock.now_utc(),
+        )
+        if not inserted:
+            if (
+                message.ticket_id != ticket_id
+                or message.sender_role != MessageSenderRole.AGENT.value
+                or message.body != body
+                or message.card_type != card.card_type
+                or message.card_payload != payload
+            ):
+                raise WorkflowCardConflictError(
+                    "workflow card key was already used for different content"
+                )
+            return message
+        if not message_repository.advance_ticket_updated_at(
+            session, ticket_id, message.created_at
+        ):
+            raise NotFoundError
+    return message
 
 
 def add_evidence_system_message_in_transaction(
@@ -127,3 +176,14 @@ def _save_message_and_advance_ticket(
         if not ticket_updated:
             raise NotFoundError
     return message
+
+
+def _validated_card(
+    card_type: str | None,
+    card_payload: dict[str, object] | None,
+) -> tuple[str | None, dict[str, object] | None]:
+    if card_type is None and card_payload is None:
+        return None, None
+    if card_type is None or card_payload is None:
+        raise ValueError("card type and payload must be supplied together")
+    return card_type, validate_card_payload(card_type, card_payload)

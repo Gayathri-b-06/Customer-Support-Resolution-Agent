@@ -180,6 +180,9 @@ class TicketEvidence(Base):
 
     id: Mapped[UUID] = _uuid_column()
     ticket_id: Mapped[UUID] = mapped_column(ForeignKey("app.tickets.id"), nullable=False)
+    source_message_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("app.messages.id")
+    )
     kind: Mapped[str] = mapped_column(Text, nullable=False)
     storage_key: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
     original_name: Mapped[str] = mapped_column(Text, nullable=False)
@@ -205,6 +208,7 @@ class Message(Base):
     card_type: Mapped[str | None] = mapped_column(Text)
     card_payload: Mapped[dict[str, object] | None] = mapped_column(JSONB)
     attachment_id: Mapped[UUID | None] = mapped_column(ForeignKey("app.ticket_evidence.id"))
+    workflow_key: Mapped[str | None] = mapped_column(Text, unique=True)
     created_at: Mapped[datetime] = _created_at_column()
 
 

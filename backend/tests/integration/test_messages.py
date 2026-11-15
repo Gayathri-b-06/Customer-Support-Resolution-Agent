@@ -456,7 +456,10 @@ def test_internal_agent_and_system_messages_are_saved_but_have_no_endpoint(
             "System card",
             FIXED_CLOCK,
             card_type="status_card",
-            card_payload={"status": "received"},
+            card_payload={
+                "ticket_status": "received",
+                "status_text": "Received",
+            },
         )
         assert agent_message.sender_role == "agent"
         assert system_message.sender_role == "system"

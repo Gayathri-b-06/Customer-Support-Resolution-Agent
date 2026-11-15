@@ -3,6 +3,8 @@
 from app.domain.enums import RefundOperationStatus, TicketStatus
 from app.domain.money import format_inr_paise
 
+DAMAGE_PHOTO_REQUEST_DETAIL = "Please upload a photo of the damage to continue."
+
 
 class StatusMessageError(ValueError):
     """Raised when verified state cannot produce an allowed customer status message."""
