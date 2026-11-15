@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import NoReturn
+from typing import NoReturn, Protocol
 from uuid import UUID
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -11,7 +11,6 @@ from sqlalchemy.orm import Session
 from app.clients.embedding_client import EmbeddingProvider
 from app.clients.errors import ProviderClientError
 from app.clients.models import TrackingResult
-from app.clients.shipping_client import ShippingClient
 from app.db.models.models import Message, Order, OrderItem, RefundOperation, Return, Ticket
 from app.db.repositories import eligibility_repository, message_repository, order_repository
 from app.domain.clock import Clock, business_date_from_utc
@@ -40,13 +39,17 @@ class AgentToolServiceError(Exception):
         self.retryable = retryable
 
 
+class ShippingProvider(Protocol):
+    def get_tracking(self, display_id: str) -> TrackingResult: ...
+
+
 class AgentToolServices:
     """Apply ownership and business-service rules before any tool returns data."""
 
     def __init__(
         self,
         session: Session,
-        shipping_client: ShippingClient,
+        shipping_client: ShippingProvider,
         embedding_client: EmbeddingProvider,
         clock: Clock,
     ) -> None:

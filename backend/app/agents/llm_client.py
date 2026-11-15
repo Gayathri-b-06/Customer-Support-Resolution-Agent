@@ -28,6 +28,11 @@ logger = logging.getLogger(__name__)
 ModelT = TypeVar("ModelT", bound=BaseModel)
 
 
+def create_groq_transport() -> httpx.BaseTransport:
+    """Build the only outbound HTTP transport needed by the approved Groq client."""
+    return httpx.HTTPTransport(trust_env=False)
+
+
 class LLMClientError(Exception):
     """A sanitized, typed model-call failure."""
 

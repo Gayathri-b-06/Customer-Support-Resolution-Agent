@@ -12,6 +12,7 @@ from pydantic import SecretStr
 from sqlalchemy import Engine, func, inspect, select
 from sqlalchemy.orm import Session
 
+from alembic import command
 from app.api.deps import get_app_settings, get_db_session
 from app.config import Settings
 from app.db.models.models import Customer, Message, Order, Ticket, TicketEvidence, User
@@ -75,9 +76,7 @@ def _client(engine: Engine) -> TestClient:
     return TestClient(app)
 
 
-def _seeded_customer(
-    session: Session, email: str
-) -> tuple[User, Customer]:
+def _seeded_customer(session: Session, email: str) -> tuple[User, Customer]:
     user = session.scalar(select(User).where(User.email == email))
     assert user is not None
     customer = session.scalar(select(Customer).where(Customer.user_id == user.id))
@@ -152,9 +151,7 @@ def test_agent_cards_are_validated_saved_once_and_readable_only_by_owner(
         assert owner_login.status_code == 200
         own = client.get("/tickets/TKT-102/messages")
         assert own.status_code == 200
-        saved = [
-            item for item in own.json()["items"] if item["id"] == str(first_message_id)
-        ]
+        saved = [item for item in own.json()["items"] if item["id"] == str(first_message_id)]
         assert len(saved) == 1
         assert saved[0]["card_payload"]["amount_minor"] == 249900
         client.post("/auth/logout")
@@ -280,12 +277,10 @@ def test_migration_adds_source_message_and_workflow_card_keys(
     prepared_card_database: MigrationControl,
 ) -> None:
     inspector = inspect(prepared_card_database.engine)
-    evidence_columns = {column["name"]: column for column in inspector.get_columns(
-        "ticket_evidence", schema="app"
-    )}
-    message_columns = {column["name"] for column in inspector.get_columns(
-        "messages", schema="app"
-    )}
+    evidence_columns = {
+        column["name"]: column for column in inspector.get_columns("ticket_evidence", schema="app")
+    }
+    message_columns = {column["name"] for column in inspector.get_columns("messages", schema="app")}
     assert evidence_columns["source_message_id"]["nullable"] is True
     assert "workflow_key" in message_columns
     assert any(
@@ -293,6 +288,31 @@ def test_migration_adds_source_message_and_workflow_card_keys(
         and foreign_key["referred_table"] == "messages"
         for foreign_key in inspector.get_foreign_keys("ticket_evidence", schema="app")
     )
+
+
+def test_card_migration_downgrade_removes_only_its_added_columns_and_reupgrades(
+    prepared_card_database: MigrationControl,
+) -> None:
+    control = prepared_card_database
+    command.downgrade(control.alembic_config, "20261114_01")
+    downgraded = inspect(control.engine)
+    evidence_columns = {
+        column["name"] for column in downgraded.get_columns("ticket_evidence", schema="app")
+    }
+    message_columns = {
+        column["name"] for column in downgraded.get_columns("messages", schema="app")
+    }
+    assert "source_message_id" not in evidence_columns
+    assert "workflow_key" not in message_columns
+
+    command.upgrade(control.alembic_config, "head")
+    upgraded = inspect(control.engine)
+    assert "source_message_id" in {
+        column["name"] for column in upgraded.get_columns("ticket_evidence", schema="app")
+    }
+    assert "workflow_key" in {
+        column["name"] for column in upgraded.get_columns("messages", schema="app")
+    }
 
 
 def test_owner_is_resolved_from_database_not_card_payload(

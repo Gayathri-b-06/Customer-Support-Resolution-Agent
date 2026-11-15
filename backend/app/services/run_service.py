@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.db.models.models import Ticket, WorkflowRun
 from app.db.repositories import customer_repository
 from app.db.repositories import workflow_run_repository as repository
-from app.domain.clock import Clock
+from app.domain.clock import Clock, business_date_from_utc
 from app.domain.enums import ComplaintCategory, RunStatus, TicketStatus
 from app.domain.state_machines import transition_run_status
 from app.services.ownership import NotFoundError, order_for_customer_context, ticket_for_customer
@@ -45,16 +45,14 @@ def owned_ticket_context(
         "customer_id": str(customer_id),
         "ticket_id": str(ticket.id),
         "order_id": str(order.id),
-        "policy_date": order.purchased_at.date().isoformat(),
+        "policy_date": business_date_from_utc(order.purchased_at).isoformat(),
         "complaint_category": ComplaintCategory(ticket.category),
         "step_count": 0,
         "model_call_count": 0,
     }
 
 
-def run_status_for_customer(
-    session: Session, customer_id: UUID, run_id: UUID
-) -> RunStatusView:
+def run_status_for_customer(session: Session, customer_id: UUID, run_id: UUID) -> RunStatusView:
     """Return a run only when its ticket belongs to the signed-in customer."""
     owned = repository.get_for_customer(session, run_id, customer_id)
     if owned is None:
@@ -132,13 +130,11 @@ def run_context_for_recovery(
         "customer_id": str(ticket.customer_id),
         "ticket_id": str(ticket.id),
         "order_id": str(order.id),
-        "policy_date": order.purchased_at.date().isoformat(),
+        "policy_date": business_date_from_utc(order.purchased_at).isoformat(),
         "complaint_category": ComplaintCategory(ticket.category),
         "step_count": 0,
         "model_call_count": 0,
     }, ticket
-
-
 
 
 def transition_run(
@@ -171,9 +167,7 @@ def apply_ticket_status_from_workflow(
     if current is not TicketStatus.INVESTIGATING:
         return
     if state.get("run_status") == "waiting_for_customer_info" or state.get("__interrupt__"):
-        change_ticket_status(
-            session, ticket.id, current, TicketStatus.NEEDS_INFORMATION, now
-        )
+        change_ticket_status(session, ticket.id, current, TicketStatus.NEEDS_INFORMATION, now)
         return
     outcome = state.get("eligibility_outcome")
     if outcome is None:

@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
+from sqlalchemy.orm import sessionmaker
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.errors import (
@@ -22,6 +23,8 @@ from app.api.routers.messages import build_messages_router
 from app.api.routers.orders import build_orders_router
 from app.api.routers.runs import build_runs_router
 from app.api.routers.tickets import build_tickets_router
+from app.config import get_settings
+from app.db.session import create_database_engine
 from app.services.health_service import HealthChecker, check_dependencies
 from app.services.ownership import NotFoundError
 from app.workflows.runner import WorkflowRunner
@@ -30,16 +33,33 @@ from app.workflows.runner import WorkflowRunner
 def create_app(
     health_checker: HealthChecker = check_dependencies,
     workflow_runner: WorkflowRunner | None = None,
+    *,
+    enable_production_workflow: bool = False,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-        if workflow_runner is not None:
-            workflow_runner.recover_unfinished()
+        runner = workflow_runner
+        engine = None
+        if enable_production_workflow and runner is None:
+            settings = get_settings()
+            engine = create_database_engine(settings.database_url.get_secret_value())
+            from app.workflows.production import build_production_workflow_runner
+
+            runner = build_production_workflow_runner(
+                settings=settings,
+                engine=engine,
+                session_factory=sessionmaker(bind=engine, expire_on_commit=False),
+            )
+            _app.state.workflow_runner = runner
+        if runner is not None:
+            runner.recover_unfinished()
         try:
             yield
         finally:
-            if workflow_runner is not None:
-                workflow_runner.close()
+            if runner is not None:
+                runner.close()
+            if engine is not None:
+                engine.dispose()
 
     app = FastAPI(title="Customer Support Resolution Agent", lifespan=lifespan)
     app.state.workflow_runner = workflow_runner
@@ -58,4 +78,4 @@ def create_app(
     return app
 
 
-app = create_app()
+app = create_app(enable_production_workflow=True)

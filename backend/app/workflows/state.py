@@ -17,6 +17,8 @@ class WorkflowState(TypedDict, total=False):
     ticket_id: str
     order_id: str
     policy_date: str
+    ticket_display_id: str
+    customer_message: str
     complaint_category: ComplaintCategory
     classifier_category: ClassificationCategory
     classifier_confidence: ClassificationConfidence
@@ -26,10 +28,12 @@ class WorkflowState(TypedDict, total=False):
     mixed_issue: bool
     verified_facts: dict[str, object]
     policy_references: list[dict[str, object]]
+    keyword_only: bool
+    evidence_references: list[str]
     missing_information: list[str]
     eligibility_outcome: EligibilityOutcome
     reason_codes: list[str]
-    computed_amount_minor: int
+    computed_amount_paise: int
     proposed_action_id: str
     approval_id: str
     execution_status: str

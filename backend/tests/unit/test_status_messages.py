@@ -2,8 +2,12 @@
 
 import pytest
 
-from app.domain.enums import RefundOperationStatus, TicketStatus
-from app.domain.status_messages import StatusMessageError, customer_status_message
+from app.domain.enums import ReasonCode, RefundOperationStatus, TicketStatus
+from app.domain.status_messages import (
+    StatusMessageError,
+    customer_status_message,
+    eligibility_status_detail,
+)
 
 
 @pytest.mark.parametrize(
@@ -183,3 +187,22 @@ def test_only_succeeded_refund_resolution_uses_completed_or_confirmed_wording() 
         TicketStatus.RESOLVED, RefundOperationStatus.SUCCEEDED, 249900
     )
     assert "confirmed" in succeeded_message.casefold()
+
+
+@pytest.mark.parametrize(
+    ("reason", "expected"),
+    [
+        (ReasonCode.RETURN_WINDOW_EXPIRED, "The return window has passed."),
+        (ReasonCode.RETURN_IN_TRANSIT, "Your return is in transit."),
+        (ReasonCode.RETURN_NOT_RECEIVED, "Your return has not been received yet."),
+        (
+            None,
+            "We could not verify the required information. "
+            "A support specialist will review your case.",
+        ),
+    ],
+)
+def test_eligibility_details_use_fixed_customer_wording(
+    reason: ReasonCode | None, expected: str
+) -> None:
+    assert eligibility_status_detail(reason) == expected

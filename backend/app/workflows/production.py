@@ -1,0 +1,576 @@
+"""Production node wiring for durable, code-verified ticket workflows."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from contextlib import ExitStack
+from datetime import date
+from typing import Protocol, cast
+from uuid import UUID
+
+from langgraph.types import Command
+from sqlalchemy.engine import Engine, make_url
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.agents.classifier import classify_complaint
+from app.agents.llm_client import (
+    LLMClient,
+    LLMClientLimits,
+    PerRunBudget,
+    TokenPacer,
+    create_groq_transport,
+)
+from app.agents.single_agent import ReadOnlyTool, VerifiedEligibility, run_single_agent
+from app.clients.embedding_client import EmbeddingClient, EmbeddingProvider
+from app.clients.errors import ProviderClientError
+from app.clients.models import TrackingResult
+from app.clients.shipping_client import ShippingClient
+from app.config import Settings
+from app.db.models.models import Message, Order, Ticket
+from app.db.repositories import eligibility_repository, message_repository, order_repository
+from app.domain.clock import Clock, SystemClock, business_date_from_utc
+from app.domain.enums import (
+    ComplaintCategory,
+    EligibilityOutcome,
+    MessageSenderRole,
+    ReasonCode,
+    TicketStatus,
+)
+from app.domain.status_messages import (
+    CUSTOMER_INFORMATION_REQUEST_DETAIL,
+    eligibility_status_detail,
+)
+from app.policies.retrieval import retrieve_policy
+from app.services import eligibility_loader, evidence_service, message_service
+from app.services.agent_tool_service import AgentToolServices
+from app.services.chat_card_service import (
+    SHIPPING_LIMITATION,
+    build_order_card,
+    build_refund_proposal_card,
+    build_status_card,
+    build_upload_request_card,
+)
+from app.services.eligibility import EligibilityResult, evaluate_eligibility
+from app.services.eligibility_loader import LoadedEligibilityInput
+from app.services.ownership import order_for_customer_context, ticket_for_customer_context
+from app.services.policy_params import parse_rule_params, select_primary_policy
+from app.tools.registry import build_agent_tools
+from app.tools.results import OrderData, OrderItemData
+from app.workflows.checkpointer import open_postgres_checkpointer
+from app.workflows.graph import (
+    WorkflowHandler,
+    WorkflowStepLimitExceeded,
+    build_workflow_graph,
+    invoke_workflow,
+)
+from app.workflows.nodes.classify import record_classification
+from app.workflows.nodes.phase3_stubs import save_proposal_stub, wait_for_approval_stub
+from app.workflows.nodes.wait_for_customer import wait_for_customer
+from app.workflows.runner import WorkflowRunner
+from app.workflows.state import WorkflowState
+
+
+class ClosableEmbeddingProvider(EmbeddingProvider, Protocol):
+    def close(self) -> None: ...
+
+
+class WorkflowShippingClient(Protocol):
+    def get_tracking(self, display_id: str) -> TrackingResult: ...
+
+    def close(self) -> None: ...
+
+
+EmbeddingFactory = Callable[[], ClosableEmbeddingProvider]
+ShippingFactory = Callable[[], WorkflowShippingClient]
+LLMFactory = Callable[[PerRunBudget, TokenPacer], LLMClient]
+
+
+class ProductionWorkflowExecutor:
+    """Create per-invocation clients and bind all production workflow handlers."""
+
+    def __init__(
+        self,
+        *,
+        database_url: str,
+        session_factory: sessionmaker[Session],
+        clock: Clock,
+        settings: Settings,
+        llm_factory: LLMFactory,
+        embedding_factory: EmbeddingFactory,
+        shipping_factory: ShippingFactory,
+        token_pacer: TokenPacer,
+    ) -> None:
+        self.database_url = database_url
+        self.session_factory = session_factory
+        self.clock = clock
+        self.settings = settings
+        self.llm_factory = llm_factory
+        self.embedding_factory = embedding_factory
+        self.shipping_factory = shipping_factory
+        self.token_pacer = token_pacer
+
+    def invoke(
+        self, state: WorkflowState | Command[object], *, run_id: str
+    ) -> WorkflowState | WorkflowStepLimitExceeded:
+        budget = PerRunBudget(self.settings.max_model_calls_per_run)
+        stack = ExitStack()
+        try:
+            llm = self.llm_factory(budget, self.token_pacer)
+            stack.callback(llm.close)
+            embedding = self.embedding_factory()
+            stack.callback(embedding.close)
+            shipping = self.shipping_factory()
+            stack.callback(shipping.close)
+            with open_postgres_checkpointer(self.database_url) as saver:
+                saver.setup()
+                if isinstance(state, Command):
+                    checkpoint = saver.get_tuple({"configurable": {"thread_id": run_id}})
+                    if checkpoint is not None:
+                        values = checkpoint.checkpoint.get("channel_values", {})
+                        saved_count = values.get("model_call_count", 0)
+                        if isinstance(saved_count, int) and not isinstance(saved_count, bool):
+                            budget.calls_used = min(saved_count, budget.max_model_calls)
+                handlers = _build_handlers(
+                    session_factory=self.session_factory,
+                    clock=self.clock,
+                    settings=self.settings,
+                    llm=llm,
+                    budget=budget,
+                    embedding=embedding,
+                    shipping=shipping,
+                )
+                graph = build_workflow_graph(
+                    handlers,
+                    checkpointer=saver,
+                    max_workflow_steps=self.settings.max_workflow_steps,
+                )
+                return invoke_workflow(graph, state, run_id=run_id)
+        finally:
+            stack.close()
+
+
+def build_production_workflow_runner(
+    *,
+    settings: Settings,
+    engine: Engine,
+    session_factory: sessionmaker[Session],
+    clock: Clock | None = None,
+    llm_factory: LLMFactory | None = None,
+    embedding_factory: EmbeddingFactory | None = None,
+    shipping_factory: ShippingFactory | None = None,
+) -> WorkflowRunner:
+    """Compose clients and an executor at the app boundary; tests can inject stubs."""
+    database_url = settings.database_url.get_secret_value()
+    parsed = make_url(database_url)
+    if parsed.drivername != "postgresql+psycopg":
+        raise ValueError("The production workflow requires the configured PostgreSQL driver")
+
+    timeout = float(settings.provider_timeout_seconds)
+    limits = LLMClientLimits(
+        timeout_seconds=timeout,
+        max_model_calls_per_run=settings.max_model_calls_per_run,
+        max_retries=settings.max_retries,
+        max_output_tokens=settings.llm_max_output_tokens,
+        tokens_per_minute=settings.llm_tokens_per_minute,
+        max_retry_after_seconds=settings.llm_max_retry_after_seconds,
+    )
+    pacer = TokenPacer(settings.llm_tokens_per_minute)
+
+    def default_llm_factory(budget: PerRunBudget, shared_pacer: TokenPacer) -> LLMClient:
+        if settings.groq_api_key is None or not settings.llm_model:
+            raise RuntimeError("LLM configuration is unavailable")
+        return LLMClient(
+            settings.llm_model,
+            settings.groq_api_key,
+            limits,
+            create_groq_transport(),
+            budget,
+            shared_pacer,
+        )
+
+    def default_embedding_factory() -> ClosableEmbeddingProvider:
+        if settings.nvidia_api_key is None or not settings.embedding_model:
+            raise RuntimeError("Embedding configuration is unavailable")
+        return EmbeddingClient(
+            settings.nvidia_api_key,
+            settings.embedding_model,
+            timeout,
+        )
+
+    def default_shipping_factory() -> ShippingClient:
+        return ShippingClient(
+            settings.shipping_service_url,
+            timeout,
+            settings.max_retries,
+        )
+
+    selected_llm_factory: LLMFactory = (
+        llm_factory if llm_factory is not None else default_llm_factory
+    )
+    selected_embedding_factory: EmbeddingFactory = (
+        embedding_factory if embedding_factory is not None else default_embedding_factory
+    )
+    selected_shipping_factory: ShippingFactory = (
+        shipping_factory if shipping_factory is not None else default_shipping_factory
+    )
+    executor = ProductionWorkflowExecutor(
+        database_url=database_url,
+        session_factory=session_factory,
+        clock=clock or SystemClock(),
+        settings=settings,
+        llm_factory=selected_llm_factory,
+        embedding_factory=selected_embedding_factory,
+        shipping_factory=selected_shipping_factory,
+        token_pacer=pacer,
+    )
+    return WorkflowRunner.from_settings(
+        settings=settings,
+        engine=engine,
+        session_factory=session_factory,
+        executor=executor,
+        clock=clock or SystemClock(),
+    )
+
+
+def _build_handlers(
+    *,
+    session_factory: sessionmaker[Session],
+    clock: Clock,
+    settings: Settings,
+    llm: LLMClient,
+    budget: PerRunBudget,
+    embedding: EmbeddingProvider,
+    shipping: WorkflowShippingClient,
+) -> Mapping[str, WorkflowHandler]:
+    def load_context(state: WorkflowState) -> dict[str, object]:
+        with session_factory() as session:
+            ticket, order = _verified_ticket_order(session, state)
+            messages = message_repository.all_for_ticket(session, ticket.id)
+            latest = _latest_customer_message(messages)
+            return {
+                "ticket_display_id": ticket.display_id,
+                "customer_message": latest.body if latest is not None else "",
+                "policy_date": business_date_from_utc(order.purchased_at).isoformat(),
+            }
+
+    def classify(state: WorkflowState) -> dict[str, object]:
+        result = classify_complaint(
+            llm,
+            state.get("customer_message", ""),
+            state["complaint_category"],
+        )
+        updates = record_classification(state, result)
+        return {**updates, "model_call_count": budget.calls_used}
+
+    def gather_facts(state: WorkflowState) -> dict[str, object]:
+        with session_factory() as session:
+            ticket, _order = _verified_ticket_order(session, state)
+            messages = message_repository.all_for_ticket(session, ticket.id)
+            latest = _latest_customer_message(messages)
+            if (
+                latest is not None
+                and ComplaintCategory(ticket.category) is ComplaintCategory.DAMAGED_ITEM
+            ):
+                evidence_service.capture_damage_description_from_message(
+                    session,
+                    UUID(state["customer_id"]),
+                    ticket.display_id,
+                    latest.id,
+                )
+            evidence = eligibility_repository.list_ticket_evidence(session, ticket.id)
+            return {
+                "customer_message": latest.body if latest is not None else "",
+                "verified_facts": {
+                    "evidence_refs": [str(row.id) for row in evidence],
+                    "description_present": any(row.kind == "description" for row in evidence),
+                    "photo_count": sum(row.kind == "photo" for row in evidence),
+                },
+            }
+
+    def retrieve_policy_node(state: WorkflowState) -> dict[str, object]:
+        category = state["complaint_category"]
+        if category is ComplaintCategory.ORDER_STATUS:
+            return {"policy_references": [], "keyword_only": False}
+        with session_factory() as session:
+            query = state.get("customer_message", "") or category.value.replace("_", " ")
+            result = retrieve_policy(
+                session.connection(),
+                embedding,
+                category=category,
+                policy_date=date.fromisoformat(state["policy_date"]),
+                query=query,
+            )
+            return {
+                "policy_references": [
+                    {
+                        "document": passage.document,
+                        "version": passage.version,
+                        "section": passage.section,
+                        "content": passage.content,
+                    }
+                    for passage in result.passages
+                ],
+                "keyword_only": result.keyword_only,
+            }
+
+    def run_rules(state: WorkflowState) -> dict[str, object]:
+        category = state["complaint_category"]
+        if category is ComplaintCategory.ORDER_STATUS:
+            return {"eligibility_outcome": EligibilityOutcome.ELIGIBLE, "reason_codes": []}
+        with session_factory() as session:
+            loaded = eligibility_loader.load_eligibility_input(
+                session, state["ticket_display_id"], UUID(state["customer_id"])
+            )
+            if isinstance(loaded, EligibilityResult):
+                result = loaded
+            else:
+                result = evaluate_eligibility(loaded.facts, loaded.policies, now=clock.now_utc())
+            refs = state.get("verified_facts", {}).get("evidence_refs", [])
+            return {
+                "eligibility_outcome": result.outcome,
+                "reason_codes": [result.reason.value] if result.reason else [],
+                **(
+                    {"computed_amount_paise": result.amount_paise}
+                    if result.amount_paise is not None
+                    else {}
+                ),
+                "evidence_references": list(refs) if isinstance(refs, list) else [],
+            }
+
+    def ask_customer(state: WorkflowState) -> dict[str, object]:
+        outcome = state.get("eligibility_outcome")
+        reasons = state.get("reason_codes", [])
+        reason = reasons[0] if reasons else ""
+        with session_factory() as session:
+            ticket, _order = _verified_ticket_order(session, state)
+            ticket_id = ticket.id
+            category = ComplaintCategory(ticket.category)
+            if (
+                category is ComplaintCategory.DAMAGED_ITEM
+                and reason == ReasonCode.EVIDENCE_MISSING.value
+            ):
+                loaded = eligibility_loader.load_eligibility_input(
+                    session, ticket.display_id, UUID(state["customer_id"])
+                )
+                if isinstance(loaded, LoadedEligibilityInput):
+                    selection = select_primary_policy(
+                        category, loaded.facts.purchase_at, loaded.policies
+                    )
+                    if selection.policy is not None:
+                        parameters = parse_rule_params(selection.policy.rule_params)
+                        photo_count_value = state.get("verified_facts", {}).get("photo_count", 0)
+                        photo_count = (
+                            photo_count_value
+                            if isinstance(photo_count_value, int)
+                            and not isinstance(photo_count_value, bool)
+                            else 0
+                        )
+                        if photo_count == 0:
+                            card = build_upload_request_card(
+                                parameters.evidence_max_bytes,
+                                parameters.evidence_allowed_types,
+                            )
+                            message_service.add_agent_card_message(
+                                session,
+                                ticket_id,
+                                card,
+                                f"{state['run_id']}:upload-request:{photo_count}",
+                                clock,
+                            )
+            question = CUSTOMER_INFORMATION_REQUEST_DETAIL
+            card = build_status_card(
+                TicketStatus.NEEDS_INFORMATION,
+                detail=CUSTOMER_INFORMATION_REQUEST_DETAIL,
+            )
+            message_service.add_agent_card_message(
+                session, ticket_id, card, f"{state['run_id']}:needs-information", clock
+            )
+            return {
+                "pending_question": question,
+                "run_status": "waiting_for_customer_info",
+                "eligibility_outcome": outcome,
+            }
+
+    def answer_only(state: WorkflowState) -> dict[str, object]:
+        with session_factory() as session:
+            ticket, order = _verified_ticket_order(session, state)
+            if ticket.category == ComplaintCategory.ORDER_STATUS.value:
+                order_data, tracking = _order_data(session, order, shipping)
+                card = build_order_card(
+                    order_data,
+                    ticket_status=TicketStatus.INVESTIGATING,
+                    tracking=tracking,
+                )
+                message_service.add_agent_card_message(
+                    session, ticket.id, card, f"{state['run_id']}:order-status", clock
+                )
+            else:
+                status = _status_for_outcome(state.get("eligibility_outcome"))
+                reasons = state.get("reason_codes", [])
+                reason = ReasonCode(reasons[0]) if isinstance(reasons, list) and reasons else None
+                detail = eligibility_status_detail(reason)
+                card = build_status_card(status, detail=detail)
+                message_service.add_agent_card_message(
+                    session, ticket.id, card, f"{state['run_id']}:eligibility-result", clock
+                )
+        return {"run_status": "completed"}
+
+    def escalate(state: WorkflowState) -> dict[str, object]:
+        with session_factory() as session:
+            ticket, _order = _verified_ticket_order(session, state)
+            card = build_status_card(TicketStatus.ESCALATED)
+            message_service.add_agent_card_message(
+                session, ticket.id, card, f"{state['run_id']}:escalated", clock
+            )
+        return {"run_status": "escalated"}
+
+    def draft_proposal(state: WorkflowState) -> dict[str, object]:
+        if state.get("eligibility_outcome") is not EligibilityOutcome.ELIGIBLE:
+            return {"run_status": "failed", "error_details": {"reason_code": "DRAFT_NOT_ELIGIBLE"}}
+        with session_factory() as session:
+            ticket, _order = _verified_ticket_order(session, state)
+            tool_services = AgentToolServices(session, shipping, embedding, clock)
+            context = tool_services.build_context(
+                UUID(state["authenticated_user_id"]), ticket.display_id
+            )
+            built_tools = build_agent_tools("investigation", context, tool_services)
+            tools = tuple(cast("ReadOnlyTool", tool) for tool in built_tools)
+            policy_refs = frozenset(
+                _policy_ref(item) for item in state.get("policy_references", [])
+            )
+            evidence_refs = frozenset(
+                value for value in state.get("evidence_references", []) if isinstance(value, str)
+            )
+            verified = VerifiedEligibility(
+                EligibilityOutcome.ELIGIBLE,
+                state.get("computed_amount_paise"),
+                evidence_refs,
+                policy_refs,
+            )
+            baseline = run_single_agent(
+                llm,
+                customer_message=state.get("customer_message", ""),
+                selected_category=ticket.category,  # type: ignore[arg-type]
+                verified=verified,
+                tools=tools,
+                max_tool_rounds=settings.max_agent_tool_rounds,
+            )
+            if baseline.failure is not None or baseline.draft is None:
+                return {
+                    "run_status": "failed",
+                    "model_call_count": budget.calls_used,
+                    "error_details": {
+                        "reason_code": (
+                            baseline.failure.value if baseline.failure else "DRAFT_MISSING"
+                        )
+                    },
+                }
+            card = build_refund_proposal_card(baseline.amount_paise or 0)
+            message_service.add_agent_card_message(
+                session, ticket.id, card, f"{state['run_id']}:refund-proposal", clock
+            )
+            return {
+                "proposal_draft": baseline.draft.model_dump(mode="json"),
+                "model_call_count": budget.calls_used,
+            }
+
+    def validate_proposal(state: WorkflowState) -> dict[str, object]:
+        draft = state.get("proposal_draft")
+        if (
+            not isinstance(draft, dict)
+            or state.get("eligibility_outcome") is not EligibilityOutcome.ELIGIBLE
+        ):
+            return {
+                "run_status": "failed",
+                "error_details": {"reason_code": "DRAFT_VALIDATION_FAILED"},
+            }
+        return {}
+
+    def finish(_state: WorkflowState) -> dict[str, object]:
+        return {}
+
+    return {
+        "load_context": load_context,
+        "classify": classify,
+        "gather_facts": gather_facts,
+        "retrieve_policy": retrieve_policy_node,
+        "run_rules": run_rules,
+        "ask_customer": ask_customer,
+        "wait_for_customer": wait_for_customer,
+        "answer_only": answer_only,
+        "escalate": escalate,
+        "draft_proposal": draft_proposal,
+        "validate_proposal": validate_proposal,
+        "save_proposal": save_proposal_stub,
+        "wait_for_approval": wait_for_approval_stub,
+        "finish": finish,
+    }
+
+
+def _verified_ticket_order(session: Session, state: WorkflowState) -> tuple[Ticket, Order]:
+    customer_id = UUID(state["customer_id"])
+    ticket = ticket_for_customer_context(
+        session,
+        customer_id,
+        UUID(state["ticket_id"]),
+        UUID(state["order_id"]),
+    )
+    order = order_for_customer_context(session, customer_id, UUID(state["order_id"]), ticket.id)
+    return ticket, order
+
+
+def _latest_customer_message(messages: tuple[Message, ...]) -> Message | None:
+    return next(
+        (
+            message
+            for message in reversed(messages)
+            if message.sender_role == MessageSenderRole.CUSTOMER.value
+        ),
+        None,
+    )
+
+
+def _order_data(
+    session: Session, order: Order, shipping: WorkflowShippingClient
+) -> tuple[OrderData, TrackingResult | None]:
+    items = tuple(order_repository.items_for_order(session, order.id))
+    tracking: TrackingResult | None
+    try:
+        tracking = shipping.get_tracking(order.display_id)
+    except ProviderClientError:
+        # The card explicitly carries the fixed shipping limitation; it never guesses status.
+        tracking = None
+    data = OrderData(
+        display_id=order.display_id,
+        order_status=order.status,
+        shipment_status=tracking.status if tracking else SHIPPING_LIMITATION,
+        carrier=tracking.carrier if tracking else "Unavailable",
+        tracking_reference=tracking.tracking_reference if tracking else "Unavailable",
+        estimated_delivery=tracking.estimated_delivery if tracking else None,
+        currency="INR",
+        paid_amount_minor=order.paid_amount_minor,
+        items=tuple(
+            OrderItemData(
+                product_name=item.product_name,
+                quantity=item.quantity,
+                paid_amount_minor=item.paid_amount_minor,
+            )
+            for item in items
+        ),
+    )
+    return data, tracking
+
+
+def _status_for_outcome(outcome: object) -> TicketStatus:
+    if outcome is EligibilityOutcome.INELIGIBLE:
+        return TicketStatus.NOT_ELIGIBLE
+    if outcome is EligibilityOutcome.NOT_YET_ELIGIBLE:
+        return TicketStatus.WAITING
+    return TicketStatus.ESCALATED
+
+
+def _policy_ref(value: object) -> str:
+    if not isinstance(value, dict):
+        return ""
+    parts = (value.get("document"), value.get("version"), value.get("section"))
+    return ":".join(part for part in parts if isinstance(part, str))

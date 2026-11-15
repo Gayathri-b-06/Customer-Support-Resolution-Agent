@@ -1,9 +1,26 @@
 """Fixed customer-facing status messages from PRD section 11.5."""
 
-from app.domain.enums import RefundOperationStatus, TicketStatus
+from app.domain.enums import ReasonCode, RefundOperationStatus, TicketStatus
 from app.domain.money import format_inr_paise
 
 DAMAGE_PHOTO_REQUEST_DETAIL = "Please upload a photo of the damage to continue."
+CUSTOMER_INFORMATION_REQUEST_DETAIL = "Please provide the missing information so I can continue."
+
+_ELIGIBILITY_DETAILS = {
+    ReasonCode.RETURN_WINDOW_EXPIRED: "The return window has passed.",
+    ReasonCode.RETURN_IN_TRANSIT: "Your return is in transit.",
+    ReasonCode.RETURN_NOT_RECEIVED: "Your return has not been received yet.",
+}
+_UNVERIFIED_ELIGIBILITY_DETAIL = (
+    "We could not verify the required information. A support specialist will review your case."
+)
+
+
+def eligibility_status_detail(reason: ReasonCode | None) -> str:
+    """Return fixed customer wording for a rule outcome; never use model text here."""
+    if reason is None:
+        return _UNVERIFIED_ELIGIBILITY_DETAIL
+    return _ELIGIBILITY_DETAILS.get(reason, _UNVERIFIED_ELIGIBILITY_DETAIL)
 
 
 class StatusMessageError(ValueError):
