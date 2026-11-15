@@ -627,3 +627,57 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: the AST scan treated all objects with a `.status` field as tickets.
 - Fix: the scan now excludes typed workflow-run fields and view-only `self.status` assignments.
 - Avoid next time: make static write-boundary checks model-aware as new status-bearing tables are added.
+
+### 2026-11-15 — P2-9 card validation checks
+
+- What went wrong: a focused test first rejected JSON enum strings, then a test used an expired ORM object after its session closed.
+- Cause: strict model-instance validation did not match JSON payload representation; SQLAlchemy expires rows when the session ends.
+- Fix: validate serialized JSON against the closed Pydantic schema and capture the message id inside the session.
+- Avoid next time: validate at the JSON boundary and save scalar ids before closing database sessions.
+
+### 2026-11-15 — P2-9 full-suite command path
+
+- What went wrong: the first full-suite command used a backend-relative venv path from the project root.
+- Cause: the command path was relative to the wrong working directory.
+- Fix: reran with the root `.venv` executable and the approved project-local basetemp.
+- Avoid next time: use the root venv path for project-root pytest commands.
+
+### 2026-11-15 — P2-9b focused validation
+
+- What went wrong: a database-guard test supplied SQLite to `Settings` and failed before reaching its intended assertion.
+- Cause: the test bypassed the settings layer's PostgreSQL-only URL validation.
+- Fix: build valid synthetic settings, then change the in-memory test value to exercise the workflow builder guard.
+- Avoid next time: construct valid settings first when testing a later composition-layer rejection.
+
+### 2026-11-15 — P2-9b backend tool path
+
+- What went wrong: the first focused quality command looked for Python under `backend/.venv`.
+- Cause: the virtual environment is at the project root, not inside `backend`.
+- Fix: reran using `..\\.venv\\Scripts\\python.exe` from `backend`.
+- Avoid next time: confirm the working directory before choosing a relative venv path.
+
+### 2026-11-15 — P2-9b full-suite walkthrough cleanup
+
+- What went wrong: one full-suite run passed all walkthrough steps but reported `PermissionError` while cleaning its temporary directory.
+- Cause: the cleanup error did not reproduce when the walkthrough test ran alone; the exact Windows file lock was not identified.
+- Fix: reran the isolated walkthrough successfully and started another full suite.
+- Avoid next time: check the standalone test before changing walkthrough behavior when only temporary cleanup fails.
+
+### 2026-11-15 — P2-9b import boundary
+
+- What went wrong: import-linter rejected `httpx` imported by the workflow composer.
+- Cause: transport construction was placed outside the single approved HTTP module.
+- Fix: moved transport creation into `app.agents.llm_client`; all four contracts then passed.
+- Avoid next time: keep provider transport construction inside the layer allowed to own HTTP.
+
+### 2026-11-15 — P2-9b status-detail typing
+
+- What went wrong: strict mypy rejected a nullable reason passed to the fixed status-detail map.
+- Cause: the `None` fallback needed an explicit branch before dictionary lookup.
+- Fix: handle the missing reason separately, then use the typed lookup.
+- Avoid next time: keep optional keys outside typed dictionary lookups.
+# 2026-11-15 — P2-9b staging
+- `git add` could not create `.git/index.lock` (Permission denied); no stale lock file existed.
+- Cause: the current sandbox grants the repository metadata directory read-only access.
+- Fix: retry the already-approved staging operation with the required repository write access.
+- Avoidance: confirm Git metadata write access before staging or committing.
