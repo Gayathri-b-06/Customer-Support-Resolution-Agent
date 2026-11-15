@@ -592,3 +592,38 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: stub handlers intentionally emit no trace; the default finish behavior was not explicit for injected handlers.
 - Fix: assert the traced nodes only and set `completed` only when no Phase 3 stub status exists.
 - Verification: focused workflow tests passed (16 tests), then the full backend suite passed (885 tests).
+
+### 2026-11-15 — P2-8 test command path
+
+- What went wrong: a focused pytest command could not find the Python executable.
+- Cause: I used a backend-local venv path while running from the backend folder.
+- Fix: ran tests from the project root with `\.venv\Scripts\python.exe`.
+- Avoid next time: match the venv path to the command's working directory.
+
+### 2026-11-15 — P2-8 run metrics assertion
+
+- What went wrong: the first new failure-path test expected only the failure code.
+- Cause: safe run metrics also include non-sensitive step and model-call counters.
+- Fix: asserted those zero counters with the failure reason; runner behavior was unchanged.
+- Avoid next time: include documented safe counters when asserting the metrics object.
+
+### 2026-11-15 — P2-8 OpenAPI operation count
+
+- What went wrong: the snapshot contract test still expected 14 operations after adding run polling.
+- Cause: its explicit count was not updated with the approved additive `GET /runs/{run_id}` route.
+- Fix: updated the count to 15 and regenerated the snapshot from the app factory.
+- Avoid next time: update the hard-coded operation set and count together for additive routes.
+
+### 2026-11-15 — P2-8 full-suite walkthrough temp cleanup
+
+- What went wrong: the walkthrough passed all eight steps, then failed while cleaning its temporary directory.
+- Cause: its temporary files were placed outside the project-local pytest temp folder.
+- Fix: place only the walkthrough's temporary subdirectory under `backend/.pytest-tmp`.
+- Avoid next time: keep subprocess and file-test scratch data under the approved local temp root.
+
+### 2026-11-15 — P2-8 ticket status boundary scan
+
+- What went wrong: the full suite flagged assignments to `WorkflowRun.status` as ticket status writes.
+- Cause: the AST scan treated all objects with a `.status` field as tickets.
+- Fix: the scan now excludes typed workflow-run fields and view-only `self.status` assignments.
+- Avoid next time: make static write-boundary checks model-aware as new status-bearing tables are added.

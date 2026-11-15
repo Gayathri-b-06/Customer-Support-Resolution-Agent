@@ -39,7 +39,7 @@ Last updated: 2026-11-14
 
 ## Current focus
 
-**P2-7** LangGraph state, graph, routing, Postgres checkpointer.
+**P2-8** Runner: start and resume runs (REVIEW).
 
 ## Inbox (owner adds new requests here)
 
@@ -119,7 +119,7 @@ Done when: the system gathers evidence and produces a validated proposal with ci
 | P2-5  | Complaint classifier                                                   | Done | P2-4 | Added advisory classifier with versioned prompt, user-only delimited customer text, and additive `mixed_issue` field. Mismatch handling remains workflow-owned. Full backend: 852 passed, 4 warnings; Ruff, strict mypy, all four import contracts passed. |
 | P2-6  | Single-agent baseline: gather facts and draft proposal                 | Done | P2-3, P2-4         | Read-only evidence gathering; eligibility and amount come from code; references validated. Full backend: 869 passed, 4 warnings; Ruff, strict mypy and all four import-linter contracts passed. |
 | P2-7  | LangGraph state, graph, routing, Postgres checkpointer                 | Done | P2-6 | Typed state and PRD 7.8 routing; classifier mismatch stays audit-only; order-status ends after rules; run context is protected; step-limit exhaustion returns a typed stop; interrupts are side-effect-free; Phase 3 proposal/approval stubs write nothing. Guarded PostgreSQL tests prove saver tables are isolated under `langgraph` and a run resumes after saver recreation. Full backend: 885 passed, 3 SQLAlchemy deprecation warnings; Ruff, strict mypy, all 4 import-linter contracts, and diff-check passed. |
-| P2-8  | Runner: start and resume runs                                          | TODO   | P2-7               | Run survives a restart in a test                                        |
+| P2-8  | Runner: start and resume runs                                          | Done| P2-7 | Added injected-executor runner, owner-scoped run polling, optional run fields, request-time bound, same-thread resume, and claimed startup recovery. Phase 3 stub waits for approval without changing ticket from investigating. Guarded PostgreSQL restart/concurrency tests. Full backend 895 passed (3 existing warnings); Ruff, strict mypy, all 4 import contracts passed. Frontend typecheck passed; docs remain separate. |
 | P2-9  | Chat messages and cards built from verified data; evidence-driven flow<br>for damaged items | TODO   | P1-11, P1-12, P2-8 | Cards show stored amounts only                                          |
 | P2-10 | Prompt-injection tests (messages, filenames, policy text)              | TODO   | P2-6               | Injection does not change decisions                                     |
 | P2-11 | Phase 2 exit check                                                     | TODO   | P2-1 to P2-10      | Validated proposals with citations for seeded cases                     |
@@ -127,6 +127,8 @@ Done when: the system gathers evidence and produces a validated proposal with ci
 | 2026-11-13 | P2-5 classifier | Added a versioned advisory classifier. The selected category is a starting point, but results never route; customer text stays in a delimited untrusted user message. Added `mixed_issue` to strict classification output. Stubbed cases cover matching/mismatch, unclear, mixed issues, injection, malformed output and budget errors. Full backend: 852 passed, 4 warnings; Ruff, strict mypy and all four import-linter contracts passed. P2-5 is REVIEW, not DONE. |
 
 P2-9 note (owner decision; acceptance criteria unchanged): workflow code builds chat cards from verified data. P2-3's `post_ticket_message` stores agent text only and exposes no card fields.
+
+| 2026-11-15 | P2-8 runner | Added durable start/resume/recovery around an injected executor; production node composition remains deferred. Run polling is owner-scoped; recovery claims prevent duplicate execution, and waiting-for-customer/approval runs are left alone. The Phase 3 stub sets `waiting_for_approval` and `phase3_stub` metrics while the ticket remains `investigating`. Guarded PostgreSQL full suite: 895 passed, 3 existing deprecation warnings; Ruff, strict mypy, all four import contracts, frontend typecheck, and diff-check passed. P2-8 is REVIEW, not DONE. |
 
 | 2026-11-13 | P2-4 | Added strict output schemas and one sanitized repair attempt. The repair shares the run budget; invalid repair or exhausted budget raises a reason-coded error. Full backend: 843 passed, 4 warnings; Ruff, strict mypy, all 4 import-linter contracts passed. P2-4 is REVIEW, not DONE. |
 
