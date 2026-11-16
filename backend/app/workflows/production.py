@@ -450,7 +450,7 @@ def _build_handlers(
             baseline = run_single_agent(
                 llm,
                 customer_message=state.get("customer_message", ""),
-                selected_category=ticket.category,  # type: ignore[arg-type]
+                selected_category=ComplaintCategory(ticket.category),
                 verified=verified,
                 tools=tools,
                 max_tool_rounds=settings.max_agent_tool_rounds,
