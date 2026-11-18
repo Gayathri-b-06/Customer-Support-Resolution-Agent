@@ -3,7 +3,7 @@
 Owner: Gayathri Bura
 Purpose of this file: the task list. The owner adds and prioritizes tasks. The AI tool reads this file at the start of every session and updates it as it works. Rules for the AI are in rules.md; progress context is in memory.md.
 
-Last updated: 2026-11-14
+Last updated: 2026-11-16
 
 ---
 
@@ -39,7 +39,7 @@ Last updated: 2026-11-14
 
 ## Current focus
 
-**P2-9** Chat messages and cards built from verified data; evidence-driven flow for damaged items (REVIEW).
+**P2-11** Phase 2 exit check (TODO; not started, awaiting owner go-ahead).
 
 ## Inbox (owner adds new requests here)
 
@@ -120,9 +120,10 @@ Done when: the system gathers evidence and produces a validated proposal with ci
 | P2-6  | Single-agent baseline: gather facts and draft proposal                 | Done | P2-3, P2-4         | Read-only evidence gathering; eligibility and amount come from code; references validated. Full backend: 869 passed, 4 warnings; Ruff, strict mypy and all four import-linter contracts passed. |
 | P2-7  | LangGraph state, graph, routing, Postgres checkpointer                 | Done | P2-6 | Typed state and PRD 7.8 routing; classifier mismatch stays audit-only; order-status ends after rules; run context is protected; step-limit exhaustion returns a typed stop; interrupts are side-effect-free; Phase 3 proposal/approval stubs write nothing. Guarded PostgreSQL tests prove saver tables are isolated under `langgraph` and a run resumes after saver recreation. Full backend: 885 passed, 3 SQLAlchemy deprecation warnings; Ruff, strict mypy, all 4 import-linter contracts, and diff-check passed. |
 | P2-8  | Runner: start and resume runs                                          | Done| P2-7 | Added injected-executor runner, owner-scoped run polling, optional run fields, request-time bound, same-thread resume, and claimed startup recovery. Phase 3 stub waits for approval without changing ticket from investigating. Guarded PostgreSQL restart/concurrency tests. Full backend 895 passed (3 existing warnings); Ruff, strict mypy, all 4 import contracts passed. Frontend typecheck passed; docs remain separate. |
-| P2-9  | Chat messages and cards built from verified data; evidence-driven flow<br>for damaged items | REVIEW | P1-11, P1-12, P2-8 | Cards show stored amounts only                                          |
-| P2-10 | Prompt-injection tests (messages, filenames, policy text)              | TODO   | P2-6               | Injection does not change decisions                                     |
+| P2-9  | Chat messages and cards built from verified data; evidence-driven flow<br>for damaged items | Done| P1-11, P1-12, P2-8 | Cards show stored amounts only                                          |
+| P2-10 | Prompt-injection tests (messages, filenames, policy text)              | REVIEW | P2-6 | Added stubbed prompt/tool attacks for customer and damage text, path-style filenames, model-supplied identity/foreign order, forbidden tools, amount/card/sender spoofing and invented references. Full backend: 925 passed, 3 warnings; Ruff, strict mypy and all 4 import contracts passed. |
 | P2-11 | Phase 2 exit check                                                     | TODO   | P2-1 to P2-10      | Validated proposals with citations for seeded cases                     |
+| P2-13 | Fix `draft_proposal` passing category as string to enum-based prompt builder | REVIEW | P2-9 | Category fix verified. One unexplained 401 in `test_evidence_pair_mismatch_missing_file_and_malformed_ids_are_same_404`, not reproduced in 3 full runs; retained as an open known issue. Diagnostics plan: check cookie presence and user existence, never log token. |
 
 | 2026-11-13 | P2-5 classifier | Added a versioned advisory classifier. The selected category is a starting point, but results never route; customer text stays in a delimited untrusted user message. Added `mixed_issue` to strict classification output. Stubbed cases cover matching/mismatch, unclear, mixed issues, injection, malformed output and budget errors. Full backend: 852 passed, 4 warnings; Ruff, strict mypy and all four import-linter contracts passed. P2-5 is REVIEW, not DONE. |
 
@@ -134,6 +135,10 @@ Frontend follow-up note (acceptance criteria unchanged): define typed payload sh
 | 2026-11-15 | P2-9 part (a) | Added closed Pydantic payloads and builders for order, order-picker, refund-draft, upload-request and status cards; cards persist through the message service with code-fixed agent sender and a unique workflow key. Added source-message-linked damage description evidence; customer text under 20 trimmed characters remains NEEDS_INFORMATION. Full guarded backend: 907 passed, 3 existing SQLAlchemy deprecation warnings; Ruff, strict mypy, all four import contracts and diff-check passed. Part (b) production wiring and end-to-end run test remain pending; P2-9 remains IN_PROGRESS. |
 
 | 2026-11-15 | P2-9 part (b) | Wired production node handlers at the real app lifespan, preserving injectable providers for tests. Added a guarded PostgreSQL HTTP-to-run-to-card end-to-end test, Kolkata purchase-date test, and migration downgrade/re-upgrade test. Full backend: 915 passed, 3 existing SQLAlchemy deprecation warnings; Ruff, strict mypy, all four import-linter contracts, and diff-check passed. P2-9 is REVIEW, not DONE. |
+| 2026-11-16 | P2-13 | Fixed the eligible draft call to convert `ticket.category` to `ComplaintCategory` before calling the typed agent. Guarded PostgreSQL regression: 1 passed; P2-10 plus regression focused tests: 10 passed. Full backend: 924 passed, 1 unrelated evidence test failed (isolated rerun passed), 3 SQLAlchemy deprecation warnings. Ruff, strict mypy and all 4 import-linter contracts passed. P2-13 is REVIEW; P2-10 remains IN_PROGRESS. |
+| 2026-11-16 | P2-13 verification follow-up | The earlier evidence-test 401 was not reproduced: two full backend reruns passed (925 each), the same test passed alone, and a run excluding the two P2-10 test modules passed (916). Root cause remains unconfirmed, so P2-13 returned to IN_PROGRESS under T4. No code or assertion changes. |
+| 2026-11-17 | P2-13 owner direction | Owner accepted the category fix and directed REVIEW with the intermittent evidence 401 retained as an open known issue. It was not reproduced in three full runs. Diagnostic plan: check cookie presence and user existence; never log the token. Only hypothesis: JWT expiry or clock timing near a boundary, unconfirmed. |
+| 2026-11-18 | P2-10 prompt-injection tests | Added guarded failure-scenario tests for malicious customer/damage text, tool arguments/results, policy text, path-style filenames, model-supplied amounts/cards/sender roles and forbidden actions. Full backend: 925 passed, 3 SQLAlchemy deprecation warnings; Ruff, strict mypy, all 4 import-linter contracts and diff-check passed. P2-10 is REVIEW; P2-11 remains TODO and was not started. |
 
 | 2026-11-13 | P2-4 | Added strict output schemas and one sanitized repair attempt. The repair shares the run budget; invalid repair or exhausted budget raises a reason-coded error. Full backend: 843 passed, 4 warnings; Ruff, strict mypy, all 4 import-linter contracts passed. P2-4 is REVIEW, not DONE. |
 

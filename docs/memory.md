@@ -26,7 +26,7 @@ An AI support system for a fictional online electronics retailer. A customer sta
 | Current phase | Phase 2 workflow                                                        |
 | Code written  | P1-1 through P1-17 backend foundations, P1-10b repeated ticket filters,<br>P1-F1 through P1-F5 frontend work, P2-0 provider spike, P2-12 migration,<br>P2-1 retrieval, P2-2 LLM client, P2-3 tools, P2-4 schemas/repair,<br>P2-5 classifier, P2-6 baseline, and P2-7 workflow |
 | Repository    | P1-6 through P1-17 and P2-1 owner-marked Done                            |
-| Current focus | P2-9 chat messages and verified cards (REVIEW)                           |
+| Current focus | P2-10 prompt-injection tests (IN_PROGRESS)                                 |
 | Blocked on    | None                                                                   |
 
 ## 3. What is finished so far
@@ -332,3 +332,13 @@ P1-12b adds an ownership-checked evidence metadata list. The ticket screen shows
 ## P1-F5 session record (2026-11-10)
 
 Implemented the customer dashboard, paginated orders/details, complaints tabs, temporary complaint form, and ticket Overview/Chat/Evidence/Timeline tabs using the P1-F2 hooks and P1-F4 components. Complaints tabs use the server's filtered totals; no local counting or money calculation was added. P1-12b now supplies persisted evidence metadata after refresh; each photo downloads through the type-checked Blob helper, with object URLs revoked on unmount. Lint, strict typecheck, Vitest 101 tests across 6 files, production build and gallery-exclusion check passed. P1-F5 remains REVIEW, not DONE. No `.env` or database was accessed.
+
+## P2-13 category type fix (2026-11-16)
+
+The production draft handler now converts the ticket's stored category string to `ComplaintCategory` before calling `run_single_agent`. The agent keeps its enum-typed interface, and the prompt builder can safely read the enum value. Classifier, run-context and retrieval paths already pass the domain enum. The guarded regression reaches tool gathering and finishes in the Phase 3 waiting-for-approval stub with synthetic model/provider clients only. P2-10 remains IN_PROGRESS and its tests remain uncommitted.
+
+Follow-up: one full-suite run returned 401 instead of 404 in `test_evidence_pair_mismatch_missing_file_and_malformed_ids_are_same_404`. It was not reproduced in three full runs; two later runs passed 925 tests each, the test passes alone, and the run excluding P2-10 passed 916. Keep it as an open known issue. If it recurs, check cookie presence and whether the user exists; never log token values. P2-13 is REVIEW; P2-10 is now REVIEW.
+
+## P2-10 prompt-injection tests (2026-11-18)
+
+Added stub-only failure scenarios; no live LLM or `.env` access. Customer and damage text, tool arguments/results, retrieved policy text and path-style upload names are asserted to reach the relevant stub before checking rejection or safe state. Covered forbidden tool attempts, spoofed customer/user/order ids, mixed-issue category mismatch, invented citations, amount changes, model-provided card/sender fields and safe random evidence storage keys. Full backend: 925 passed, 3 SQLAlchemy deprecation warnings. Ruff, strict mypy, all four import-linter contracts and diff-check passed. P2-10 is REVIEW; P2-11 is not started.

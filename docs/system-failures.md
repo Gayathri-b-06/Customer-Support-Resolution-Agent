@@ -681,3 +681,30 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: the current sandbox grants the repository metadata directory read-only access.
 - Fix: retry the already-approved staging operation with the required repository write access.
 - Avoidance: confirm Git metadata write access before staging or committing.
+# 2026-11-16 — P2-10 test fixture
+- What went wrong: focused failure-scenario tests stopped during collection with invalid base64 padding.
+- Cause: the copied synthetic PNG fixture string was truncated.
+- Fix: replace it with the already-tested 1x1 PNG fixture used by the evidence integration tests.
+- Avoidance: reuse known test fixtures instead of retyping encoded binary data.
+
+### 2026-11-16 — P2-13 test collection
+
+- What went wrong: the full suite stopped during collection before running tests.
+- Cause: pytest no longer accepts nested `pytest_plugins`, and moving it to the root double-registered the integration conftest.
+- Fix: import the guarded `migration_control` fixture directly into the failure-scenario conftest.
+- Avoid next time: reuse fixtures by importing their definitions instead of registering a conftest as a plugin.
+
+### 2026-11-16 — P2-13 full-suite evidence test
+
+- What went wrong: the full run had one evidence test return 401 instead of 404; 924 other tests passed.
+- Cause: not confirmed. Two later full runs passed, including one with P2-10 tests, and the failing test passed alone.
+- Fix: no product change; the failure could not be reproduced.
+- Avoid next time: compare full, isolated and test-excluded runs before attributing an intermittent failure.
+- Hypothesis: JWT expiry or clock timing near a boundary; unconfirmed.
+
+### 2026-11-16 — P2-13 eligible draft regression
+
+- What went wrong: an eligible refund workflow failed before tool gathering.
+- Cause: the workflow passed a stored category string to code that expected a `ComplaintCategory` enum.
+- Fix: convert the stored value at the workflow-to-agent boundary; the regression now reaches tool gathering.
+- Avoid next time: preserve typed domain values at boundaries between persistence and workflow code.
