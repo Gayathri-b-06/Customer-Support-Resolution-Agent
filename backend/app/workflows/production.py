@@ -39,9 +39,10 @@ from app.domain.enums import (
 from app.domain.status_messages import (
     CUSTOMER_INFORMATION_REQUEST_DETAIL,
     eligibility_status_detail,
+    order_status_answer_message,
 )
 from app.policies.retrieval import retrieve_policy
-from app.services import eligibility_loader, evidence_service, message_service
+from app.services import eligibility_loader, evidence_service, message_service, ticket_service
 from app.services.agent_tool_service import AgentToolServices
 from app.services.chat_card_service import (
     SHIPPING_LIMITATION,
@@ -392,18 +393,38 @@ def _build_handlers(
             }
 
     def answer_only(state: WorkflowState) -> dict[str, object]:
+        run_status = "completed"
         with session_factory() as session:
             ticket, order = _verified_ticket_order(session, state)
             if ticket.category == ComplaintCategory.ORDER_STATUS.value:
                 order_data, tracking = _order_data(session, order, shipping)
+                resolved = tracking is not None
+                status = TicketStatus.RESOLVED if resolved else TicketStatus.ESCALATED
+                if not resolved:
+                    run_status = "escalated"
+                detail = (
+                    order_status_answer_message(order_data.order_status, tracking.status)
+                    if tracking is not None
+                    else None
+                )
                 card = build_order_card(
                     order_data,
-                    ticket_status=TicketStatus.INVESTIGATING,
+                    ticket_status=status,
+                    status_detail=detail,
                     tracking=tracking,
                 )
                 message_service.add_agent_card_message(
                     session, ticket.id, card, f"{state['run_id']}:order-status", clock
                 )
+                with session.begin():
+                    ticket_service.change_ticket_status(
+                        session,
+                        ticket.id,
+                        TicketStatus.INVESTIGATING,
+                        status,
+                        clock.now_utc(),
+                        verified_answer_delivered=resolved,
+                    )
             else:
                 status = _status_for_outcome(state.get("eligibility_outcome"))
                 reasons = state.get("reason_codes", [])
@@ -413,7 +434,7 @@ def _build_handlers(
                 message_service.add_agent_card_message(
                     session, ticket.id, card, f"{state['run_id']}:eligibility-result", clock
                 )
-        return {"run_status": "completed"}
+        return {"run_status": run_status}
 
     def escalate(state: WorkflowState) -> dict[str, object]:
         with session_factory() as session:

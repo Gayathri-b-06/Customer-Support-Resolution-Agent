@@ -16,7 +16,6 @@ from app.api.errors import openapi_error_responses
 from app.db.models.models import Ticket, User
 from app.domain.clock import Clock
 from app.domain.enums import EvidenceKind, TicketStatus
-from app.domain.status_messages import StatusMessageError
 from app.schemas.tickets import (
     EvidenceSummary,
     TicketCreateRequest,
@@ -60,7 +59,7 @@ def build_tickets_router() -> APIRouter:
         )
         return TicketListResponse(
             items=[
-                _ticket_list_item(ticket, order_display_id)
+                _ticket_list_item(session, ticket, order_display_id)
                 for ticket, order_display_id in rows
             ],
             total=total,
@@ -110,7 +109,7 @@ def build_tickets_router() -> APIRouter:
             display_id=ticket.display_id,
             category=ticket.category,  # type: ignore[arg-type]
             status=ticket.status,  # type: ignore[arg-type]
-            status_text=ticket_service.ticket_status_text(TicketStatus(ticket.status)),
+            status_text=ticket_service.status_text_for_ticket(session, ticket),
             summary=ticket.summary or "",
             order_id=order_display_id,
             created_at=ticket.created_at,
@@ -133,7 +132,7 @@ def build_tickets_router() -> APIRouter:
         ticket, order_display_id, counts = ticket_service.get_ticket(
             session, customer_id, ticket_id
         )
-        base = _ticket_list_item(ticket, order_display_id)
+        base = _ticket_list_item(session, ticket, order_display_id)
         return TicketDetailResponse(
             **base.model_dump(),
             evidence=[
@@ -145,11 +144,8 @@ def build_tickets_router() -> APIRouter:
     return router
 
 
-def _ticket_list_item(ticket: Ticket, order_display_id: str) -> TicketListItem:
-    try:
-        status_text = ticket_service.ticket_status_text(TicketStatus(ticket.status))
-    except StatusMessageError:
-        status_text = None
+def _ticket_list_item(session: Session, ticket: Ticket, order_display_id: str) -> TicketListItem:
+    status_text = ticket_service.status_text_for_ticket(session, ticket)
     return TicketListItem(
         display_id=ticket.display_id,
         category=ticket.category,  # type: ignore[arg-type]

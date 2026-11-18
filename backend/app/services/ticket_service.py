@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.api.errors import ApiError
 from app.db.models.models import Message, RefundOperation, Ticket
-from app.db.repositories import order_repository, ticket_repository
+from app.db.repositories import message_repository, order_repository, ticket_repository
 from app.domain.clock import Clock
 from app.domain.enums import (
     ComplaintCategory,
@@ -26,7 +26,7 @@ from app.domain.state_machines import (
     initial_ticket_status,
     transition_ticket_status,
 )
-from app.domain.status_messages import customer_status_message
+from app.domain.status_messages import StatusMessageError, customer_status_message
 from app.services.ownership import NotFoundError, order_for_customer, ticket_for_customer
 
 DISPLAY_ID_ATTEMPTS = 5
@@ -216,6 +216,28 @@ def ticket_status_text(
         detail=detail,
         approval_expired=approval_expired,
     )
+
+
+def status_text_for_ticket(session: Session, ticket: Ticket) -> str | None:
+    """Use the saved verified order card for a resolved order-status ticket."""
+    status = TicketStatus(ticket.status)
+    if (
+        ticket.category == ComplaintCategory.ORDER_STATUS.value
+        and status is TicketStatus.RESOLVED
+    ):
+        for message in reversed(message_repository.all_for_ticket(session, ticket.id)):
+            if (
+                message.sender_role == MessageSenderRole.AGENT.value
+                and message.card_type == "order_card"
+                and isinstance(message.card_payload, dict)
+                and isinstance(message.card_payload.get("status_text"), str)
+            ):
+                return cast(str, message.card_payload["status_text"])
+        return None
+    try:
+        return ticket_status_text(status)
+    except StatusMessageError:
+        return None
 
 
 def _require_refund_operation_for_status(

@@ -34,6 +34,7 @@ from app.agents.schemas import (
 )
 from app.api.deps import get_app_settings, get_clock, get_db_session
 from app.clients.embedding_client import EmbeddingInputType
+from app.clients.errors import ShippingUnavailableError
 from app.clients.models import TrackingResult
 from app.config import Settings
 from app.db.models.models import Approval, Customer, Message, Order, Ticket, User, WorkflowRun
@@ -223,6 +224,16 @@ def test_ticket_creation_uses_production_graph_and_persists_verified_order_card(
             body = created.json()
             assert body["run_status"] == RunStatus.COMPLETED.value
             assert body["run_id"]
+            expected_status_text = (
+                "Latest verified order status: delivered. Source: order record. "
+                "Latest verified shipment status: delivered. Source: shipping service."
+            )
+            assert body["status"] == "resolved"
+            assert body["status_text"] == expected_status_text
+            ticket_response = client.get(f"/tickets/{body['display_id']}")
+            assert ticket_response.status_code == 200
+            assert ticket_response.json()["status"] == "resolved"
+            assert ticket_response.json()["status_text"] == expected_status_text
 
             conversation = client.get(f"/tickets/{body['display_id']}/messages")
             assert conversation.status_code == 200
@@ -231,6 +242,8 @@ def test_ticket_creation_uses_production_graph_and_persists_verified_order_card(
             assert cards[0]["card_type"] == "order_card"
             assert cards[0]["card_payload"]["order_id"] == "ORD102"
             assert cards[0]["card_payload"]["shipment_status"] == "delivered"
+            assert cards[0]["card_payload"]["ticket_status"] == "resolved"
+            assert cards[0]["card_payload"]["status_text"] == expected_status_text
 
         with Session(control.engine) as session:
             assert session.scalar(select(func.count()).select_from(WorkflowRun)) == 1
@@ -241,6 +254,66 @@ def test_ticket_creation_uses_production_graph_and_persists_verified_order_card(
             assert len(agent_messages) == 1
             user = session.scalar(select(User).where(User.email == "ananya.customer@example.test"))
             assert user is not None
+    finally:
+        runner.close()
+
+
+class StubUnavailableShippingClient:
+    def get_tracking(self, _display_id: str) -> TrackingResult:
+        raise ShippingUnavailableError()
+
+    def close(self) -> None:
+        return None
+
+
+def test_order_status_shipping_unavailable_escalates_without_resolving_ticket(
+    prepared_workflow_database: MigrationControl,
+) -> None:
+    control = prepared_workflow_database
+    settings = _settings(control.database_url)
+    sessions = sessionmaker(bind=control.engine, expire_on_commit=False)
+    runner = build_production_workflow_runner(
+        settings=settings,
+        engine=control.engine,
+        session_factory=sessions,
+        clock=CLOCK,
+        llm_factory=lambda budget, pacer: StubWorkflowLLM(budget, pacer),
+        embedding_factory=StubEmbeddingProvider,
+        shipping_factory=StubUnavailableShippingClient,
+    )
+    try:
+        with _client(control.engine, runner, settings) as client:
+            login = client.post(
+                "/auth/login",
+                json={
+                    "email": "ananya.customer@example.test",
+                    "password": "FakeCustomerOne!2026",
+                },
+            )
+            assert login.status_code == 200
+            created = client.post(
+                "/tickets",
+                json={
+                    "category": ComplaintCategory.ORDER_STATUS.value,
+                    "order_id": "ORD102",
+                    "message": "Where is my synthetic order?",
+                },
+            )
+            assert created.status_code == 201
+            body = created.json()
+            assert body["run_status"] == RunStatus.ESCALATED.value
+            ticket_response = client.get(f"/tickets/{body['display_id']}")
+            assert ticket_response.status_code == 200
+            assert ticket_response.json()["status"] == "escalated"
+            conversation = client.get(f"/tickets/{body['display_id']}/messages")
+            assert conversation.status_code == 200
+            cards = [item for item in conversation.json()["items"] if item["card_type"]]
+            assert len(cards) == 1
+            assert cards[0]["card_type"] == "order_card"
+            assert cards[0]["card_payload"]["ticket_status"] == "escalated"
+            assert cards[0]["card_payload"]["shipping_limitation"] == (
+                "Shipping details are unavailable, so I cannot verify the current shipment status."
+            )
     finally:
         runner.close()
 

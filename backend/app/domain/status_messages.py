@@ -5,6 +5,10 @@ from app.domain.money import format_inr_paise
 
 DAMAGE_PHOTO_REQUEST_DETAIL = "Please upload a photo of the damage to continue."
 CUSTOMER_INFORMATION_REQUEST_DETAIL = "Please provide the missing information so I can continue."
+ORDER_STATUS_ANSWER_TEMPLATE = (
+    "Latest verified order status: {order_status}. Source: order record. "
+    "Latest verified shipment status: {shipment_status}. Source: shipping service."
+)
 
 _ELIGIBILITY_DETAILS = {
     ReasonCode.RETURN_WINDOW_EXPIRED: "The return window has passed.",
@@ -21,6 +25,14 @@ def eligibility_status_detail(reason: ReasonCode | None) -> str:
     if reason is None:
         return _UNVERIFIED_ELIGIBILITY_DETAIL
     return _ELIGIBILITY_DETAILS.get(reason, _UNVERIFIED_ELIGIBILITY_DETAIL)
+
+
+def order_status_answer_message(order_status: str, shipment_status: str) -> str:
+    """Return fixed wording for a verified order and shipping status answer."""
+    return ORDER_STATUS_ANSWER_TEMPLATE.format(
+        order_status=order_status,
+        shipment_status=shipment_status,
+    )
 
 
 class StatusMessageError(ValueError):
