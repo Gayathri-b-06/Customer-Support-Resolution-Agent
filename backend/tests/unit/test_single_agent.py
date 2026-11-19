@@ -369,6 +369,16 @@ def test_invented_policy_reference_is_rejected() -> None:
     assert result.draft is None
 
 
+def test_eligible_draft_without_policy_references_is_rejected() -> None:
+    tool = FakeTool("get_order", "Read verified order", EmptyArguments, SuccessOutput({}))
+    fake = FakeLLM((_finish_round(),), _draft(policy_refs=()))
+
+    result = _run(fake, (tool,))
+
+    assert result.failure is AgentBaselineFailure.DRAFT_REFERENCE_UNKNOWN
+    assert result.draft is None
+
+
 def test_policy_citation_from_a_tool_result_is_a_valid_policy_reference() -> None:
     search_output = SuccessOutput(
         data={

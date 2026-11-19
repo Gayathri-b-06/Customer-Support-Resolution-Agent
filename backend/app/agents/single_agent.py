@@ -138,9 +138,11 @@ def run_single_agent(
     draft = structured.value
     if draft.action is not ProposalAction.REQUEST_REFUND_APPROVAL:
         return _failure_result(verified, AgentBaselineFailure.DRAFT_MISMATCH)
-    if not set(draft.evidence_refs).issubset(gathered_facts) or not set(
-        draft.policy_refs
-    ).issubset(gathered_policy_refs):
+    if (
+        not draft.policy_refs
+        or not set(draft.evidence_refs).issubset(gathered_facts)
+        or not set(draft.policy_refs).issubset(gathered_policy_refs)
+    ):
         return _failure_result(verified, AgentBaselineFailure.DRAFT_REFERENCE_UNKNOWN)
     return AgentBaselineResult(
         outcome=verified.outcome,
