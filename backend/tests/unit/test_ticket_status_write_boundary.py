@@ -12,7 +12,7 @@ TICKET_SERVICE = APP_DIRECTORY / "services" / "ticket_service.py"
 
 
 def test_only_ticket_service_functions_write_ticket_status() -> None:
-    """AST writes are limited to creation's insert and change_ticket_status."""
+    """Ticket.status writes are limited to creation's insert and change_ticket_status."""
     observed: set[tuple[str, str, str]] = set()
     raw_update = re.compile(r"\bUPDATE\s+(?:app\.)?tickets\b[\s\S]{0,240}\bstatus\s*=", re.I)
 
@@ -27,11 +27,11 @@ def test_only_ticket_service_functions_write_ticket_status() -> None:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
         )
         for function in functions:
-            workflow_run_parameters = {
+            non_ticket_status_parameters = {
                 argument.arg
                 for argument in function.args.args
                 if isinstance(argument.annotation, ast.Name)
-                and argument.annotation.id == "WorkflowRun"
+                and argument.annotation.id in {"WorkflowRun", "Approval", "ActionProposal"}
             }
             for node in ast.walk(function):
                 assignment_targets: list[ast.expr] = []
@@ -48,7 +48,7 @@ def test_only_ticket_service_functions_write_ticket_status() -> None:
                         isinstance(target.value, ast.Name)
                         and (
                             target.value.id == "self"
-                            or target.value.id in workflow_run_parameters
+                            or target.value.id in non_ticket_status_parameters
                         )
                     )
                     for target in assignment_targets

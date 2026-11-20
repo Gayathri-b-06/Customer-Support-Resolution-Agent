@@ -36,6 +36,7 @@ class WorkflowState(TypedDict, total=False):
     computed_amount_paise: int
     proposed_action_id: str
     approval_id: str
+    approval_resume_id: str
     execution_status: str
     external_result_reference: str
     retry_counts: dict[str, int]

@@ -18,7 +18,7 @@ from app.config import Settings
 from app.db.models.models import Ticket
 from app.domain.clock import Clock
 from app.domain.enums import RunStatus, TicketStatus
-from app.services import run_service
+from app.services import approval_service, run_service
 from app.services.run_service import RunStatusView
 from app.services.ticket_service import change_ticket_status
 from app.workflows.checkpointer import open_postgres_checkpointer
@@ -211,6 +211,73 @@ class WorkflowRunner:
         current = run_service.run_status_for_customer(session, customer_id, run_id)
         return StartRunResult(current, future.done())
 
+    def resume_after_approval(
+        self, session: Session, *, approval_id: UUID
+    ) -> StartRunResult:
+        """Resume the saved thread only from an approved database decision."""
+        saved = approval_service.stored_approved_decision(session, approval_id)
+        if saved.decision != "approve":
+            raise approval_service.ApprovalRunNotResumableError(
+                "stored approval is not approved"
+            )
+        session.rollback()
+
+        with session.begin():
+            run = run_service.run_by_id(session, saved.run_id, lock=True)
+            if run is None:
+                raise RunNotResumableError
+            context = run_service.run_context_for_recovery(session, run)
+            if context is None:
+                raise RunNotResumableError
+            state, _ticket = context
+            customer_id = UUID(state["customer_id"])
+            metrics = dict(run.metrics or {})
+            resumed_id = metrics.get("approval_resume_id")
+            if resumed_id == str(approval_id):
+                replayed = True
+            else:
+                replayed = False
+                if (
+                    RunStatus(run.status) is not RunStatus.WAITING_FOR_APPROVAL
+                    or resumed_id is not None
+                ):
+                    raise RunNotResumableError
+                state["run_id"] = str(run.id)
+                state["approval_id"] = str(approval_id)
+                run_service.transition_run(
+                    session,
+                    run,
+                    RunStatus.RUNNING,
+                    run_service.checked_clock(self.clock),
+                )
+
+        if replayed:
+            session.rollback()
+            current = run_service.run_status_for_customer(
+                session, customer_id, saved.run_id
+            )
+            return StartRunResult(current, completed_within_request=True)
+
+        resume_data: dict[str, object] = {
+            "approval_id": str(approval_id),
+            "decision": saved.decision,
+        }
+        future = self._submit(
+            saved.run_id,
+            state,
+            mode="approval",
+            approval_resume=resume_data,
+        )
+        try:
+            future.result(timeout=self.max_request_time_seconds)
+        except TimeoutError:
+            pass
+        session.rollback()
+        status = run_service.run_status_for_customer(
+            session, customer_id, saved.run_id
+        )
+        return StartRunResult(status, future.done())
+
     def resume_waiting_for_ticket(
         self,
         session: Session,
@@ -287,12 +354,15 @@ class WorkflowRunner:
         *,
         mode: str,
         customer_reply: str | None = None,
+        approval_resume: Mapping[str, object] | None = None,
     ) -> Future[None]:
         with self._futures_lock:
             existing = self._futures.get(run_id)
             if existing is not None and not existing.done():
                 return existing
-            future = self._pool.submit(self._execute, run_id, state, mode, customer_reply)
+            future = self._pool.submit(
+                self._execute, run_id, state, mode, customer_reply, approval_resume
+            )
             self._futures[run_id] = future
             return future
 
@@ -306,6 +376,7 @@ class WorkflowRunner:
         state: WorkflowState,
         mode: str,
         customer_reply: str | None,
+        approval_resume: Mapping[str, object] | None,
     ) -> None:
         with self.engine.connect() as claim:
             claimed = bool(
@@ -320,7 +391,7 @@ class WorkflowRunner:
             if not claimed:
                 return
             try:
-                self._execute_claimed(run_id, state, mode, customer_reply)
+                self._execute_claimed(run_id, state, mode, customer_reply, approval_resume)
             finally:
                 claim.execute(
                     text(
@@ -336,6 +407,7 @@ class WorkflowRunner:
         state: WorkflowState,
         mode: str,
         customer_reply: str | None,
+        approval_resume: Mapping[str, object] | None,
     ) -> None:
         with self.session_factory() as session:
             run = run_service.run_by_id(session, run_id, lock=True)
@@ -358,6 +430,8 @@ class WorkflowRunner:
         invocation: WorkflowState | Command[object]
         if mode == "resume":
             invocation = Command(resume=customer_reply)
+        elif mode == "approval" and approval_resume is not None:
+            invocation = Command(resume=dict(approval_resume))
         elif mode == "recover":
             invocation = Command()
         else:
@@ -427,11 +501,25 @@ class WorkflowRunner:
 
 def _map_final_status(state: WorkflowState) -> tuple[RunStatus, dict[str, object]]:
     raw_status = state.get("run_status")
-    if state.get("__interrupt__"):
+    interrupt_values = state.get("__interrupt__")
+    if interrupt_values:
+        values = (
+            interrupt_values
+            if isinstance(interrupt_values, (tuple, list))
+            else (interrupt_values,)
+        )
+        for item in values:
+            value = getattr(item, "value", item)
+            if isinstance(value, Mapping) and value.get("kind") == "approval":
+                return RunStatus.WAITING_FOR_APPROVAL, {}
         return RunStatus.WAITING_FOR_CUSTOMER_INFO, {}
-    if raw_status == _PHASE3_STUB_STATUS:
-        # I keep the customer-facing ticket investigating until an approval row exists.
-        return RunStatus.WAITING_FOR_APPROVAL, {"phase3_stub": True}
+    if raw_status == _PHASE3_STUB_STATUS or raw_status == "not_implemented_until_p3_4":
+        # I keep the ticket awaiting review until P3-4 records a refund operation.
+        metrics: dict[str, object] = {"phase3_stub": True}
+        resume_id = state.get("approval_resume_id")
+        if isinstance(resume_id, str):
+            metrics["approval_resume_id"] = resume_id
+        return RunStatus.WAITING_FOR_APPROVAL, metrics
     if raw_status == RunStatus.WAITING_FOR_CUSTOMER_INFO.value:
         return RunStatus.WAITING_FOR_CUSTOMER_INFO, {}
     if raw_status == RunStatus.WAITING_FOR_APPROVAL.value:

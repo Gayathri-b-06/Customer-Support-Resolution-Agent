@@ -13,7 +13,12 @@ from sqlalchemy.orm import Session
 
 from app.api.errors import ApiError
 from app.db.models.models import Message, RefundOperation, Ticket
-from app.db.repositories import message_repository, order_repository, ticket_repository
+from app.db.repositories import (
+    approval_repository,
+    message_repository,
+    order_repository,
+    ticket_repository,
+)
 from app.domain.clock import Clock
 from app.domain.enums import (
     ComplaintCategory,
@@ -221,6 +226,12 @@ def ticket_status_text(
 def status_text_for_ticket(session: Session, ticket: Ticket) -> str | None:
     """Use the saved verified order card for a resolved order-status ticket."""
     status = TicketStatus(ticket.status)
+    if status is TicketStatus.NOT_APPROVED:
+        reason = approval_repository.latest_rejection_reason_for_ticket(session, ticket.id)
+        return ticket_status_text(status, detail=reason)
+    if status is TicketStatus.AWAITING_REVIEW:
+        expired = approval_repository.has_expired_approval_for_ticket(session, ticket.id)
+        return ticket_status_text(status, approval_expired=expired)
     if (
         ticket.category == ComplaintCategory.ORDER_STATUS.value
         and status is TicketStatus.RESOLVED

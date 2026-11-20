@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime
 from uuid import UUID
 
@@ -166,6 +167,8 @@ def apply_ticket_status_from_workflow(
     current = TicketStatus(ticket.status)
     if current is not TicketStatus.INVESTIGATING:
         return
+    if _has_approval_interrupt(state):
+        return
     if state.get("run_status") == "waiting_for_customer_info" or state.get("__interrupt__"):
         change_ticket_status(session, ticket.id, current, TicketStatus.NEEDS_INFORMATION, now)
         return
@@ -188,3 +191,16 @@ def checked_clock(clock: Clock) -> datetime:
     if value.tzinfo is None:
         raise ValueError("workflow timestamps must be timezone-aware")
     return value
+
+
+def _has_approval_interrupt(state: WorkflowState) -> bool:
+    """Keep approval pauses from being mistaken for customer-information waits."""
+    interrupts = state.get("__interrupt__")
+    if not interrupts:
+        return False
+    values = interrupts if isinstance(interrupts, (tuple, list)) else (interrupts,)
+    for item in values:
+        value = getattr(item, "value", item)
+        if isinstance(value, Mapping) and value.get("kind") == "approval":
+            return True
+    return False

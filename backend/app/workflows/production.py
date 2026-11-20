@@ -71,7 +71,7 @@ from app.workflows.graph import (
     invoke_workflow,
 )
 from app.workflows.nodes.classify import record_classification
-from app.workflows.nodes.phase3_stubs import wait_for_approval_stub
+from app.workflows.nodes.wait_for_approval import wait_for_approval
 from app.workflows.nodes.wait_for_customer import wait_for_customer
 from app.workflows.routing import apply_policy_retrieval_gate
 from app.workflows.runner import WorkflowRunner
@@ -545,7 +545,7 @@ def _build_handlers(
         "draft_proposal": draft_proposal,
         "validate_proposal": validate_proposal,
         "save_proposal": save_proposal,
-        "wait_for_approval": wait_for_approval_stub,
+        "wait_for_approval": wait_for_approval,
         "finish": finish,
     }
 
