@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
@@ -10,7 +10,7 @@ from typing import cast
 import httpx
 import pytest
 from pydantic import BaseModel, SecretStr
-from sqlalchemy import select
+from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.agents.llm_client import (
@@ -37,7 +37,6 @@ from app.db.models.models import Customer, User
 from app.domain.clock import FixedClock
 from app.domain.enums import RunStatus
 from app.workflows.production import build_production_workflow_runner
-from scripts.ingest_policies import ingest_policies
 from scripts.seed_data import seed_data
 from tests.integration.conftest import MigrationControl
 
@@ -51,11 +50,12 @@ TEST_SECRET = "synthetic-p2-13-secret-" + "x" * 40
 @pytest.fixture(scope="module")
 def eligible_workflow_control(
     migration_control: MigrationControl,
+    ingest_synthetic_policy_citations: Callable[[Engine, str], None],
 ) -> MigrationControl:
     migration_control.reset_and_upgrade()
     with migration_control.engine.begin() as connection:
         seed_data(connection, SEED_NOW)
-        ingest_policies(connection)
+    ingest_synthetic_policy_citations(migration_control.engine, "synthetic-embedding-model")
     return migration_control
 
 
@@ -121,13 +121,14 @@ class EligibleDraftLLM(LLMClient):
         )
 
 
-class NoEmbeddingProvider:
+class SyntheticEmbeddingProvider:
     model = "synthetic-embedding-model"
 
     def embed_many(
-        self, _texts: Sequence[str], *, input_type: EmbeddingInputType
+        self, texts: Sequence[str], *, input_type: EmbeddingInputType
     ) -> tuple[tuple[float, ...], ...]:
-        raise AssertionError(f"ingested policy chunks should not need embeddings: {input_type}")
+        del input_type
+        return tuple(tuple(0.01 for _ in range(2048)) for _ in texts)
 
     def close(self) -> None:
         return None
@@ -188,7 +189,7 @@ def test_eligible_run_reaches_tool_gathering_without_failing(
         session_factory=sessions,
         clock=FixedClock(ELIGIBLE_NOW),
         llm_factory=make_llm,
-        embedding_factory=NoEmbeddingProvider,
+        embedding_factory=SyntheticEmbeddingProvider,
         shipping_factory=SyntheticShippingClient,
     )
     try:

@@ -67,6 +67,7 @@ from app.workflows.graph import (
 from app.workflows.nodes.classify import record_classification
 from app.workflows.nodes.phase3_stubs import save_proposal_stub, wait_for_approval_stub
 from app.workflows.nodes.wait_for_customer import wait_for_customer
+from app.workflows.routing import apply_policy_retrieval_gate
 from app.workflows.runner import WorkflowRunner
 from app.workflows.state import WorkflowState
 
@@ -326,13 +327,20 @@ def _build_handlers(
                 result = loaded
             else:
                 result = evaluate_eligibility(loaded.facts, loaded.policies, now=clock.now_utc())
+            outcome, retrieval_reason = apply_policy_retrieval_gate(
+                result.outcome, state.get("policy_references", [])
+            )
             refs = state.get("verified_facts", {}).get("evidence_refs", [])
             return {
-                "eligibility_outcome": result.outcome,
-                "reason_codes": [result.reason.value] if result.reason else [],
+                "eligibility_outcome": outcome,
+                "reason_codes": (
+                    [retrieval_reason.value]
+                    if retrieval_reason
+                    else ([result.reason.value] if result.reason else [])
+                ),
                 **(
                     {"computed_amount_paise": result.amount_paise}
-                    if result.amount_paise is not None
+                    if result.amount_paise is not None and outcome is result.outcome
                     else {}
                 ),
                 "evidence_references": list(refs) if isinstance(refs, list) else [],

@@ -19,15 +19,17 @@ def failure_scenario_control(request: pytest.FixtureRequest) -> MigrationControl
         request.getfixturevalue("guarded_migration_control"),
     )
     control.reset_and_upgrade()
+    ingest_synthetic_policy_citations = request.getfixturevalue(
+        "ingest_synthetic_policy_citations"
+    )
     from datetime import UTC, datetime
 
-    from scripts.ingest_policies import ingest_policies
     from scripts.seed_data import seed_data
 
     now = datetime(2026, 10, 25, 18, 20, tzinfo=UTC)
     with control.engine.begin() as connection:
         seed_data(connection, now)
-        ingest_policies(connection)
+    ingest_synthetic_policy_citations(control.engine, "synthetic-embedding-model")
     return control
 
 

@@ -42,10 +42,12 @@ from app.domain.clock import FixedClock
 from app.domain.enums import ComplaintCategory, RunStatus
 from app.main import create_app
 from app.services import run_service
+from app.workflows.checkpointer import open_postgres_checkpointer
 from app.workflows.production import (
     build_production_workflow_runner,
 )
 from app.workflows.runner import WorkflowRunner
+from scripts.ingest_policies import ingest_policies, load_policy_documents
 from scripts.seed_data import seed_data
 from tests.integration.conftest import MigrationControl
 
@@ -78,6 +80,8 @@ class StubWorkflowLLM(LLMClient):
             budget,
             pacer,
         )
+        self.category = ClassificationCategory.ORDER_STATUS
+        self.draft_calls = 0
 
     def complete_structured[ModelT: BaseModel](
         self,
@@ -90,12 +94,13 @@ class StubWorkflowLLM(LLMClient):
         self.run_budget.reserve_call()
         if output_model is ClassificationOutput:
             value: BaseModel = ClassificationOutput(
-                category=ClassificationCategory.ORDER_STATUS,
+                category=self.category,
                 confidence=ClassificationConfidence.HIGH,
                 reason="The customer asks where the order is.",
                 mixed_issue=False,
             )
         elif output_model is DraftProposal:
+            self.draft_calls += 1
             value = DraftProposal(
                 action=ProposalAction.REQUEST_REFUND_APPROVAL,
                 reason="The verified rules allow a refund proposal.",
@@ -370,3 +375,67 @@ def test_production_executor_rejects_a_non_postgresql_workflow_database(
             embedding_factory=StubEmbeddingProvider,
             shipping_factory=StubShippingClient,
         )
+
+
+def test_eligible_order_with_no_retrieved_policy_passages_escalates_before_drafting(
+    prepared_workflow_database: MigrationControl,
+) -> None:
+    control = prepared_workflow_database
+    with control.engine.begin() as connection:
+        ingest_policies(connection, load_policy_documents())
+
+    settings = _settings(control.database_url)
+    sessions = sessionmaker(bind=control.engine, expire_on_commit=False)
+    clients: list[StubWorkflowLLM] = []
+
+    def make_llm(budget: PerRunBudget, pacer: TokenPacer) -> StubWorkflowLLM:
+        client = StubWorkflowLLM(budget, pacer)
+        client.category = ClassificationCategory.REFUND_REQUEST
+        clients.append(client)
+        return client
+
+    runner = build_production_workflow_runner(
+        settings=settings,
+        engine=control.engine,
+        session_factory=sessions,
+        clock=CLOCK,
+        llm_factory=make_llm,
+        embedding_factory=StubEmbeddingProvider,
+        shipping_factory=StubShippingClient,
+    )
+    try:
+        with _client(control.engine, runner, settings) as client:
+            login = client.post(
+                "/auth/login",
+                json={
+                    "email": "ananya.customer@example.test",
+                    "password": "FakeCustomerOne!2026",
+                },
+            )
+            assert login.status_code == 200
+            created = client.post(
+                "/tickets",
+                json={
+                    "category": ComplaintCategory.REFUND_REQUEST.value,
+                    "order_id": "ORD102",
+                    "message": "zxqv unmatched synthetic text",
+                },
+            )
+            assert created.status_code == 201
+            assert created.json()["run_status"] == RunStatus.ESCALATED.value
+            ticket = client.get(f"/tickets/{created.json()['display_id']}")
+            assert ticket.status_code == 200
+            assert ticket.json()["status"] == "escalated"
+
+        assert clients and clients[0].draft_calls == 0
+        run_id = created.json()["run_id"]
+        with open_postgres_checkpointer(control.database_url) as saver:
+            checkpoint = saver.get_tuple({"configurable": {"thread_id": str(run_id)}})
+        assert checkpoint is not None
+        values = checkpoint.checkpoint.get("channel_values", {})
+        assert isinstance(values, dict)
+        assert values.get("policy_references") == []
+        assert values.get("eligibility_outcome") == "ESCALATE"
+        assert values.get("reason_codes") == ["POLICY_NOT_FOUND"]
+    finally:
+        runner.close()

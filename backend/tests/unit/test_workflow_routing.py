@@ -6,9 +6,9 @@ import pytest
 
 from app.agents.classifier import ClassificationResult
 from app.agents.schemas import ClassificationCategory, ClassificationConfidence
-from app.domain.enums import ComplaintCategory, EligibilityOutcome
+from app.domain.enums import ComplaintCategory, EligibilityOutcome, ReasonCode
 from app.workflows.nodes.classify import record_classification
-from app.workflows.routing import route_after_rules
+from app.workflows.routing import apply_policy_retrieval_gate, route_after_rules
 from app.workflows.state import WorkflowState
 
 
@@ -38,6 +38,20 @@ def test_order_status_routes_to_answer_after_rules_and_never_to_draft() -> None:
         "eligibility_outcome": EligibilityOutcome.INELIGIBLE,
     }
     assert route_after_rules(state) == "answer_only"
+
+
+def test_eligible_outcome_without_retrieved_policy_passages_escalates() -> None:
+    outcome, reason = apply_policy_retrieval_gate(EligibilityOutcome.ELIGIBLE, [])
+    state: WorkflowState = {
+        "complaint_category": ComplaintCategory.REFUND_REQUEST,
+        "eligibility_outcome": outcome,
+        "policy_references": [],
+        "reason_codes": [reason.value] if reason else [],
+    }
+
+    assert outcome is EligibilityOutcome.ESCALATE
+    assert reason is ReasonCode.POLICY_NOT_FOUND
+    assert route_after_rules(state) == "escalate"
 
 
 def test_classifier_mismatch_is_audited_without_changing_customer_category() -> None:
