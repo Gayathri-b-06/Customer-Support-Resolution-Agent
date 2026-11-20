@@ -750,3 +750,17 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: their guarded test databases had policy text but no retrieved citations, so the new fail-closed gate correctly escalated.
 - Fix: a shared test-only helper ingests synthetic policy chunks and deterministic embeddings for those fixtures; the full suite then passed.
 - Avoid next time: make retrieval citations explicit in any fixture that expects an eligible agent run.
+
+### 2026-11-20 — P3-1 proposal integration check
+
+- What went wrong: the proposal service rejected workflow output restored from the checkpoint.
+- Cause: the checkpoint stores strict Pydantic output as JSON strings and lists, while the service parsed it as typed Python enum and tuple values.
+- Fix: validate the serialized value with Pydantic's JSON validator; the focused PostgreSQL tests pass.
+- Avoid next time: validate checkpoint data using the same JSON representation that the workflow persists.
+
+### 2026-11-20 — P3-1 full-suite fixture follow-up
+
+- What went wrong: the eligible-draft regression failed after proposal saving became active.
+- Cause: its fake model returned no policy citation even though saved proposals require verified citations.
+- Fix: the test stub now takes one citation from the code-built verified run data; the test passes.
+- Avoid next time: have successful proposal stubs cite verified evidence and policy data.
