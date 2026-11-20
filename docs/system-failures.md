@@ -772,3 +772,10 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - **Cause:** its AST scan treated `Approval.status` as `Ticket.status` after approval decision writes were added.
 - **Fix:** scope the scan to ticket status writes and exclude typed approval, proposal and workflow-run status fields.
 - **Verification:** final guarded backend suite: 961 passed; Ruff, strict mypy, all four import-linter contracts, and diff-check passed.
+
+### 2026-11-21 — P3-3 walkthrough temporary-log cleanup
+
+- **What went wrong:** the full backend suite failed the Phase 1 walkthrough after all eight steps passed, while removing its temporary directory.
+- **Cause:** Windows returned `WinError 32` for the temporary `mock-uvicorn.log`; no Python subprocess remained.
+- **Fix:** cleanup retries only that sharing violation a bounded number of times; focused retry tests and the full suite then passed.
+- **Avoid next time:** close subprocess resources before cleanup and retry only transient sharing violations, leaving other permission errors visible.
