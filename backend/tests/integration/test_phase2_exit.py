@@ -41,6 +41,7 @@ from app.clients.models import TrackingResult
 from app.config import Settings
 from app.db.models.models import (
     ActionProposal,
+    Approval,
     Customer,
     Message,
     Order,
@@ -223,7 +224,7 @@ def test_seeded_workflow_matrix_matches_prd(phase2_context: Phase2Context) -> No
         "TKT-102": (
             ComplaintCategory.REFUND_REQUEST,
             RunStatus.WAITING_FOR_APPROVAL,
-            "investigating",
+            "awaiting_review",
             None,
             ("refund_proposal",),
         ),
@@ -286,7 +287,7 @@ def test_seeded_workflow_matrix_matches_prd(phase2_context: Phase2Context) -> No
         "TKT-111": (
             ComplaintCategory.DAMAGED_ITEM,
             RunStatus.WAITING_FOR_APPROVAL,
-            "investigating",
+            "awaiting_review",
             None,
             ("refund_proposal",),
         ),
@@ -328,13 +329,14 @@ def test_seeded_workflow_matrix_matches_prd(phase2_context: Phase2Context) -> No
         "TKT-117": (
             ComplaintCategory.REFUND_REQUEST,
             RunStatus.WAITING_FOR_APPROVAL,
-            "investigating",
+            "awaiting_review",
             None,
             ("refund_proposal",),
         ),
     }
     with Session(phase2_context.control.engine) as session:
         proposals_before = session.scalar(select(func.count()).select_from(ActionProposal)) or 0
+        approvals_before = session.scalar(select(func.count()).select_from(Approval)) or 0
         refunds_before = session.scalar(select(func.count()).select_from(RefundOperation)) or 0
 
     for display_id, (
@@ -391,7 +393,10 @@ def test_seeded_workflow_matrix_matches_prd(phase2_context: Phase2Context) -> No
     with Session(phase2_context.control.engine) as session:
         assert (
             session.scalar(select(func.count()).select_from(ActionProposal)) or 0
-        ) == proposals_before
+        ) == proposals_before + 3
+        assert (
+            session.scalar(select(func.count()).select_from(Approval)) or 0
+        ) == approvals_before + 3
         assert (
             session.scalar(select(func.count()).select_from(RefundOperation)) or 0
         ) == refunds_before

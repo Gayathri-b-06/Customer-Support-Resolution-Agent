@@ -42,7 +42,13 @@ from app.domain.status_messages import (
     order_status_answer_message,
 )
 from app.policies.retrieval import retrieve_policy
-from app.services import eligibility_loader, evidence_service, message_service, ticket_service
+from app.services import (
+    eligibility_loader,
+    evidence_service,
+    message_service,
+    proposal_service,
+    ticket_service,
+)
 from app.services.agent_tool_service import AgentToolServices
 from app.services.chat_card_service import (
     SHIPPING_LIMITATION,
@@ -65,7 +71,7 @@ from app.workflows.graph import (
     invoke_workflow,
 )
 from app.workflows.nodes.classify import record_classification
-from app.workflows.nodes.phase3_stubs import save_proposal_stub, wait_for_approval_stub
+from app.workflows.nodes.phase3_stubs import wait_for_approval_stub
 from app.workflows.nodes.wait_for_customer import wait_for_customer
 from app.workflows.routing import apply_policy_retrieval_gate
 from app.workflows.runner import WorkflowRunner
@@ -515,6 +521,14 @@ def _build_handlers(
             }
         return {}
 
+    def save_proposal(state: WorkflowState) -> dict[str, object]:
+        with session_factory() as session:
+            saved = proposal_service.save_validated_proposal(session, state, clock)
+        return {
+            "proposal_id": str(saved.proposal_id),
+            "approval_id": str(saved.approval_id),
+        }
+
     def finish(_state: WorkflowState) -> dict[str, object]:
         return {}
 
@@ -530,7 +544,7 @@ def _build_handlers(
         "escalate": escalate,
         "draft_proposal": draft_proposal,
         "validate_proposal": validate_proposal,
-        "save_proposal": save_proposal_stub,
+        "save_proposal": save_proposal,
         "wait_for_approval": wait_for_approval_stub,
         "finish": finish,
     }

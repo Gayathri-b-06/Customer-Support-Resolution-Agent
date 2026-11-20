@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -90,11 +91,13 @@ class EligibleDraftLLM(LLMClient):
                 mixed_issue=False,
             )
         elif output_model is DraftProposal:
+            verified_policy_refs = _verified_policy_refs(_messages)
+            assert verified_policy_refs, "the eligible run must supply verified citations"
             value = DraftProposal(
                 action=ProposalAction.REQUEST_REFUND_APPROVAL,
                 reason="The code-verified rules allow a proposal draft.",
                 evidence_refs=(),
-                policy_refs=(),
+                policy_refs=verified_policy_refs[:1],
                 missing_information=(),
             )
         else:
@@ -119,6 +122,22 @@ class EligibleDraftLLM(LLMClient):
             calls=(),
             usage=LLMUsage(input_tokens=10, output_tokens=2, total_tokens=12),
         )
+
+
+def _verified_policy_refs(messages: Sequence[Mapping[str, object]]) -> tuple[str, ...]:
+    for message in messages:
+        content = message.get("content")
+        if not isinstance(content, str) or "CODE_VERIFIED_RUN_DATA_BEGIN\n" not in content:
+            continue
+        encoded = content.split("CODE_VERIFIED_RUN_DATA_BEGIN\n", 1)[1].split(
+            "\nCODE_VERIFIED_RUN_DATA_END", 1
+        )[0]
+        value = json.loads(encoded)
+        if isinstance(value, dict):
+            references = value.get("verified_policy_refs")
+            if isinstance(references, list):
+                return tuple(item for item in references if isinstance(item, str))
+    return ()
 
 
 class SyntheticEmbeddingProvider:
