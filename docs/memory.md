@@ -3,7 +3,7 @@
 Owner: Gayathri Bura
 Purpose of this file: the project's running memory. It records what is finished, what was decided and why, what is still open, and where we are now, so the AI tool can pick up the project in any session without re-asking. Tasks live in tracker.md; rules live in rules.md.
 
-Last updated: 2026-11-14
+Last updated: 2026-11-20
 
 ---
 
@@ -26,7 +26,7 @@ An AI support system for a fictional online electronics retailer. A customer sta
 | Current phase | Phase 2 workflow                                                        |
 | Code written  | P1-1 through P1-17 backend foundations, P1-10b repeated ticket filters,<br>P1-F1 through P1-F5 frontend work, P2-0 provider spike, P2-12 migration,<br>P2-1 retrieval, P2-2 LLM client, P2-3 tools, P2-4 schemas/repair,<br>P2-5 classifier, P2-6 baseline, and P2-7 workflow |
 | Repository    | P1-6 through P1-17 and P2-1 owner-marked Done                            |
-| Current focus | P2-10 prompt-injection tests (IN_PROGRESS)                                 |
+| Current focus | P2-16 and P2-11 (REVIEW; awaiting owner review)                         |
 | Blocked on    | None                                                                   |
 
 ## 3. What is finished so far
@@ -295,6 +295,7 @@ Owner accepted and marked P1-17 DONE on 2026-11-08. Backend full suite: 757 pass
 | 2026-11-15 | P2-9 part (a)          | Added typed card payloads/builders for the five approved card kinds, message-service validation and idempotent agent-card insertion. Added a migration linking damage-description evidence to its customer message; text under 20 trimmed characters returns NEEDS_INFORMATION without creating evidence. Tests prove payload closure, verified-order/shipping limitation fields, owner-only reads, card retry idempotency/conflicts, and source-message evidence. Full backend: 907 passed, 3 existing SQLAlchemy deprecation warnings; Ruff, strict mypy, all four import contracts and diff-check passed. Production handlers and end-to-end runner test are part (b), not started. |
 | 2026-11-15 | P2-9b note            | Proposed moving the 20-character damage-description minimum into versioned policy rule parameters; proposal only, no code or spec change. Frontend work must define typed payload shapes for each persisted `card_type`; the backend message response currently exposes the payload as a generic object. |
 | 2026-11-15 | P2-9 part (b)         | Wired production handlers into the application lifespan and added guarded PostgreSQL end-to-end coverage from ticket creation through run execution and persisted card. Added Kolkata policy-date and migration downgrade/re-upgrade checks. Full backend: 915 passed, 3 existing SQLAlchemy deprecation warnings; Ruff, strict mypy, all four import contracts, and diff-check passed. P2-9 is REVIEW, not DONE. |
+| 2026-11-20 | P2-16 and P2-11 | Added the no-retrieved-policy gate and shared synthetic policy-citation fixture. The Phase 2 exit matrix covers 19 cases. Full backend: 933 passed, 3 SQLAlchemy deprecation warnings; Ruff, strict mypy (152 files), all 4 import-linter contracts, and diff-check passed. Commits: `84ff2f2` and `3408fee`; both tasks are REVIEW. |
 
 ## P1-F3 route map and behavior
 
@@ -342,3 +343,30 @@ Follow-up: one full-suite run returned 401 instead of 404 in `test_evidence_pair
 ## P2-10 prompt-injection tests (2026-11-18)
 
 Added stub-only failure scenarios; no live LLM or `.env` access. Customer and damage text, tool arguments/results, retrieved policy text and path-style upload names are asserted to reach the relevant stub before checking rejection or safe state. Covered forbidden tool attempts, spoofed customer/user/order ids, mixed-issue category mismatch, invented citations, amount changes, model-provided card/sender fields and safe random evidence storage keys. Full backend: 925 passed, 3 SQLAlchemy deprecation warnings. Ruff, strict mypy, all four import-linter contracts and diff-check passed. P2-10 is REVIEW; P2-11 is not started.
+
+## P2-11 seed and PRD contract review (2026-11-18)
+
+Seeded ticket coverage read from `backend/scripts/seed_data.py`: TKT-102 eligible standard return on Day 7; TKT-103 Day 8; TKT-104 inspection pending; TKT-105 inspection failed; TKT-106 inspection unknown; TKT-107 return in transit; TKT-108 unknown return; TKT-109 missing delivery date; TKT-110 damage at 47 hours; TKT-111 damage at exactly 48 hours; TKT-112 damage at 48 hours plus one minute; TKT-113/114/115 order status for processing/in-transit/delivered; TKT-116 no return requested; TKT-117 Bharat's return. Seed has no applicable-policy-missing row and no complete damaged-item description/photo evidence; exit tests must create these only in the guarded test database.
+
+Known workflow gap surfaced before implementation: for order-status tickets, the production handler posts the verified order card and finishes the run but leaves the ticket `investigating`. PRD 11.5 requires `resolved` after verified status is delivered. No application change or P2-11 test has been made pending owner direction. P2-11 is IN_PROGRESS.
+
+## P2-14 order-status completion fix (2026-11-18)
+
+The production answer handler now persists the verified order card first, then calls `ticket_service.change_ticket_status` to transition the ticket from investigating to resolved through the state machine. The fixed card text names the order-record and shipping-service sources. The create/detail/list response uses the saved card text for a resolved order-status ticket. If shipping is unavailable, the limitation is shown and the ticket and run become escalated; they are not marked resolved. Guarded tests cover both outcomes. Full backend: 926 passed, 3 existing SQLAlchemy deprecation warnings; Ruff, strict mypy, and all 4 import-linter contracts passed. P2-11 remains IN_PROGRESS; P2-14 is REVIEW.
+
+## P2-14 and P2-11 follow-up proposals (2026-11-19)
+
+- **Open doc-patch proposal, shipping failure reason code:** PRD 7.8 has no shipping-service-failure reason code. Option A: add a reason code (for example `SHIPPING_UNAVAILABLE`) and specify its use for R11 failures; this changes the PRD reason-code contract and requires coordinated enum, API/workflow, and tests. Option B: confirm no reason code is intended; the existing escalated run/ticket and limitation card remain the full customer-facing result. No spec change is approved or made.
+- **P2-11 retrieval diagnosis:** the guarded TKT-102 checkpoint contained no `policy_references`; the test stub consequently returned an eligible `DraftProposal` with empty `policy_refs`. The current agent validator accepts the empty set. Diagnosis and proposed P2-15 are awaiting owner approval; no application change was made.
+
+## P2-15 policy citation validation (2026-11-19)
+
+Added a failing-first unit test showing that an eligible draft with no `policy_refs` was accepted. `run_single_agent` now rejects it with the existing `DRAFT_REFERENCE_UNKNOWN` code; no new code was added. Fifteen focused single-agent tests pass. Empty `evidence_refs` are still accepted because the existing subset validation treats an empty set as valid; this is an open question for the owner under PRD FR-14, and the behavior remains unchanged.
+
+Workflow finding: if the policy version is missing, eligibility returns `ESCALATE/POLICY_NOT_FOUND`. If the version exists but retrieval returns no passages, the production rules node now applies the same escalation before routing to drafting. The existing escalation node supplies the fixed status wording. Focused routing and guarded workflow tests pass. The P2-11 test file covers 19 cases: 16 seeded ticket scenarios, a no-policy case, shipping-down case, and cross-customer denial; all 4 test functions pass. Full backend suite: 929 passed, 4 failed because three prompt-injection cases and the older eligible-run test have fixtures without policy citations, so they now correctly escalate before the model phase. Ruff, strict mypy (152 files), all four import contracts, and diff-check pass. P2-16 remains IN_PROGRESS and uncommitted pending correction of those test fixtures; P2-11 remains IN_PROGRESS and uncommitted. P2-15 is REVIEW.
+
+## Phase 2 walkthrough and P2-16 completion (2026-11-20)
+
+The guarded exit run begins with a seeded ticket and signed-in customer. Code builds the frozen run context, then classification provides advisory data only. Code selects the policy version using the purchase date and category, retrieves passages, and runs the eligibility rules. If the outcome is eligible but retrieval returned no policy passages, the workflow changes it to `ESCALATE/POLICY_NOT_FOUND` before drafting; the existing status-message template builds the escalation card. This path makes no draft call, though the earlier classification call still uses one model-budget call. With citations available, the eligible path gathers supporting facts through read-only tools, validates the draft action and references against code-computed results, and ends at the Phase 3 stub without saving a proposal or refund. Order-status tickets use verified order/shipping data and resolve only after the saved answer card; unavailable shipping escalates. Damaged-item cases require description/photo evidence; test-only setup creates synthetic evidence in the guarded database. The exit matrix also checks that Bharat cannot read Ananya's ticket messages or cards. No live LLM or development database was used.
+
+P2-16 and P2-11 are in REVIEW. Full backend verification: `..\\.venv\\Scripts\\python.exe -m pytest backend\\tests -q --tb=short --basetemp=backend\\.pytest-tmp` — 933 passed, 3 warnings in 390.85s. Ruff passed; strict mypy reported no issues in 152 files; all 4 import-linter contracts passed; `git diff --check` passed. P2-16 commit: `84ff2f2`; P2-11 test-only commit: `3408fee`. No Phase 3 work started.

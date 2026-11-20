@@ -708,3 +708,45 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: the workflow passed a stored category string to code that expected a `ComplaintCategory` enum.
 - Fix: convert the stored value at the workflow-to-agent boundary; the regression now reaches tool gathering.
 - Avoid next time: preserve typed domain values at boundaries between persistence and workflow code.
+
+### 2026-11-18 — P2-14 resolved order-status response
+
+- What went wrong: after the workflow began resolving answered order-status tickets, ticket creation returned 500.
+- Cause: the response tried to create resolved wording without the verified details required by the status template.
+- Fix: return the status text from the already-saved verified order card through the ticket service.
+- Avoid next time: check create, list, and detail response formatting when adding a terminal ticket status.
+
+### 2026-11-18 — P2-11 eligible workflow citations
+
+- What went wrong: the guarded Phase 2 matrix found TKT-102's eligible draft had no policy references.
+- Cause: not confirmed; the test stopped at the first failed citation assertion.
+- Fix: none yet; stopped without changing application code or weakening the assertion.
+- Avoid next time: verify policy retrieval references before validating an eligible draft.
+
+### 2026-11-19 — P2-15 full-suite validation
+
+- What went wrong: the backend suite had two failures, and strict mypy reported eight errors in the uncommitted P2-11 integration test.
+- Cause: TKT-102's P2-11 setup supplied no policy citations, so the new guard stopped the draft; another P2-11 assertion expected logout 200 while the endpoint returns 204. The mypy errors are in the same P2-11 test file.
+- Fix: the P2-15 unit regression passes; P2-11 tests were left untouched pending approval.
+- Avoid next time: seed policy chunks in the guarded integration setup and assert the endpoint's documented logout status.
+
+### 2026-11-19 — P2-11 test fixture follow-up
+
+- What went wrong: P2-11's integration matrix had no retrieved citations, its logout assertion expected the wrong status, and its checkpoint JSON caused strict mypy errors.
+- Cause: the fixture stored policy documents without chunks/embeddings; the assertion expected 200 instead of the endpoint's 204; decoded checkpoint values were not narrowed before use.
+- Fix: the guarded fixture now ingests synthetic chunks with a stub embedding, asserts citations before drafting, expects 204, and narrows JSON values; all 3 tests pass.
+- Avoid next time: create retrieval-ready fixtures and type-check JSON boundaries when adding integration tests.
+
+### 2026-11-20 — P2-16 full backend verification
+
+- What went wrong: the full backend suite had four failures after enforcing the no-passage policy gate.
+- Cause: three prompt-injection test scenarios and the eligible-run regression had no retrieved policy citations but expected model investigation to continue.
+- Fix: the gate correctly escalates these cases; their test fixtures need applicable policy citations to continue testing model behavior.
+- Avoid next time: seed policy chunks with stubbed embeddings in every integration fixture that expects an eligible agent run.
+
+### 2026-11-20 — P2-16 fixture follow-up
+
+- What went wrong: four older workflow tests stopped before the model behavior they were meant to exercise.
+- Cause: their guarded test databases had policy text but no retrieved citations, so the new fail-closed gate correctly escalated.
+- Fix: a shared test-only helper ingests synthetic policy chunks and deterministic embeddings for those fixtures; the full suite then passed.
+- Avoid next time: make retrieval citations explicit in any fixture that expects an eligible agent run.
