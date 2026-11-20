@@ -764,3 +764,11 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: its fake model returned no policy citation even though saved proposals require verified citations.
 - Fix: the test stub now takes one citation from the code-built verified run data; the test passes.
 - Avoid next time: have successful proposal stubs cite verified evidence and policy data.
+
+### 2026-11-20 — P3-2 ticket-status boundary scan
+
+- **Date:** 2026-11-20.
+- **Symptom:** the first full backend run failed `test_only_ticket_service_functions_write_ticket_status`.
+- **Cause:** its AST scan treated `Approval.status` as `Ticket.status` after approval decision writes were added.
+- **Fix:** scope the scan to ticket status writes and exclude typed approval, proposal and workflow-run status fields.
+- **Verification:** final guarded backend suite: 961 passed; Ruff, strict mypy, all four import-linter contracts, and diff-check passed.
