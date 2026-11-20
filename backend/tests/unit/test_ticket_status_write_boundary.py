@@ -2,7 +2,10 @@
 
 import ast
 import re
+import sys
 from pathlib import Path
+
+import pytest
 
 from app.main import create_app
 
@@ -19,8 +22,8 @@ def test_only_ticket_service_functions_write_ticket_status() -> None:
     for source_path in APP_DIRECTORY.rglob("*.py"):
         source = source_path.read_text(encoding="utf-8")
         assert raw_update.search(source) is None, f"raw ticket status SQL in {source_path}"
-        tree = ast.parse(source, filename=str(source_path))
         relative_path = source_path.relative_to(BACKEND_DIRECTORY).as_posix()
+        tree = ast.parse(source, filename=str(source_path))
         functions = (
             node
             for node in ast.walk(tree)
@@ -83,6 +86,29 @@ def test_only_ticket_service_functions_write_ticket_status() -> None:
         ("app/services/ticket_service.py", "create_ticket", "initial-insert"),
         ("app/services/ticket_service.py", "change_ticket_status", "assignment"),
     }
+
+
+def test_status_write_scan_flags_ticket_status_write_outside_ticket_service(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    backend_directory = tmp_path / "backend"
+    app_directory = backend_directory / "app"
+    services_directory = app_directory / "services"
+    services_directory.mkdir(parents=True)
+    (services_directory / "ticket_service.py").write_text(
+        "def create_ticket():\n    return Ticket(status='received')\n\n"
+        "def change_ticket_status(ticket):\n    ticket.status = 'resolved'\n",
+        encoding="utf-8",
+    )
+    (services_directory / "fake_module.py").write_text(
+        "def bypass_state_machine(ticket):\n    ticket.status = 'resolved'\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(sys.modules[__name__], "BACKEND_DIRECTORY", backend_directory)
+    monkeypatch.setattr(sys.modules[__name__], "APP_DIRECTORY", app_directory)
+
+    with pytest.raises(AssertionError):
+        test_only_ticket_service_functions_write_ticket_status()
 
 
 def test_app_api_never_references_the_status_change_service() -> None:
