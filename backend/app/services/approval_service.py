@@ -63,6 +63,8 @@ class ApprovalDecisionResult:
     run_id: UUID
     outcome: str
     replacement_approval_id: UUID | None = None
+    decision: ReviewerDecision | None = None
+    reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -163,7 +165,13 @@ def decide_approval(
         if decision is ReviewerDecision.APPROVE:
             _set_approval_status(approval, ApprovalStatus.APPROVED)
             _set_proposal_status(proposal, ApprovalStatus.APPROVED)
-            return ApprovalDecisionResult(approval.id, run.id, outcome="approved")
+            return ApprovalDecisionResult(
+                approval.id,
+                run.id,
+                outcome="approved",
+                decision=decision,
+                reason=approval.reason,
+            )
 
         _set_approval_status(approval, ApprovalStatus.REJECTED)
         _set_proposal_status(proposal, ApprovalStatus.REJECTED)
@@ -181,7 +189,13 @@ def decide_approval(
             now,
             completed=True,
         )
-        return ApprovalDecisionResult(approval.id, run.id, outcome="rejected")
+        return ApprovalDecisionResult(
+            approval.id,
+            run.id,
+            outcome="rejected",
+            decision=decision,
+            reason=approval.reason,
+        )
 
 
 def stored_approved_decision(session: Session, approval_id: UUID) -> StoredApprovalDecision:

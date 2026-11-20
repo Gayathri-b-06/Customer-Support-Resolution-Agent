@@ -9,6 +9,7 @@ from app.agents.schemas import ClassificationCategory, ClassificationConfidence
 from app.domain.enums import ComplaintCategory, EligibilityOutcome, ReasonCode
 from app.workflows.nodes.classify import record_classification
 from app.workflows.routing import apply_policy_retrieval_gate, route_after_rules
+from app.workflows.runner import _map_final_status
 from app.workflows.state import WorkflowState
 
 
@@ -71,3 +72,15 @@ def test_classifier_mismatch_is_audited_without_changing_customer_category() -> 
     assert update["classifier_mismatch"] is True
     assert update["mixed_issue"] is True
     assert update["classifier_prompt_version"] == "classifier.v1"
+
+
+def test_escalated_run_preserves_code_reason_for_reviewer_queue() -> None:
+    state: WorkflowState = {
+        "run_status": "escalated",
+        "reason_codes": [ReasonCode.POLICY_NOT_FOUND.value],
+    }
+
+    status, metrics = _map_final_status(state)
+
+    assert status.value == "escalated"
+    assert metrics == {"reason_code": ReasonCode.POLICY_NOT_FOUND.value}

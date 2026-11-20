@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -66,12 +66,32 @@ FIXED_NOW = REFERENCE_TIME
 SYNTHETIC_JWT_SECRET = "phase-one-walkthrough-synthetic-secret-" + "x" * 40
 WALKTHROUGH_TIMEOUT_SECONDS = 300
 MOCK_STARTUP_TIMEOUT_SECONDS = 15
+TEMPORARY_CLEANUP_ATTEMPTS = 6
 OUTPUT: list[str] = []
 
 
 class FixedClock(Clock):
     def now_utc(self) -> datetime:
         return FIXED_NOW
+
+
+def _retry_temporary_cleanup(
+    cleanup: Callable[[], None], sleep: Callable[[float], None] = time.sleep
+) -> None:
+    """Retry only Windows sharing violations while the scanner releases a temp file."""
+    for attempt in range(TEMPORARY_CLEANUP_ATTEMPTS):
+        try:
+            cleanup()
+            return
+        except PermissionError as error:
+            if getattr(error, "winerror", None) != 32 or attempt + 1 == TEMPORARY_CLEANUP_ATTEMPTS:
+                raise
+            sleep(0.1 * (attempt + 1))
+
+
+class _RetryingTemporaryDirectory(tempfile.TemporaryDirectory[str]):
+    def cleanup(self) -> None:
+        _retry_temporary_cleanup(super().cleanup)
 
 
 def _say(line: str) -> None:
@@ -619,7 +639,7 @@ def main() -> int:
         engine = create_engine(test_url, pool_pre_ping=True)
         temporary_base = BACKEND_ROOT / ".pytest-tmp"
         temporary_base.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(
+        with _RetryingTemporaryDirectory(
             prefix="csra-phase1-", dir=temporary_base
         ) as temporary:
             temporary_path = Path(temporary)

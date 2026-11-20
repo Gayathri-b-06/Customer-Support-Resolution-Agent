@@ -15,6 +15,7 @@ _OPENAPI_ERROR_DESCRIPTIONS = {
     401: "Authentication is required or the supplied credentials are invalid.",
     403: "The signed-in role is not allowed to use this route.",
     404: "The requested record was not found or is not available to this user.",
+    409: "The request conflicts with the current record state.",
     422: "Request validation failed.",
     500: "An unexpected server error occurred.",
     503: "The service is temporarily unavailable.",

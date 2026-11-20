@@ -5,6 +5,106 @@ export type ClientOptions = {
 };
 
 /**
+ * ApprovalReviewResponse
+ */
+export type ApprovalReviewResponse = {
+    /**
+     * Action Type
+     */
+    action_type: string;
+    /**
+     * Amount Minor
+     */
+    amount_minor: number;
+    /**
+     * Approval Id
+     */
+    approval_id: string;
+    /**
+     * Approval Status
+     */
+    approval_status: string;
+    category: ComplaintCategory;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Customer Name
+     */
+    customer_name: string;
+    /**
+     * Evidence
+     */
+    evidence: Array<ReviewEvidence>;
+    /**
+     * Evidence Refs
+     */
+    evidence_refs: Array<string>;
+    /**
+     * Expires At
+     */
+    expires_at: string;
+    /**
+     * Flags
+     */
+    flags: Array<ReviewerFlag>;
+    /**
+     * Messages
+     */
+    messages: Array<ReviewMessage>;
+    /**
+     * Missing Information
+     */
+    missing_information: Array<string>;
+    /**
+     * Notes
+     */
+    notes: Array<ReviewerNoteResponse>;
+    /**
+     * Order Id
+     */
+    order_id: string;
+    /**
+     * Order Status
+     */
+    order_status: string;
+    /**
+     * Order Verified
+     */
+    order_verified: boolean;
+    /**
+     * Policy Refs
+     */
+    policy_refs: Array<string>;
+    /**
+     * Policy Version
+     */
+    policy_version: string;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Refund Status
+     */
+    refund_status: string | null;
+    /**
+     * Returns
+     */
+    returns: Array<ReviewReturn>;
+    /**
+     * Shipment Status
+     */
+    shipment_status: string;
+    /**
+     * Ticket Id
+     */
+    ticket_id: string;
+    ticket_status: TicketStatus;
+};
+
+/**
  * AuthUserResponse
  */
 export type AuthUserResponse = {
@@ -56,6 +156,43 @@ export type ErrorDetail = {
  */
 export type ErrorResponse = {
     error: ErrorDetail;
+};
+
+/**
+ * EscalationReviewResponse
+ */
+export type EscalationReviewResponse = {
+    category: ComplaintCategory;
+    /**
+     * Customer Name
+     */
+    customer_name: string;
+    /**
+     * Evidence
+     */
+    evidence: Array<ReviewEvidence>;
+    /**
+     * Messages
+     */
+    messages: Array<ReviewMessage>;
+    /**
+     * Notes
+     */
+    notes: Array<ReviewerNoteResponse>;
+    /**
+     * Order Id
+     */
+    order_id: string;
+    reason_code: ReasonCode | null;
+    /**
+     * Summary
+     */
+    summary: string | null;
+    /**
+     * Ticket Id
+     */
+    ticket_id: string;
+    ticket_status: TicketStatus;
 };
 
 /**
@@ -246,6 +383,11 @@ export type MessageResponse = {
 export type MessageSenderRole = 'customer' | 'agent' | 'system';
 
 /**
+ * NoteKind
+ */
+export type NoteKind = 'note' | 'handled_manually';
+
+/**
  * OrderItemResponse
  */
 export type OrderItemResponse = {
@@ -321,6 +463,264 @@ export type OrderResponse = {
      * Status
      */
     status: string;
+};
+
+/**
+ * ReasonCode
+ */
+export type ReasonCode = 'DELIVERY_DATE_MISSING' | 'RETURN_WINDOW_EXPIRED' | 'DAMAGE_WINDOW_EXPIRED' | 'CONDITION_UNKNOWN' | 'INSPECTION_FAILED' | 'INSPECTION_PENDING' | 'RETURN_IN_TRANSIT' | 'RETURN_NOT_RECEIVED' | 'RETURN_STATUS_UNKNOWN' | 'EVIDENCE_MISSING' | 'FACTS_CONFLICT' | 'AMOUNT_EXCEEDS_BALANCE' | 'DUPLICATE_ACTIVE_REFUND' | 'POLICY_NOT_FOUND' | 'POLICY_CONFLICT' | 'ORDER_NOT_VERIFIED';
+
+/**
+ * ReviewEvidence
+ */
+export type ReviewEvidence = {
+    /**
+     * Content Type
+     */
+    content_type: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: 'description' | 'photo';
+    /**
+     * Original Name
+     */
+    original_name: string;
+    /**
+     * Size Bytes
+     */
+    size_bytes: number;
+};
+
+/**
+ * ReviewMessage
+ */
+export type ReviewMessage = {
+    /**
+     * Body
+     */
+    body: string;
+    /**
+     * Card Payload
+     */
+    card_payload: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Card Type
+     */
+    card_type: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Sender Role
+     */
+    sender_role: 'customer' | 'agent' | 'system';
+};
+
+/**
+ * ReviewReturn
+ */
+export type ReviewReturn = {
+    /**
+     * Inspection Status
+     */
+    inspection_status: string;
+    /**
+     * Status
+     */
+    status: string;
+};
+
+/**
+ * ReviewerDecision
+ */
+export type ReviewerDecision = 'approve' | 'reject';
+
+/**
+ * ReviewerDecisionRequest
+ */
+export type ReviewerDecisionRequest = {
+    decision: ReviewerDecision;
+    /**
+     * Reason
+     */
+    reason?: string | null;
+};
+
+/**
+ * ReviewerDecisionResponse
+ */
+export type ReviewerDecisionResponse = {
+    /**
+     * Approval Id
+     */
+    approval_id: string;
+    decision: ReviewerDecision;
+    /**
+     * Reason
+     */
+    reason: string | null;
+    /**
+     * Status
+     */
+    status: 'approved' | 'rejected';
+};
+
+/**
+ * ReviewerFlag
+ */
+export type ReviewerFlag = {
+    /**
+     * Code
+     */
+    code: 'Expired' | 'Reconciling' | 'Failed' | 'Escalated';
+    reason_code?: ReasonCode | null;
+};
+
+/**
+ * ReviewerNoteCreateRequest
+ */
+export type ReviewerNoteCreateRequest = {
+    /**
+     * Body
+     */
+    body: string;
+    kind?: NoteKind;
+};
+
+/**
+ * ReviewerNoteCreateResponse
+ */
+export type ReviewerNoteCreateResponse = {
+    /**
+     * Body
+     */
+    body: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Id
+     */
+    id: string;
+    kind: NoteKind;
+    /**
+     * Ticket Id
+     */
+    ticket_id: string;
+};
+
+/**
+ * ReviewerNoteResponse
+ */
+export type ReviewerNoteResponse = {
+    /**
+     * Body
+     */
+    body: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Id
+     */
+    id: string;
+    kind: NoteKind;
+};
+
+/**
+ * ReviewerQueueItem
+ */
+export type ReviewerQueueItem = {
+    /**
+     * Amount Minor
+     */
+    amount_minor: number | null;
+    /**
+     * Approval Status
+     */
+    approval_status: string | null;
+    category: ComplaintCategory;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Currency
+     */
+    currency: string | null;
+    /**
+     * Expires At
+     */
+    expires_at: string | null;
+    /**
+     * Flags
+     */
+    flags: Array<ReviewerFlag>;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Item Type
+     */
+    item_type: 'approval' | 'escalation';
+    /**
+     * Order Id
+     */
+    order_id: string;
+    /**
+     * Refund Status
+     */
+    refund_status: string | null;
+    /**
+     * Summary
+     */
+    summary: string | null;
+    /**
+     * Ticket Id
+     */
+    ticket_id: string;
+    ticket_status: TicketStatus;
+};
+
+/**
+ * ReviewerQueueResponse
+ */
+export type ReviewerQueueResponse = {
+    /**
+     * Items
+     */
+    items: Array<ReviewerQueueItem>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Tab
+     */
+    tab: 'pending' | 'in_progress' | 'completed' | 'rejected';
+    /**
+     * Total
+     */
+    total: number;
 };
 
 /**
@@ -490,6 +890,156 @@ export type TicketListResponse = {
  * TicketStatus
  */
 export type TicketStatus = 'received' | 'investigating' | 'needs_information' | 'awaiting_review' | 'processing' | 'being_checked' | 'resolved' | 'not_approved' | 'not_eligible' | 'waiting' | 'escalated' | 'failed';
+
+export type ListApprovalsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Tab
+         */
+        tab?: string;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/approvals';
+};
+
+export type ListApprovalsErrors = {
+    /**
+     * Authentication is required or the supplied credentials are invalid.
+     */
+    401: ErrorResponse;
+    /**
+     * The signed-in role is not allowed to use this route.
+     */
+    403: ErrorResponse;
+    /**
+     * Request validation failed.
+     */
+    422: ErrorResponse;
+    /**
+     * An unexpected server error occurred.
+     */
+    500: ErrorResponse;
+};
+
+export type ListApprovalsError = ListApprovalsErrors[keyof ListApprovalsErrors];
+
+export type ListApprovalsResponses = {
+    /**
+     * Successful Response
+     */
+    200: ReviewerQueueResponse;
+};
+
+export type ListApprovalsResponse = ListApprovalsResponses[keyof ListApprovalsResponses];
+
+export type GetApprovalData = {
+    body?: never;
+    path: {
+        /**
+         * Approval Id
+         */
+        approval_id: string;
+    };
+    query?: never;
+    url: '/approvals/{approval_id}';
+};
+
+export type GetApprovalErrors = {
+    /**
+     * Authentication is required or the supplied credentials are invalid.
+     */
+    401: ErrorResponse;
+    /**
+     * The signed-in role is not allowed to use this route.
+     */
+    403: ErrorResponse;
+    /**
+     * The requested record was not found or is not available to this user.
+     */
+    404: ErrorResponse;
+    /**
+     * Request validation failed.
+     */
+    422: ErrorResponse;
+    /**
+     * An unexpected server error occurred.
+     */
+    500: ErrorResponse;
+};
+
+export type GetApprovalError = GetApprovalErrors[keyof GetApprovalErrors];
+
+export type GetApprovalResponses = {
+    /**
+     * Successful Response
+     */
+    200: ApprovalReviewResponse;
+};
+
+export type GetApprovalResponse = GetApprovalResponses[keyof GetApprovalResponses];
+
+export type DecideApprovalData = {
+    body: ReviewerDecisionRequest;
+    path: {
+        /**
+         * Approval Id
+         */
+        approval_id: string;
+    };
+    query?: never;
+    url: '/approvals/{approval_id}/decision';
+};
+
+export type DecideApprovalErrors = {
+    /**
+     * Authentication is required or the supplied credentials are invalid.
+     */
+    401: ErrorResponse;
+    /**
+     * The signed-in role is not allowed to use this route.
+     */
+    403: ErrorResponse;
+    /**
+     * The requested record was not found or is not available to this user.
+     */
+    404: ErrorResponse;
+    /**
+     * The request conflicts with the current record state.
+     */
+    409: ErrorResponse;
+    /**
+     * Request validation failed.
+     */
+    422: ErrorResponse;
+    /**
+     * An unexpected server error occurred.
+     */
+    500: ErrorResponse;
+    /**
+     * The service is temporarily unavailable.
+     */
+    503: ErrorResponse;
+};
+
+export type DecideApprovalError = DecideApprovalErrors[keyof DecideApprovalErrors];
+
+export type DecideApprovalResponses = {
+    /**
+     * Successful Response
+     */
+    200: ReviewerDecisionResponse;
+};
+
+export type DecideApprovalResponse = DecideApprovalResponses[keyof DecideApprovalResponses];
 
 export type LoginData = {
     body: LoginRequest;
@@ -1152,3 +1702,99 @@ export type CreateMessageResponses = {
 };
 
 export type CreateMessageResponse = CreateMessageResponses[keyof CreateMessageResponses];
+
+export type CreateReviewerNoteData = {
+    body: ReviewerNoteCreateRequest;
+    path: {
+        /**
+         * Ticket Id
+         */
+        ticket_id: string;
+    };
+    query?: never;
+    url: '/tickets/{ticket_id}/notes';
+};
+
+export type CreateReviewerNoteErrors = {
+    /**
+     * Authentication is required or the supplied credentials are invalid.
+     */
+    401: ErrorResponse;
+    /**
+     * The signed-in role is not allowed to use this route.
+     */
+    403: ErrorResponse;
+    /**
+     * The requested record was not found or is not available to this user.
+     */
+    404: ErrorResponse;
+    /**
+     * The request conflicts with the current record state.
+     */
+    409: ErrorResponse;
+    /**
+     * Request validation failed.
+     */
+    422: ErrorResponse;
+    /**
+     * An unexpected server error occurred.
+     */
+    500: ErrorResponse;
+};
+
+export type CreateReviewerNoteError = CreateReviewerNoteErrors[keyof CreateReviewerNoteErrors];
+
+export type CreateReviewerNoteResponses = {
+    /**
+     * Successful Response
+     */
+    201: ReviewerNoteCreateResponse;
+};
+
+export type CreateReviewerNoteResponse = CreateReviewerNoteResponses[keyof CreateReviewerNoteResponses];
+
+export type GetEscalationReviewData = {
+    body?: never;
+    path: {
+        /**
+         * Ticket Id
+         */
+        ticket_id: string;
+    };
+    query?: never;
+    url: '/tickets/{ticket_id}/review';
+};
+
+export type GetEscalationReviewErrors = {
+    /**
+     * Authentication is required or the supplied credentials are invalid.
+     */
+    401: ErrorResponse;
+    /**
+     * The signed-in role is not allowed to use this route.
+     */
+    403: ErrorResponse;
+    /**
+     * The requested record was not found or is not available to this user.
+     */
+    404: ErrorResponse;
+    /**
+     * Request validation failed.
+     */
+    422: ErrorResponse;
+    /**
+     * An unexpected server error occurred.
+     */
+    500: ErrorResponse;
+};
+
+export type GetEscalationReviewError = GetEscalationReviewErrors[keyof GetEscalationReviewErrors];
+
+export type GetEscalationReviewResponses = {
+    /**
+     * Successful Response
+     */
+    200: EscalationReviewResponse;
+};
+
+export type GetEscalationReviewResponse = GetEscalationReviewResponses[keyof GetEscalationReviewResponses];

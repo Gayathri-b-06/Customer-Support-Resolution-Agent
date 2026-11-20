@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.config import Settings
 from app.db.models.models import Ticket
 from app.domain.clock import Clock
-from app.domain.enums import RunStatus, TicketStatus
+from app.domain.enums import ReasonCode, RunStatus, TicketStatus
 from app.services import approval_service, run_service
 from app.services.run_service import RunStatusView
 from app.services.ticket_service import change_ticket_status
@@ -260,6 +260,7 @@ class WorkflowRunner:
 
         resume_data: dict[str, object] = {
             "approval_id": str(approval_id),
+            "approval_resume_id": str(approval_id),
             "decision": saved.decision,
         }
         future = self._submit(
@@ -525,6 +526,12 @@ def _map_final_status(state: WorkflowState) -> tuple[RunStatus, dict[str, object
     if raw_status == RunStatus.WAITING_FOR_APPROVAL.value:
         return RunStatus.WAITING_FOR_APPROVAL, {}
     if raw_status == RunStatus.ESCALATED.value:
+        reasons = state.get("reason_codes", [])
+        if reasons and isinstance(reasons[0], str):
+            try:
+                return RunStatus.ESCALATED, {"reason_code": ReasonCode(reasons[0]).value}
+            except ValueError:
+                pass
         return RunStatus.ESCALATED, {}
     if raw_status == RunStatus.FAILED.value:
         return RunStatus.FAILED, {"failure_reason": "WORKFLOW_REPORTED_FAILURE"}
