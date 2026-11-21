@@ -69,7 +69,12 @@ TICKET_STATUS_TRANSITIONS: Mapping[TicketStatus, frozenset[TicketStatus]] = {
         {TicketStatus.BEING_CHECKED, TicketStatus.RESOLVED, TicketStatus.FAILED}
     ),
     TicketStatus.BEING_CHECKED: frozenset(
-        {TicketStatus.PROCESSING, TicketStatus.RESOLVED, TicketStatus.FAILED}
+        {
+            TicketStatus.PROCESSING,
+            TicketStatus.RESOLVED,
+            TicketStatus.FAILED,
+            TicketStatus.ESCALATED,
+        }
     ),
     TicketStatus.WAITING: frozenset({TicketStatus.INVESTIGATING}),
     TicketStatus.NOT_APPROVED: frozenset(),

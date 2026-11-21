@@ -28,7 +28,12 @@ from app.clients.payment_client import PaymentClient
 from app.clients.shipping_client import ShippingClient
 from app.config import Settings
 from app.db.models.models import Message, Order, Ticket
-from app.db.repositories import eligibility_repository, message_repository, order_repository
+from app.db.repositories import (
+    eligibility_repository,
+    message_repository,
+    order_repository,
+    refund_repository,
+)
 from app.domain.clock import Clock, SystemClock, business_date_from_utc
 from app.domain.enums import (
     ComplaintCategory,
@@ -164,6 +169,26 @@ class ProductionWorkflowExecutor:
                 return invoke_workflow(graph, state, run_id=run_id)
         finally:
             stack.close()
+
+    def reconcile_refunds(self) -> int:
+        """Reconcile the provider ledger before startup expires approvals or resumes runs."""
+        with self.payment_factory() as payment:
+            with self.session_factory() as session:
+                operation_ids = refund_repository.recoverable_ids(session, 100)
+                session.rollback()
+            reconciled = 0
+            for operation_id in operation_ids:
+                with self.session_factory() as session:
+                    try:
+                        refund_service.reconcile_refund_operation(
+                            session, operation_id, payment, self.clock
+                        )
+                    except ProviderClientError:
+                        # I keep provider outages from aborting recovery of other records.
+                        session.rollback()
+                        continue
+                    reconciled += 1
+            return reconciled
 
 
 def build_production_workflow_runner(

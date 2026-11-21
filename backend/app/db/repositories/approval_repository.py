@@ -1,5 +1,6 @@
 """Query-only access to approval review records."""
 
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import exists, select
@@ -25,7 +26,9 @@ def get_approval(
 ) -> Approval | None:
     statement = select(Approval).where(Approval.id == approval_id)
     if for_update:
-        statement = statement.with_for_update()
+        # I refresh the locked row so a waiter sees the decision committed by
+        # the reviewer who held this lock first.
+        statement = statement.with_for_update().execution_options(populate_existing=True)
     return session.scalar(statement)
 
 
@@ -96,3 +99,13 @@ def has_expired_approval_for_ticket(session: Session, ticket_id: UUID) -> bool:
         )
     )
     return bool(session.scalar(statement))
+
+
+def expired_pending_ids(session: Session, now: datetime, limit: int) -> tuple[UUID, ...]:
+    statement = (
+        select(Approval.id)
+        .where(Approval.status == "pending", Approval.expires_at <= now)
+        .order_by(Approval.expires_at, Approval.id)
+        .limit(limit)
+    )
+    return tuple(session.scalars(statement))

@@ -118,6 +118,7 @@ def test_rule_parameter_parser_returns_a_typed_object() -> None:
 
     assert parameters.return_window_days == 7
     assert parameters.damage_report_window_hours == 48
+    assert parameters.reconciliation_max_age_hours == 24
     assert parameters.currency == "INR"
     assert parameters.store_timezone.key == "Asia/Kolkata"
 

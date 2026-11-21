@@ -487,6 +487,50 @@ def test_two_concurrent_recoveries_execute_a_run_only_once(
         second_runner.close()
 
 
+def test_startup_recovery_reconciles_then_expires_then_resumes_even_when_provider_is_down(
+    prepared_test_database: MigrationControl,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.services import approval_service
+
+    events: list[str] = []
+    ticket_id, customer_id, _user_id, display_id = _new_ticket(
+        prepared_test_database.engine, "91991"
+    )
+    run_id = _new_run(
+        prepared_test_database.engine,
+        customer_id=customer_id,
+        ticket_id=ticket_id,
+        status=RunStatus.RUNNING,
+    )
+
+    class RecoveryOrderExecutor:
+        def reconcile_refunds(self) -> int:
+            events.append("reconcile")
+            raise RuntimeError("synthetic provider outage")
+
+        def invoke(self, _state: WorkflowState | Command[object], *, run_id: str) -> WorkflowState:
+            assert run_id
+            events.append("resume")
+            return {"run_status": RunStatus.COMPLETED.value}
+
+    def expire_due(_session: Session, _clock: FixedClock) -> int:
+        events.append("expire")
+        return 0
+
+    monkeypatch.setattr(approval_service, "expire_due_approvals", expire_due)
+    runner = _runner(prepared_test_database.engine, RecoveryOrderExecutor())
+    try:
+        assert runner.recover_unfinished() == 1
+        future = runner._get_future(run_id)
+        assert future is not None
+        future.result(timeout=5)
+    finally:
+        runner.close()
+
+    assert events == ["reconcile", "expire", "resume"]
+
+
 def _checkpoint_handlers() -> dict[str, WorkflowHandler]:
     from app.workflows.nodes.phase3_stubs import save_proposal_stub, wait_for_approval_stub
     from app.workflows.nodes.wait_for_customer import wait_for_customer

@@ -14,6 +14,7 @@ REQUIRED_RULE_PARAMETER_NAMES = frozenset(
         "return_window_days",
         "damage_report_window_hours",
         "approval_expiry_hours",
+        "reconciliation_max_age_hours",
         "evidence_max_bytes",
         "evidence_allowed_types",
         "store_timezone",
@@ -28,6 +29,9 @@ NARRATIVE_PATTERNS = {
     "return_window_days": re.compile(r"within (?P<value>[\d,]+) calendar days"),
     "damage_report_window_hours": re.compile(r"within (?P<value>[\d,]+) hours of delivery"),
     "approval_expiry_hours": re.compile(r"expires after (?P<value>[\d,]+) hours"),
+    "reconciliation_max_age_hours": re.compile(
+        r"reconciliation age limit is (?P<value>[\d,]+) hours"
+    ),
     "evidence_max_bytes": re.compile(
         r"maximum file size is [\d,]+ MB \((?P<value>[\d,]+) bytes\)"
     ),

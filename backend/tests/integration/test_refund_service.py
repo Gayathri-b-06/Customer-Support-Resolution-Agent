@@ -4,14 +4,15 @@ from __future__ import annotations
 
 from collections.abc import Callable, Generator
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
-from threading import Event
+from datetime import UTC, datetime, timedelta
+from threading import Event, Lock
 from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import Engine, select, update
 from sqlalchemy.orm import Session
 
+from app.clients.errors import PaymentLookupNotFoundError, PaymentLookupUnavailableError
 from app.clients.models import RefundResult, RefundStatus
 from app.db.models.models import (
     ActionProposal,
@@ -92,6 +93,87 @@ class PaymentStub:
             currency="INR",
         )
 
+    def get_refund_by_key(self, _idempotency_key: str) -> RefundResult:
+        raise PaymentLookupNotFoundError
+
+
+class LookupStub:
+    def __init__(
+        self,
+        result: RefundResult | None = None,
+        error: Exception | None = None,
+        *,
+        retry_result: RefundResult | None = None,
+        retry_error: Exception | None = None,
+    ) -> None:
+        self.result = result
+        self.error = error
+        self.retry_result = retry_result
+        self.retry_error = retry_error
+        self.lookup_keys: list[str] = []
+        self.create_calls: list[tuple[str, int]] = []
+        self.lock = Lock()
+        self.lookup_count = 0
+
+    def get_refund_by_key(self, key: str) -> RefundResult:
+        with self.lock:
+            self.lookup_keys.append(key)
+            self.lookup_count += 1
+        if self.error is not None:
+            raise self.error
+        if self.result is None:
+            raise PaymentLookupNotFoundError
+        return self.result
+
+    def create_refund(
+        self,
+        idempotency_key: str,
+        order_reference: str,
+        return_reference: str,
+        amount_minor: int,
+        currency: str,
+    ) -> RefundResult:
+        del order_reference, return_reference, currency
+        self.create_calls.append((idempotency_key, amount_minor))
+        if self.retry_error is not None:
+            raise self.retry_error
+        if self.retry_result is None:
+            raise PaymentLookupUnavailableError
+        return self.retry_result
+
+
+class TimeoutAfterAcceptProvider:
+    def __init__(self) -> None:
+        self.records: dict[str, RefundResult] = {}
+        self.create_calls: list[tuple[str, int]] = []
+        self.lookup_calls: list[str] = []
+
+    def create_refund(
+        self,
+        idempotency_key: str,
+        order_reference: str,
+        return_reference: str,
+        amount_minor: int,
+        currency: str,
+    ) -> RefundResult:
+        del order_reference, return_reference
+        self.create_calls.append((idempotency_key, amount_minor))
+        result = RefundResult(
+            provider_reference="mock-accepted-once",
+            status=RefundStatus.ACCEPTED,
+            amount_minor=amount_minor,
+            currency="INR",
+        )
+        self.records[idempotency_key] = result
+        from app.clients.errors import PaymentOutcomeUnknownError
+
+        raise PaymentOutcomeUnknownError
+
+    def get_refund_by_key(self, idempotency_key: str) -> RefundResult:
+        self.lookup_calls.append(idempotency_key)
+        if idempotency_key not in self.records:
+            raise PaymentLookupNotFoundError
+        return self.records[idempotency_key]
 
 @pytest.fixture(scope="module")
 def refund_database(
@@ -275,6 +357,35 @@ def _insert_operation(
         return operation.id
 
 
+def _set_reconciliation_age(
+    engine: Engine,
+    operation_id: UUID,
+    started_at: datetime,
+    *,
+    provider_reference: str | None = None,
+) -> None:
+    with Session(engine) as session, session.begin():
+        operation = session.get(RefundOperation, operation_id)
+        assert operation is not None
+        operation.reconciliation_started_at = started_at
+        operation.provider_reference = provider_reference
+        operation.updated_at = started_at
+
+
+def _result(
+    status: RefundStatus,
+    *,
+    amount_minor: int = 249900,
+    provider_reference: str = "mock-confirmed",
+) -> RefundResult:
+    return RefundResult(
+        provider_reference=provider_reference,
+        status=status,
+        amount_minor=amount_minor,
+        currency="INR",
+    )
+
+
 @pytest.mark.parametrize(
     ("mode", "expected_operation", "expected_ticket", "expected_run"),
     [
@@ -406,6 +517,294 @@ def test_submitted_replay_is_left_for_p35_and_never_calls_provider(
     assert result.operation.status == RefundOperationStatus.SUBMITTED.value
     assert result.provider_called is False
     assert provider.calls == []
+
+
+def test_processing_operation_reconciles_to_succeeded(
+    refund_database: MigrationControl,
+) -> None:
+    from app.services import refund_service
+
+    _approval, proposal_id, run_id, ticket_id, _return_id = _approved_case(
+        refund_database.engine
+    )
+    operation_id = _insert_operation(
+        refund_database.engine, proposal_id, ticket_id, RefundOperationStatus.PROCESSING
+    )
+    with Session(refund_database.engine) as session, session.begin():
+        run = session.get(WorkflowRun, run_id)
+        assert run is not None
+        run.status = RunStatus.AWAITING_RECONCILIATION.value
+    provider = LookupStub(_result(RefundStatus.CONFIRMED))
+
+    with Session(refund_database.engine) as session:
+        result = refund_service.reconcile_refund_operation(session, operation_id, provider, CLOCK)
+
+    assert result.operation is not None
+    assert result.operation.status == RefundOperationStatus.SUCCEEDED.value
+    assert provider.lookup_keys == [f"proposal:{proposal_id}"]
+    assert provider.create_calls == []
+    with Session(refund_database.engine) as session:
+        ticket = session.get(Ticket, ticket_id)
+        run = session.get(WorkflowRun, run_id)
+    assert ticket is not None and ticket.status == TicketStatus.RESOLVED.value
+    assert run is not None and run.status == RunStatus.COMPLETED.value
+
+
+def test_reconciled_failure_releases_the_reserved_balance(
+    refund_database: MigrationControl,
+) -> None:
+    from app.services import refund_service
+
+    _approval, proposal_id, _run_id, ticket_id, _return_id = _approved_case(
+        refund_database.engine
+    )
+    operation_id = _insert_operation(
+        refund_database.engine, proposal_id, ticket_id, RefundOperationStatus.PENDING_RECONCILIATION
+    )
+    _set_reconciliation_age(refund_database.engine, operation_id, NOW)
+
+    with Session(refund_database.engine) as session:
+        result = refund_service.reconcile_refund_operation(
+            session, operation_id, LookupStub(_result(RefundStatus.REJECTED)), CLOCK
+        )
+        order = session.scalar(select(Order).join(Ticket).where(Ticket.id == ticket_id))
+        assert order is not None
+        operations = refund_repository.list_for_order(session, order.id)
+
+    assert result.operation is not None
+    assert result.operation.status == RefundOperationStatus.FAILED.value
+    assert (
+        refund_service.available_balance_minor(order.paid_amount_minor, operations)
+        == order.paid_amount_minor
+    )
+    with Session(refund_database.engine) as session:
+        ticket = session.get(Ticket, ticket_id)
+    assert ticket is not None and ticket.status == TicketStatus.FAILED.value
+
+
+def test_lookup_timeout_leaves_reconciliation_state_and_timestamps_unchanged(
+    refund_database: MigrationControl,
+) -> None:
+    from app.services import refund_service
+
+    _approval, proposal_id, run_id, ticket_id, _return_id = _approved_case(
+        refund_database.engine
+    )
+    operation_id = _insert_operation(
+        refund_database.engine, proposal_id, ticket_id, RefundOperationStatus.PENDING_RECONCILIATION
+    )
+    started_at = NOW - timedelta(hours=2)
+    _set_reconciliation_age(refund_database.engine, operation_id, started_at)
+    provider = LookupStub(error=PaymentLookupUnavailableError())
+
+    with Session(refund_database.engine) as session:
+        before = refund_repository.for_id(session, operation_id)
+        ticket_before = session.get(Ticket, ticket_id)
+        run_before = session.get(WorkflowRun, run_id)
+        assert before is not None and ticket_before is not None and run_before is not None
+        result = refund_service.reconcile_refund_operation(session, operation_id, provider, CLOCK)
+        after = refund_repository.for_id(session, operation_id)
+        ticket_after = session.get(Ticket, ticket_id)
+        run_after = session.get(WorkflowRun, run_id)
+
+    assert result.operation is not None and after is not None
+    assert after.status == before.status
+    assert after.reconciliation_started_at == started_at
+    assert after.reconciliation_escalated_at is None
+    assert ticket_after is not None and ticket_after.status == ticket_before.status
+    assert run_after is not None and run_after.status == run_before.status
+    assert provider.create_calls == []
+
+
+def test_provider_amount_mismatch_stays_reconciling_and_escalates_ticket(
+    refund_database: MigrationControl,
+) -> None:
+    from app.services import refund_service
+
+    _approval, proposal_id, run_id, ticket_id, _return_id = _approved_case(
+        refund_database.engine
+    )
+    operation_id = _insert_operation(
+        refund_database.engine, proposal_id, ticket_id, RefundOperationStatus.PROCESSING
+    )
+    _set_reconciliation_age(
+        refund_database.engine,
+        operation_id,
+        NOW - timedelta(minutes=5),
+        provider_reference="stored-reference",
+    )
+    with Session(refund_database.engine) as session, session.begin():
+        run = session.get(WorkflowRun, run_id)
+        assert run is not None
+        run.status = RunStatus.AWAITING_RECONCILIATION.value
+    provider = LookupStub(
+        _result(
+            RefundStatus.CONFIRMED,
+            amount_minor=249899,
+            provider_reference="different-reference",
+        )
+    )
+
+    with Session(refund_database.engine) as session:
+        result = refund_service.reconcile_refund_operation(session, operation_id, provider, CLOCK)
+        ticket = session.get(Ticket, ticket_id)
+        events = tuple(
+            session.scalars(
+                select(AuditEvent).where(
+                    AuditEvent.run_id == run_id,
+                    AuditEvent.event_type == "provider_record_mismatch",
+                )
+            )
+        )
+
+    assert result.operation is not None
+    assert result.operation.status == RefundOperationStatus.PENDING_RECONCILIATION.value
+    assert result.escalated is True
+    assert result.operation.reconciliation_started_at == NOW - timedelta(minutes=5)
+    assert result.operation.reconciliation_escalated_at == NOW
+    assert ticket is not None and ticket.status == TicketStatus.ESCALATED.value
+    assert len(events) == 1
+    assert events[0].redacted_payload == {
+        "status": RefundOperationStatus.PENDING_RECONCILIATION.value
+    }
+
+
+@pytest.mark.parametrize(
+    ("age", "expected_ticket", "expected_escalated"),
+    [
+        (timedelta(hours=24) - timedelta(microseconds=1), TicketStatus.BEING_CHECKED, False),
+        (timedelta(hours=24) + timedelta(microseconds=1), TicketStatus.ESCALATED, True),
+    ],
+)
+def test_reconciliation_age_boundary_uses_first_entry_and_clock(
+    refund_database: MigrationControl,
+    age: timedelta,
+    expected_ticket: TicketStatus,
+    expected_escalated: bool,
+) -> None:
+    from app.services import refund_service, ticket_service
+
+    _approval, proposal_id, _run_id, ticket_id, _return_id = _approved_case(
+        refund_database.engine
+    )
+    operation_id = _insert_operation(
+        refund_database.engine,
+        proposal_id,
+        ticket_id,
+        RefundOperationStatus.PENDING_RECONCILIATION,
+    )
+    _set_reconciliation_age(refund_database.engine, operation_id, NOW - age)
+    provider = LookupStub()
+
+    with Session(refund_database.engine) as session:
+        result = refund_service.reconcile_refund_operation(session, operation_id, provider, CLOCK)
+        ticket = session.get(Ticket, ticket_id)
+        assert ticket is not None
+        message = ticket_service.status_text_for_ticket(session, ticket)
+
+    assert result.operation is not None
+    assert result.operation.status == RefundOperationStatus.PENDING_RECONCILIATION.value
+    assert result.escalated is expected_escalated
+    assert ticket is not None and ticket.status == expected_ticket.value
+    if expected_escalated:
+        assert result.operation.reconciliation_started_at == NOW - age
+        assert result.operation.reconciliation_escalated_at == NOW
+        assert message == "A support specialist is reviewing your case."
+    else:
+        assert result.operation.reconciliation_escalated_at is None
+        assert message == "We couldn't confirm the refund outcome yet. The case is being checked."
+
+
+def test_timeout_after_accept_then_restart_reconciles_one_provider_refund(
+    refund_database: MigrationControl,
+) -> None:
+    from app.services import refund_service
+
+    approval_id, proposal_id, _run_id, _ticket_id, _return_id = _approved_case(
+        refund_database.engine
+    )
+    provider = TimeoutAfterAcceptProvider()
+    with Session(refund_database.engine) as session:
+        first = refund_service.execute_approved_refund(session, approval_id, provider, CLOCK)
+    assert first.operation.status == RefundOperationStatus.PENDING_RECONCILIATION.value
+    assert len(provider.create_calls) == 1
+
+    with Session(refund_database.engine) as session:
+        recovered = refund_service.reconcile_refund_operation(
+            session, first.operation.id, provider, CLOCK
+        )
+
+    assert recovered.operation is not None
+    assert recovered.operation.status == RefundOperationStatus.PROCESSING.value
+    assert provider.create_calls == [(f"proposal:{proposal_id}", 249900)]
+    assert provider.lookup_calls == [f"proposal:{proposal_id}"]
+    assert len(provider.records) == 1
+
+
+def test_submitted_not_found_retries_once_with_stored_key(
+    refund_database: MigrationControl,
+) -> None:
+    from app.services import refund_service
+
+    _approval, proposal_id, _run_id, ticket_id, _return_id = _approved_case(
+        refund_database.engine
+    )
+    operation_id = _insert_operation(
+        refund_database.engine, proposal_id, ticket_id, RefundOperationStatus.SUBMITTED
+    )
+    provider = LookupStub(retry_result=_result(RefundStatus.CONFIRMED))
+
+    with Session(refund_database.engine) as session:
+        result = refund_service.reconcile_refund_operation(session, operation_id, provider, CLOCK)
+
+    assert provider.lookup_keys == [f"proposal:{proposal_id}"]
+    assert provider.create_calls == [(f"proposal:{proposal_id}", 249900)]
+    assert result.provider_called is True
+    assert result.operation is not None
+    assert result.operation.idempotency_key == f"proposal:{proposal_id}"
+    assert result.operation.status == RefundOperationStatus.SUCCEEDED.value
+
+
+def test_two_simultaneous_recoveries_record_one_refund_transition(
+    refund_database: MigrationControl,
+) -> None:
+    from app.services import refund_service
+
+    _approval, proposal_id, run_id, ticket_id, _return_id = _approved_case(
+        refund_database.engine
+    )
+    operation_id = _insert_operation(
+        refund_database.engine,
+        proposal_id,
+        ticket_id,
+        RefundOperationStatus.PENDING_RECONCILIATION,
+    )
+    _set_reconciliation_age(refund_database.engine, operation_id, NOW)
+    provider = LookupStub(_result(RefundStatus.CONFIRMED))
+
+    def recover() -> None:
+        with Session(refund_database.engine) as session:
+            refund_service.reconcile_refund_operation(session, operation_id, provider, CLOCK)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(recover)
+        second = pool.submit(recover)
+        first.result(timeout=10)
+        second.result(timeout=10)
+
+    with Session(refund_database.engine) as session:
+        operation = refund_repository.for_id(session, operation_id)
+        audit = tuple(
+            session.scalars(
+                select(AuditEvent).where(
+                    AuditEvent.run_id == run_id,
+                    AuditEvent.event_type == "provider_record_reconciled",
+                )
+            )
+        )
+    assert operation is not None and operation.status == RefundOperationStatus.SUCCEEDED.value
+    assert len(audit) == 1
+    assert provider.create_calls == []
 
 
 def test_two_simultaneous_executions_create_one_operation_and_one_provider_call(

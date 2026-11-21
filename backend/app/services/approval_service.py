@@ -149,24 +149,7 @@ def decide_approval(
         normalized_reason = reason.strip() if reason is not None else None
 
         if expired:
-            _set_approval_status(approval, ApprovalStatus.EXPIRED)
-            approval.updated_at = now
-            session.flush()
-            replacement = Approval(
-                proposal_id=proposal.id,
-                status=ApprovalStatus.PENDING.value,
-                expires_at=now + timedelta(hours=facts.policy_parameters.approval_expiry_hours),
-                created_at=now,
-                updated_at=now,
-            )
-            session.add(replacement)
-            session.flush()
-            return ApprovalDecisionResult(
-                approval_id=approval.id,
-                run_id=run.id,
-                outcome="expired_reissued",
-                replacement_approval_id=replacement.id,
-            )
+            return _reissue_expired_approval(session, facts, now)
 
         if decision is ReviewerDecision.REJECT and not normalized_reason:
             raise ApprovalReasonRequiredError("rejection requires a reason")
@@ -225,6 +208,98 @@ def stored_approved_decision(session: Session, approval_id: UUID) -> StoredAppro
     if proposal is None:
         raise ApprovalRunNotResumableError("stored approval is unavailable")
     return StoredApprovalDecision(approval.id, proposal.run_id, approval.decision)
+
+
+def expire_due_approvals(session: Session, clock: Clock, limit: int = 100) -> int:
+    """Reissue expired, still-valid approvals once; leave unrelated records untouched."""
+    now = clock.now_utc()
+    if now.tzinfo is None:
+        raise ApprovalServiceError("approval clock must return a timezone-aware value")
+    session.rollback()
+    approval_ids = approval_repository.expired_pending_ids(session, now, limit)
+    session.rollback()
+    expired = 0
+    for approval_id in approval_ids:
+        try:
+            if _expire_one_approval(session, approval_id, now):
+                expired += 1
+        except (ApprovalServiceError, ProposalHashMismatchError, ValueError):
+            session.rollback()
+            continue
+    return expired
+
+
+def _expire_one_approval(session: Session, approval_id: UUID, now: datetime) -> bool:
+    session.rollback()
+    with session.begin():
+        candidate = approval_repository.get_approval(session, approval_id)
+        if candidate is None:
+            return False
+        proposal_candidate = approval_repository.get_proposal(session, candidate.proposal_id)
+        run_candidate = (
+            approval_repository.get_run(session, proposal_candidate.run_id)
+            if proposal_candidate is not None
+            else None
+        )
+        ticket_candidate = (
+            approval_repository.get_ticket(session, run_candidate.ticket_id)
+            if run_candidate is not None
+            else None
+        )
+        if proposal_candidate is None or run_candidate is None or ticket_candidate is None:
+            return False
+        order = approval_repository.get_order(
+            session, ticket_candidate.order_id, for_update=True
+        )
+        ticket = approval_repository.get_ticket(session, ticket_candidate.id, for_update=True)
+        run = approval_repository.get_run(session, run_candidate.id, for_update=True)
+        proposal = approval_repository.get_proposal(
+            session, proposal_candidate.id, for_update=True
+        )
+        approval = approval_repository.get_approval(session, approval_id, for_update=True)
+        if (
+            order is None
+            or ticket is None
+            or run is None
+            or proposal is None
+            or approval is None
+            or approval.proposal_id != proposal.id
+            or proposal.run_id != run.id
+            or run.ticket_id != ticket.id
+            or ticket.order_id != order.id
+            or _status_or_none(approval.status) is not ApprovalStatus.PENDING
+            or now < approval.expires_at
+        ):
+            return False
+        facts = _verify_approval_facts(
+            session, approval, proposal, run, ticket, order, now
+        )
+        _reissue_expired_approval(session, facts, now)
+    return True
+
+
+def _reissue_expired_approval(
+    session: Session, facts: _ApprovalFacts, now: datetime
+) -> ApprovalDecisionResult:
+    approval = facts.approval
+    _set_approval_status(approval, ApprovalStatus.EXPIRED)
+    approval.updated_at = now
+    session.flush()
+    replacement = Approval(
+        proposal_id=facts.proposal.id,
+        status=ApprovalStatus.PENDING.value,
+        expires_at=now + timedelta(hours=facts.policy_parameters.approval_expiry_hours),
+        created_at=now,
+        updated_at=now,
+    )
+    session.add(replacement)
+    session.flush()
+    return ApprovalDecisionResult(
+        approval_id=approval.id,
+        run_id=facts.run.id,
+        outcome="expired_reissued",
+        replacement_approval_id=replacement.id,
+    )
 
 
 def _verify_approval_facts(

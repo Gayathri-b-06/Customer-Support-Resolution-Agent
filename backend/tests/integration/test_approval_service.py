@@ -313,6 +313,34 @@ def test_expired_approval_is_reissued_once_and_keeps_ticket_waiting(
     assert pending_count == 1
 
 
+def test_startup_expiry_reissues_one_pending_approval_and_is_replay_safe(
+    approval_database: MigrationControl,
+) -> None:
+    engine = approval_database.engine
+    approval_id, proposal_id, _run_id, ticket_id, _owner_id = _pending_approval(engine)
+    with Session(engine) as session, session.begin():
+        approval = session.get(Approval, approval_id)
+        assert approval is not None
+        approval.expires_at = NOW - timedelta(microseconds=1)
+
+    with Session(engine) as session:
+        first_count = approval_service.expire_due_approvals(session, CLOCK)
+    with Session(engine) as session:
+        second_count = approval_service.expire_due_approvals(session, CLOCK)
+        approvals = tuple(
+            session.scalars(select(Approval).where(Approval.proposal_id == proposal_id))
+        )
+        ticket = session.get(Ticket, ticket_id)
+
+    assert first_count == 1
+    assert second_count == 0
+    assert sorted(row.status for row in approvals) == [
+        ApprovalStatus.EXPIRED.value,
+        ApprovalStatus.PENDING.value,
+    ]
+    assert ticket is not None and ticket.status == TicketStatus.AWAITING_REVIEW.value
+
+
 @pytest.mark.parametrize(
     ("column", "value"),
     (("inspection_status", "failed"), ("status", "in_transit")),

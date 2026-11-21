@@ -8,7 +8,7 @@
   "effective_from": "2025-01-01T00:00:00+00:00",
   "effective_to": null,
   "source_reference": "Synthetic policy library / refund eligibility / v2",
-  "rule_params": {"return_window_days": 7, "damage_report_window_hours": 48, "approval_expiry_hours": 24, "evidence_max_bytes": 5242880, "evidence_allowed_types": ["image/jpeg", "image/png"], "store_timezone": "Asia/Kolkata", "currency": "INR"}
+  "rule_params": {"return_window_days": 7, "damage_report_window_hours": 48, "approval_expiry_hours": 24, "reconciliation_max_age_hours": 24, "evidence_max_bytes": 5242880, "evidence_allowed_types": ["image/jpeg", "image/png"], "store_timezone": "Asia/Kolkata", "currency": "INR"}
 }
 ```
 
@@ -22,7 +22,7 @@ Standard returns need recorded inspection information. A received return with a 
 
 ## 3. Approval and shared rule values
 
-Every refund needs authorized human approval and that approval expires after 24 hours. A damaged-item report was recorded within 48 hours of delivery. The maximum file size is 5 MB (5,242,880 bytes). Accepted evidence types are image/jpeg and image/png. Store business dates use Asia/Kolkata and refund currency is INR.
+Every refund needs authorized human approval and that approval expires after 24 hours. The reconciliation age limit is 24 hours. A damaged-item report was recorded within 48 hours of delivery. The maximum file size is 5 MB (5,242,880 bytes). Accepted evidence types are image/jpeg and image/png. Store business dates use Asia/Kolkata and refund currency is INR.
 
 ## 4. Rule parameters
 
@@ -31,6 +31,7 @@ Every refund needs authorized human approval and that approval expires after 24 
 | `return_window_days` | 7 |
 | `damage_report_window_hours` | 48 |
 | `approval_expiry_hours` | 24 |
+| `reconciliation_max_age_hours` | 24 |
 | `evidence_max_bytes` | 5242880 |
 | `evidence_allowed_types` | ["image/jpeg", "image/png"] |
 | `store_timezone` | "Asia/Kolkata" |

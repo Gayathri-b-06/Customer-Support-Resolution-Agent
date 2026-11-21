@@ -314,7 +314,19 @@ class WorkflowRunner:
             )
 
     def recover_unfinished(self) -> int:
-        """Submit interrupted accepted/running work; waiting runs are intentionally skipped."""
+        """Reconcile money, expire approvals, then submit unfinished runs once."""
+        reconcile_refunds = getattr(self.executor, "reconcile_refunds", None)
+        if callable(reconcile_refunds):
+            try:
+                reconcile_refunds()
+            except Exception:
+                logger.warning("payment reconciliation recovery did not complete")
+        with self.session_factory() as session:
+            try:
+                approval_service.expire_due_approvals(session, self.clock)
+            except Exception:
+                session.rollback()
+                logger.warning("approval expiry recovery did not complete")
         with self.session_factory() as session:
             run_ids = run_service.recoverable_run_ids(session, RECOVERY_BATCH_SIZE)
             session.rollback()

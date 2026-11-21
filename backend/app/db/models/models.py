@@ -354,6 +354,8 @@ class RefundOperation(Base):
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
     idempotency_key: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
     provider_reference: Mapped[str | None] = mapped_column(Text)
+    reconciliation_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reconciliation_escalated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = _created_at_column()
     updated_at: Mapped[datetime] = _updated_at_column()

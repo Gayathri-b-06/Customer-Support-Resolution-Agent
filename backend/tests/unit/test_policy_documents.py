@@ -71,6 +71,22 @@ def test_policy_checker_rejects_a_changed_narrative_value() -> None:
         validate_policy_document(parse_policy_text(changed, source_name="changed-narrative.md"))
 
 
+def test_reconciliation_age_policy_text_must_match_rule_parameter() -> None:
+    source = (DOCUMENTS_DIRECTORY / "refund-eligibility-v2.md").read_text(encoding="utf-8")
+    changed = source.replace(
+        "The reconciliation age limit is 24 hours.",
+        "The reconciliation age limit is 25 hours.",
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="narrative value disagrees for reconciliation_max_age_hours",
+    ):
+        validate_policy_document(
+            parse_policy_text(changed, source_name="changed-reconciliation.md")
+        )
+
+
 def test_seed_day_boundaries_match_current_refund_policy() -> None:
     documents = _documents()
     current_refund_policy = next(

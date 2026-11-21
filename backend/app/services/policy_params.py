@@ -22,6 +22,7 @@ REQUIRED_PARAMETER_NAMES: Final[frozenset[str]] = frozenset(
         "return_window_days",
         "damage_report_window_hours",
         "approval_expiry_hours",
+        "reconciliation_max_age_hours",
         "evidence_max_bytes",
         "evidence_allowed_types",
         "store_timezone",
@@ -37,6 +38,7 @@ class PolicyParameters:
     return_window_days: int
     damage_report_window_hours: int
     approval_expiry_hours: int
+    reconciliation_max_age_hours: int
     evidence_max_bytes: int
     evidence_allowed_types: tuple[str, ...]
     store_timezone: ZoneInfo
@@ -82,6 +84,7 @@ def parse_rule_params(values: Mapping[str, object]) -> PolicyParameters:
         "return_window_days",
         "damage_report_window_hours",
         "approval_expiry_hours",
+        "reconciliation_max_age_hours",
         "evidence_max_bytes",
     )
     integers: dict[str, int] = {}
@@ -113,6 +116,7 @@ def parse_rule_params(values: Mapping[str, object]) -> PolicyParameters:
         return_window_days=integers["return_window_days"],
         damage_report_window_hours=integers["damage_report_window_hours"],
         approval_expiry_hours=integers["approval_expiry_hours"],
+        reconciliation_max_age_hours=integers["reconciliation_max_age_hours"],
         evidence_max_bytes=integers["evidence_max_bytes"],
         evidence_allowed_types=tuple(evidence_types),
         store_timezone=store_timezone,
