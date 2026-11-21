@@ -383,11 +383,6 @@ export type MessageResponse = {
 export type MessageSenderRole = 'customer' | 'agent' | 'system';
 
 /**
- * NoteKind
- */
-export type NoteKind = 'note' | 'handled_manually';
-
-/**
  * OrderItemResponse
  */
 export type OrderItemResponse = {
@@ -596,7 +591,10 @@ export type ReviewerNoteCreateRequest = {
      * Body
      */
     body: string;
-    kind?: NoteKind;
+    /**
+     * Kind
+     */
+    kind?: 'note' | 'handled_manually';
 };
 
 /**
@@ -615,12 +613,17 @@ export type ReviewerNoteCreateResponse = {
      * Id
      */
     id: string;
-    kind: NoteKind;
+    kind: ReviewerNoteKind;
     /**
      * Ticket Id
      */
     ticket_id: string;
 };
+
+/**
+ * ReviewerNoteKind
+ */
+export type ReviewerNoteKind = 'note' | 'handled_manually' | 'system_refund_confirmed';
 
 /**
  * ReviewerNoteResponse
@@ -638,7 +641,7 @@ export type ReviewerNoteResponse = {
      * Id
      */
     id: string;
-    kind: NoteKind;
+    kind: ReviewerNoteKind;
 };
 
 /**

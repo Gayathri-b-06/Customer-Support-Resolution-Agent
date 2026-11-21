@@ -18,7 +18,7 @@ from app.db.models.models import (
 )
 from app.db.repositories import approval_repository, message_repository, reviewer_repository
 from app.domain.clock import Clock
-from app.domain.enums import NoteKind, ReasonCode, TicketStatus
+from app.domain.enums import NoteKind, ReasonCode, ReviewerNoteKind, TicketStatus
 from app.schemas.message_body import normalize_customer_message
 from app.services.ownership import MAX_DISPLAY_ID_LENGTH, NotFoundError
 
@@ -60,7 +60,7 @@ class QueueEntry:
 @dataclass(frozen=True)
 class ReviewerNote:
     id: UUID
-    kind: str
+    kind: ReviewerNoteKind
     body: str
     created_at: datetime
 
@@ -274,13 +274,14 @@ def add_refund_confirmation_note_in_transaction(
         note_id=note_id,
         ticket_id=ticket_id,
         author_id=reviewer_id,
+        kind=ReviewerNoteKind.SYSTEM_REFUND_CONFIRMED.value,
         body=REFUND_CONFIRMED_ESCALATION_NOTE,
         created_at=created_at,
     )
     if (
         row.ticket_id != ticket_id
         or row.author_id != reviewer_id
-        or row.kind != NoteKind.NOTE.value
+        or row.kind != ReviewerNoteKind.SYSTEM_REFUND_CONFIRMED.value
         or row.body != REFUND_CONFIRMED_ESCALATION_NOTE
     ):
         raise ReviewerNoteInvalidError("refund confirmation note key was used for other content")
@@ -349,4 +350,4 @@ def _message(row: Message) -> ReviewMessage:
 
 
 def _note(row: TicketNote) -> ReviewerNote:
-    return ReviewerNote(row.id, row.kind, row.body, row.created_at)
+    return ReviewerNote(row.id, ReviewerNoteKind(row.kind), row.body, row.created_at)

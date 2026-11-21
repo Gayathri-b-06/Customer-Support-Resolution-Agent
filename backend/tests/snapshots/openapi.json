@@ -633,14 +633,6 @@
         "title": "MessageSenderRole",
         "type": "string"
       },
-      "NoteKind": {
-        "enum": [
-          "note",
-          "handled_manually"
-        ],
-        "title": "NoteKind",
-        "type": "string"
-      },
       "OrderItemResponse": {
         "properties": {
           "paid_amount_minor": {
@@ -1011,8 +1003,13 @@
             "type": "string"
           },
           "kind": {
-            "$ref": "#/components/schemas/NoteKind",
-            "default": "note"
+            "default": "note",
+            "enum": [
+              "note",
+              "handled_manually"
+            ],
+            "title": "Kind",
+            "type": "string"
           }
         },
         "required": [
@@ -1038,7 +1035,7 @@
             "type": "string"
           },
           "kind": {
-            "$ref": "#/components/schemas/NoteKind"
+            "$ref": "#/components/schemas/ReviewerNoteKind"
           },
           "ticket_id": {
             "title": "Ticket Id",
@@ -1054,6 +1051,15 @@
         ],
         "title": "ReviewerNoteCreateResponse",
         "type": "object"
+      },
+      "ReviewerNoteKind": {
+        "enum": [
+          "note",
+          "handled_manually",
+          "system_refund_confirmed"
+        ],
+        "title": "ReviewerNoteKind",
+        "type": "string"
       },
       "ReviewerNoteResponse": {
         "properties": {
@@ -1072,7 +1078,7 @@
             "type": "string"
           },
           "kind": {
-            "$ref": "#/components/schemas/NoteKind"
+            "$ref": "#/components/schemas/ReviewerNoteKind"
           }
         },
         "required": [

@@ -259,7 +259,7 @@ def build_approvals_router() -> APIRouter:
     ) -> ReviewerNoteCreateResponse:
         try:
             note = reviewer_service.add_reviewer_note(
-                session, ticket_id, reviewer.id, request.kind, request.body, clock
+                session, ticket_id, reviewer.id, NoteKind(request.kind), request.body, clock
             )
         except ReviewerTicketConflictError as error:
             raise ApiError(status.HTTP_409_CONFLICT, "TICKET_NOT_ESCALATED", str(error)) from None
@@ -273,7 +273,7 @@ def build_approvals_router() -> APIRouter:
             ) from None
         return ReviewerNoteCreateResponse(
             id=note.id,
-            kind=NoteKind(note.kind),
+            kind=note.kind,
             body=note.body,
             created_at=note.created_at,
             ticket_id=ticket_id,
@@ -304,7 +304,7 @@ def _flags(
 def _note_response(note: reviewer_service.ReviewerNote) -> ReviewerNoteResponse:
     return ReviewerNoteResponse(
         id=note.id,
-        kind=NoteKind(note.kind),
+        kind=note.kind,
         body=note.body,
         created_at=note.created_at,
     )

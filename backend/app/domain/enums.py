@@ -95,6 +95,12 @@ class NoteKind(StrEnum):
     HANDLED_MANUALLY = "handled_manually"
 
 
+class ReviewerNoteKind(StrEnum):
+    NOTE = "note"
+    HANDLED_MANUALLY = "handled_manually"
+    SYSTEM_REFUND_CONFIRMED = "system_refund_confirmed"
+
+
 class EligibilityOutcome(StrEnum):
     ELIGIBLE = "ELIGIBLE"
     INELIGIBLE = "INELIGIBLE"

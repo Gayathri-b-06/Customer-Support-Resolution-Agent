@@ -6,7 +6,13 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.domain.enums import ComplaintCategory, NoteKind, ReasonCode, ReviewerDecision, TicketStatus
+from app.domain.enums import (
+    ComplaintCategory,
+    ReasonCode,
+    ReviewerDecision,
+    ReviewerNoteKind,
+    TicketStatus,
+)
 
 
 class ReviewerFlag(BaseModel):
@@ -41,7 +47,7 @@ class ReviewerQueueResponse(BaseModel):
 
 class ReviewerNoteResponse(BaseModel):
     id: UUID
-    kind: NoteKind
+    kind: ReviewerNoteKind
     body: str
     created_at: datetime
 
@@ -49,7 +55,7 @@ class ReviewerNoteResponse(BaseModel):
 class ReviewerNoteCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    kind: NoteKind = NoteKind.NOTE
+    kind: Literal["note", "handled_manually"] = "note"
     body: str = Field(min_length=1, max_length=4000)
 
 

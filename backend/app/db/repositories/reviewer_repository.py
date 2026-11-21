@@ -308,6 +308,7 @@ def insert_operation_note(
     note_id: UUID,
     ticket_id: UUID,
     author_id: UUID,
+    kind: str,
     body: str,
     created_at: datetime,
 ) -> TicketNote:
@@ -317,7 +318,7 @@ def insert_operation_note(
             id=note_id,
             ticket_id=ticket_id,
             author_id=author_id,
-            kind="note",
+            kind=kind,
             body=body,
             created_at=created_at,
         )

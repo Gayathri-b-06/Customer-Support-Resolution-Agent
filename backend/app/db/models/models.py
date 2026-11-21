@@ -215,7 +215,10 @@ class Message(Base):
 class TicketNote(Base):
     __tablename__ = "ticket_notes"
     __table_args__ = (
-        CheckConstraint("kind IN ('note', 'handled_manually')", name="ck_ticket_notes_kind"),
+        CheckConstraint(
+            "kind IN ('note', 'handled_manually', 'system_refund_confirmed')",
+            name="ck_ticket_notes_kind",
+        ),
     )
 
     id: Mapped[UUID] = _uuid_column()

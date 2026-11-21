@@ -876,7 +876,7 @@ def test_succeeded_refund_keeps_escalated_ticket_and_adds_one_reviewer_note(
     assert operation is not None and operation.status == RefundOperationStatus.SUCCEEDED.value
     assert len(notes) == 1
     assert notes[0].body == "refund confirmed by the payment service; mark handled"
-    assert notes[0].kind == "note"
+    assert notes[0].kind == "system_refund_confirmed"
     assert messages == ()
     with Session(refund_database.engine) as session:
         retry_count = refund_service.retry_succeeded_ticket_updates(session, CLOCK)
@@ -988,6 +988,42 @@ def test_one_failed_ticket_update_does_not_block_the_rest_of_the_recovery_batch(
     assert second is not None and second.status == TicketStatus.RESOLVED.value
     assert first_messages == ()
     assert len(second_messages) == 1
+
+
+def test_ticket_update_retry_ignores_processing_refunds(
+    refund_database: MigrationControl,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.services import refund_service
+
+    _approval_id, proposal_id, _run_id, ticket_id, _return_id = _approved_case(
+        refund_database.engine
+    )
+    operation_id = _insert_operation(
+        refund_database.engine,
+        proposal_id,
+        ticket_id,
+        RefundOperationStatus.PROCESSING,
+    )
+    attempted: list[UUID] = []
+
+    def record_attempt(
+        session: Session, candidate_id: UUID, clock: FixedClock
+    ) -> bool:
+        attempted.append(candidate_id)
+        return True
+
+    monkeypatch.setattr(refund_service, "_update_ticket_for_operation", record_attempt)
+    with Session(refund_database.engine) as session:
+        updated_count = refund_service.retry_succeeded_ticket_updates(session, CLOCK)
+
+    assert updated_count == 0
+    assert attempted == []
+    with Session(refund_database.engine) as session:
+        operation = refund_repository.for_id(session, operation_id)
+        ticket = session.get(Ticket, ticket_id)
+    assert operation is not None and operation.status == RefundOperationStatus.PROCESSING.value
+    assert ticket is not None and ticket.status == TicketStatus.PROCESSING.value
 
 
 def test_submitted_not_found_retries_once_with_stored_key(
