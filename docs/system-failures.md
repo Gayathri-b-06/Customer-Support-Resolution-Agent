@@ -793,3 +793,16 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - **Cause:** the workspace sandbox did not grant write access to Git metadata.
 - **Fix:** retry the exact authorized staging operation with elevated workspace permission.
 - **Avoid next time:** identify sandbox metadata permissions before staging; do not remove a lock unless one exists and no Git process is active.
+### 2026-11-21 — P3-4 verification follow-ups
+
+- What went wrong: the first full backend run flagged the status-write boundary scan, and Ruff then scanned a pytest temporary fixture under `backend`.
+- Cause: the scanner mistook `RefundOperation.status` for `Ticket.status`; the temporary fixture directory was inside Ruff's source tree.
+- Fix: the scanner now distinguishes refund-operation status, preserving its negative test; the exact temporary folder was removed before rerunning Ruff.
+- Avoid next time: keep AST boundary checks model-aware and place temporary test output outside directories scanned by lint tools.
+
+### 2026-11-21 — P3-4 Git staging permission
+
+- What went wrong: `git add` could not create `.git/index.lock`.
+- Cause: the workspace sandbox denied writes to Git metadata; no stale lock file existed.
+- Fix: retried the authorized staging operation with elevated workspace permission.
+- Avoid next time: check Git metadata permissions before staging; never remove an index lock unless one exists and no Git process is active.
