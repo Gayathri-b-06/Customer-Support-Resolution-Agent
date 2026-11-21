@@ -779,3 +779,17 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - **Cause:** Windows returned `WinError 32` for the temporary `mock-uvicorn.log`; no Python subprocess remained.
 - **Fix:** cleanup retries only that sharing violation a bounded number of times; focused retry tests and the full suite then passed.
 - **Avoid next time:** close subprocess resources before cleanup and retry only transient sharing violations, leaving other permission errors visible.
+
+### 2026-11-21 — P3-3b reviewer download query
+
+- **What went wrong:** the first focused reviewer-download run raised a SQLAlchemy attribute error.
+- **Cause:** the new visibility query used misspelled `in__`/`notin__` operators.
+- **Fix:** use SQLAlchemy's `in_` and `notin_`; all three focused authorization tests then passed.
+- **Avoid next time:** run the focused guarded endpoint tests immediately after adding a query predicate.
+
+### 2026-11-21 — P3-3b Git staging permission
+
+- **What went wrong:** Git could not create `.git/index.lock` during staging.
+- **Cause:** the workspace sandbox did not grant write access to Git metadata.
+- **Fix:** retry the exact authorized staging operation with elevated workspace permission.
+- **Avoid next time:** identify sandbox metadata permissions before staging; do not remove a lock unless one exists and no Git process is active.
