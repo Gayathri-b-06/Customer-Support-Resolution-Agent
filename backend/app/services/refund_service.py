@@ -219,8 +219,6 @@ def execute_approved_refund(
         order_reference = order.display_id
         return_reference = f"RET-{current_return.id.hex}"
         currency = operation.currency
-        run_id = run.id
-        ticket_id = ticket.id
         session.flush()
 
     if not dispatch:
@@ -278,9 +276,10 @@ def execute_approved_refund(
         provider_error = error
 
     with session.begin():
-        persisted_operation = refund_repository.for_id(session, operation_id, for_update=True)
-        if persisted_operation is None:
+        audit_context = _lock_audit_write_context(session, operation_id)
+        if audit_context is None:
             raise RefundExecutionError("stored refund operation is unavailable")
+        run, ticket, _proposal, persisted_operation = audit_context
         if provider_error is not None:
             if isinstance(provider_error, (PaymentRequestNotSentError, PaymentRequestInvalidError)):
                 _set_operation_status(
@@ -319,8 +318,8 @@ def execute_approved_refund(
             raise RefundExecutionError("payment result is unavailable")
         session.add(
             AuditEvent(
-                run_id=run_id,
-                ticket_id=ticket_id,
+                run_id=run.id,
+                ticket_id=ticket.id,
                 actor="system",
                 event_type="refund_provider_result",
                 redacted_payload={"status": persisted_operation.status},
@@ -488,6 +487,41 @@ def _lock_reconciliation_context(
     )
 
 
+def _lock_audit_write_context(
+    session: Session, operation_id: UUID
+) -> tuple[WorkflowRun, Ticket, ActionProposal, RefundOperation] | None:
+    """Lock audit foreign-key parents before locking the operation being audited."""
+    candidates = refund_repository.policy_context_for_operation(session, operation_id)
+    if candidates is None:
+        return None
+    operation_candidate, proposal_candidate, run_candidate, ticket_candidate = candidates
+
+    order = approval_repository.get_order(
+        session, operation_candidate.order_id, for_update=True
+    )
+    ticket = approval_repository.get_ticket(
+        session, ticket_candidate.id, for_update=True
+    )
+    run = approval_repository.get_run(session, run_candidate.id, for_update=True)
+    proposal = approval_repository.get_proposal(
+        session, proposal_candidate.id, for_update=True
+    )
+    operation = refund_repository.for_id(session, operation_id, for_update=True)
+    if (
+        order is None
+        or ticket is None
+        or run is None
+        or proposal is None
+        or operation is None
+        or ticket.order_id != order.id
+        or run.ticket_id != ticket.id
+        or proposal.run_id != run.id
+        or operation.proposal_id != proposal.id
+    ):
+        return None
+    return run, ticket, proposal, operation
+
+
 def _lock_reconciliation_context_with_retry(
     session: Session, operation_id: UUID
 ) -> _ReconciliationContext | None:
@@ -563,9 +597,10 @@ def _persist_reconciliation_result(
         raise RefundExecutionError("reconciliation clock must be timezone-aware")
     session.rollback()
     with session.begin():
-        operation = refund_repository.for_id(session, context.operation_id, for_update=True)
-        if operation is None:
+        audit_context = _lock_audit_write_context(session, context.operation_id)
+        if audit_context is None:
             return RefundReconciliationResult(None, False, False, False)
+        _run, _ticket, _proposal, operation = audit_context
         current = RefundOperationStatus(operation.status)
         if current not in {
             RefundOperationStatus.SUBMITTED,
@@ -639,8 +674,10 @@ def _persist_reconciliation_result(
     else:
         ticket_updated, escalated = False, False
     session.rollback()
-    operation = refund_repository.for_id(session, context.operation_id)
-    return RefundReconciliationResult(operation, ticket_updated, escalated, provider_called)
+    refreshed_operation = refund_repository.for_id(session, context.operation_id)
+    return RefundReconciliationResult(
+        refreshed_operation, ticket_updated, escalated, provider_called
+    )
 
 
 def _provider_result_mismatches(
