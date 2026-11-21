@@ -416,3 +416,15 @@ The database migration adds `reconciliation_started_at` and `reconciliation_esca
 Validation: full guarded backend suite 999 passed, 3 existing SQLAlchemy deprecation warnings; Ruff, strict mypy (171 files), all four import-linter contracts and `git diff --check` passed. P3-5 is REVIEW, not DONE. No live payment/LLM call, development database or `.env` access.
 
 **Open doc-patch proposal:** add `reconciliation_max_age_hours` to the PRD/rule-parameter table, set its default to 24, and define the clock origin as the first transition into reconciliation. It is stored in versioned policy metadata and is not reset on retries. No spec file was edited.
+
+## P3-6 ticket-update retry (2026-11-21)
+
+Once per recovery pass, the service scans succeeded refund operations whose tickets are still processing, being checked, or escalated. Each row is attempted once; a failed ticket is logged safely and does not stop the rest of the batch. This uses existing refund and ticket state; there is no schema change. The retry calls no payment provider and creates no refund operation.
+
+For a non-escalated ticket, the ticket moves to resolved through `ticket_service`, then the customer receives the fixed `status_messages.py` confirmation using the saved `amount_minor`. The message uses the unique key `refund-confirmed:{operation_id}`, so retries cannot add a duplicate. Reconciliation success uses this same path.
+
+If the ticket is escalated, it stays escalated and gets no customer confirmation message. A reviewer-only note says “refund confirmed by the payment service; mark handled”. Its primary key is a deterministic UUID derived from the operation id, using the existing notes table and its approving reviewer as the internal author; no schema change is needed.
+
+Validation: full guarded backend suite 1002 passed, 3 existing SQLAlchemy deprecation warnings; Ruff, strict mypy (171 files), all four import-linter contracts and `git diff --check` passed. P3-6 is REVIEW, not DONE. No development database or `.env` access.
+
+**Open question:** after an escalated refund succeeds and a reviewer marks the case handled, should the ticket remain escalated or be allowed to transition to resolved? Current behavior keeps it escalated as decided for P3-6.

@@ -813,3 +813,16 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: a JSON literal contained SQLAlchemy's `:name` bind syntax; a test reused a display ID; the state machine lacked `being_checked -> escalated`; payment stubs did not implement the lookup protocol; concurrent lock acquisition could raise SQLSTATE `40P01`.
 - Fix: build the JSON value with `jsonb_build_object`, use a unique ID, add the approved transition, complete and type the stubs, refresh locked rows, and retry only deadlock-victim lock acquisition twice. The final full suite passed.
 - Avoid next time: test migration SQL against PostgreSQL, give test records unique identifiers, update strict stubs with protocol changes, and include concurrent recovery in full-suite verification.
+
+### 2026-11-21 — P3-6 focused verification
+
+- What went wrong: early focused attempts hit a missing repository type import, incorrect test setup for a second active refund, and one pytest command without its test-file path.
+- Cause: the reviewer-note query used `datetime` before importing it; the partial unique index correctly forbids two active operations for one return; the test invocation was incomplete.
+- Fix: add the import, give the second synthetic case its own order and return, and rerun the full node id. The focused and full suites pass.
+- Avoid next time: use a distinct return/order for each active refund fixture and verify the complete pytest path before running.
+### 2026-11-21 - P3-6 commit permission issue
+
+- What went wrong: Git could not create `.git/index.lock` on the first commit attempt.
+- Cause: the workspace process lacked write permission for the repository metadata.
+- Fix: confirmed no lock file was left behind, then retried the authorized commit with repository write access.
+- Avoid next time: check repository metadata permissions before starting the commit.
