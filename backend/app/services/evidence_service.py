@@ -20,11 +20,18 @@ from python_multipart.multipart import parse_options_header
 from sqlalchemy.orm import Session
 
 from app.db.models.models import Ticket, TicketEvidence
-from app.db.repositories import eligibility_repository, evidence_repository, message_repository
+from app.db.repositories import (
+    eligibility_repository,
+    evidence_repository,
+    message_repository,
+    reviewer_repository,
+)
 from app.domain.clock import Clock
 from app.domain.enums import ComplaintCategory, EligibilityOutcome, EvidenceKind
 from app.services.message_service import add_evidence_system_message_in_transaction
 from app.services.ownership import (
+    MAX_DISPLAY_ID_LENGTH,
+    MAX_UUID_TEXT_LENGTH,
     NotFoundError,
     evidence_for_customer_ticket,
     order_for_customer_ticket,
@@ -488,6 +495,34 @@ def open_customer_evidence(
 ) -> EvidenceDownload:
     """Check the ticket-and-evidence pair before opening a file from the private store."""
     evidence = _evidence_for_customer(session, customer_id, ticket_display_id, evidence_id)
+    return _open_evidence_file(evidence, evidence_dir)
+
+
+def open_reviewer_evidence(
+    session: Session,
+    ticket_display_id: str,
+    evidence_id: str,
+    evidence_dir: Path,
+) -> EvidenceDownload:
+    """Allow reviewer downloads only while the ticket is visible in the queue."""
+    if (
+        len(ticket_display_id) > MAX_DISPLAY_ID_LENGTH
+        or len(evidence_id) > MAX_UUID_TEXT_LENGTH
+    ):
+        raise NotFoundError
+    try:
+        parsed_evidence_id = UUID(evidence_id)
+    except ValueError as error:
+        raise NotFoundError from error
+    evidence = reviewer_repository.evidence_for_queue_ticket(
+        session, ticket_display_id, parsed_evidence_id
+    )
+    if evidence is None:
+        raise NotFoundError
+    return _open_evidence_file(evidence, evidence_dir)
+
+
+def _open_evidence_file(evidence: TicketEvidence, evidence_dir: Path) -> EvidenceDownload:
     base_directory = evidence_dir.resolve()
     file_path = _safe_storage_path(base_directory, evidence.storage_key)
     try:

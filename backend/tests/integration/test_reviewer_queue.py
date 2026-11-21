@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Generator, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -28,6 +29,7 @@ from app.db.models.models import (
     RefundOperation,
     Return,
     Ticket,
+    TicketEvidence,
     TicketNote,
     User,
     WorkflowRun,
@@ -83,7 +85,7 @@ def reviewer_database(
     migration_control.downgrade()
 
 
-def _settings() -> Settings:
+def _settings(evidence_directory: Path | None = None) -> Settings:
     return Settings(
         _env_file=None,  # type: ignore[call-arg]
         database_url=SecretStr(SYNTHETIC_DATABASE_URL),
@@ -91,7 +93,7 @@ def _settings() -> Settings:
         jwt_secret=SecretStr(TEST_SECRET),
         jwt_expiry_minutes=60,
         auth_cookie_secure=False,
-        evidence_dir=Path("synthetic-review-evidence"),
+        evidence_dir=evidence_directory or Path("synthetic-review-evidence"),
         payment_service_url="http://127.0.0.1:8100/payments",
         shipping_service_url="http://127.0.0.1:8100/shipping",
         ticketing_service_url="http://127.0.0.1:8100/ticketing",
@@ -114,7 +116,11 @@ class _Phase3StubExecutor:
         return {"run_status": "not_implemented_until_phase3"}
 
 
-def _client(engine: Engine, workflow_runner: WorkflowRunner | None = None) -> TestClient:
+def _client(
+    engine: Engine,
+    workflow_runner: WorkflowRunner | None = None,
+    evidence_directory: Path | None = None,
+) -> TestClient:
     app = create_app(workflow_runner=workflow_runner)
 
     def override_db_session() -> Iterator[Session]:
@@ -122,9 +128,83 @@ def _client(engine: Engine, workflow_runner: WorkflowRunner | None = None) -> Te
             yield session
 
     app.dependency_overrides[get_db_session] = override_db_session
-    app.dependency_overrides[get_app_settings] = _settings
+    app.dependency_overrides[get_app_settings] = lambda: _settings(evidence_directory)
     app.dependency_overrides[get_clock] = lambda: CLOCK
     return TestClient(app)
+
+
+def _create_photo_evidence(
+    engine: Engine, ticket_display_id: str, evidence_directory: Path
+) -> UUID:
+    contents = b"synthetic photo bytes"
+    storage_key = uuid4().hex
+    evidence_directory.mkdir(parents=True, exist_ok=True)
+    (evidence_directory / storage_key).write_bytes(contents)
+    with Session(engine) as session, session.begin():
+        ticket = session.scalar(select(Ticket).where(Ticket.display_id == ticket_display_id))
+        assert ticket is not None
+        evidence = TicketEvidence(
+            ticket_id=ticket.id,
+            kind="photo",
+            storage_key=storage_key,
+            original_name="synthetic.png",
+            content_type="image/png",
+            size_bytes=len(contents),
+            sha256=hashlib.sha256(contents).hexdigest(),
+            created_at=NOW,
+        )
+        session.add(evidence)
+        session.flush()
+        return evidence.id
+
+
+def test_reviewer_downloads_evidence_for_queue_visible_ticket(
+    reviewer_database: MigrationControl, tmp_path: Path
+) -> None:
+    _approval_id, _proposal_id, ticket_id, *_rest = _create_pending_approval(
+        reviewer_database.engine
+    )
+    ticket_display_id = _ticket_display_id(reviewer_database.engine, ticket_id)
+    evidence_directory = tmp_path / "review-evidence"
+    evidence_id = _create_photo_evidence(
+        reviewer_database.engine, ticket_display_id, evidence_directory
+    )
+    with _client(reviewer_database.engine, evidence_directory=evidence_directory) as client:
+        _login(client, Role.REVIEWER)
+        response = client.get(f"/tickets/{ticket_display_id}/evidence/{evidence_id}")
+    assert response.status_code == 200, response.text
+    assert response.content == b"synthetic photo bytes"
+
+
+def test_customer_gets_identical_not_found_for_another_customers_evidence(
+    reviewer_database: MigrationControl, tmp_path: Path
+) -> None:
+    evidence_directory = tmp_path / "customer-evidence"
+    evidence_id = _create_photo_evidence(
+        reviewer_database.engine, "TKT-117", evidence_directory
+    )
+    with _client(reviewer_database.engine, evidence_directory=evidence_directory) as client:
+        _login(client, Role.CUSTOMER)
+        foreign = client.get(f"/tickets/TKT-117/evidence/{evidence_id}")
+        missing = client.get(f"/tickets/TKT-102/evidence/{uuid4()}")
+    assert foreign.status_code == missing.status_code == 404
+    assert foreign.content == missing.content
+
+
+def test_reviewer_cannot_download_evidence_for_ticket_outside_queue(
+    reviewer_database: MigrationControl, tmp_path: Path
+) -> None:
+    evidence_directory = tmp_path / "nonqueue-evidence"
+    evidence_id = _create_photo_evidence(
+        reviewer_database.engine, "TKT-113", evidence_directory
+    )
+    with _client(reviewer_database.engine, evidence_directory=evidence_directory) as client:
+        _login(client, Role.REVIEWER)
+        response = client.get(f"/tickets/TKT-113/evidence/{evidence_id}")
+    assert response.status_code == 404
+    assert response.json() == {
+        "error": {"code": "not_found", "message": "We couldn't find that."}
+    }
 
 
 def _login(client: TestClient, role: Role) -> None:

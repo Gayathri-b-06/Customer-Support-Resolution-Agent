@@ -7,6 +7,7 @@ from sqlalchemy import (
     BigInteger,
     DateTime,
     String,
+    and_,
     func,
     literal,
     or_,
@@ -154,6 +155,38 @@ def queue_page(session: Session, tab: str, limit: int, offset: int) -> tuple[lis
         ).mappings()
     )
     return rows, total
+
+
+def evidence_for_queue_ticket(
+    session: Session, ticket_display_id: str, evidence_id: UUID
+) -> TicketEvidence | None:
+    """Find evidence only when its ticket currently appears in a reviewer queue tab."""
+    visible_approval = (
+        select(Approval.id)
+        .join(ActionProposal, Approval.proposal_id == ActionProposal.id)
+        .join(WorkflowRun, ActionProposal.run_id == WorkflowRun.id)
+        .where(
+            WorkflowRun.ticket_id == Ticket.id,
+            Approval.status.in_(("pending", "approved", "rejected")),
+        )
+        .exists()
+    )
+    visible_escalation = and_(
+        Ticket.status == "escalated",
+        select(WorkflowRun.id).where(WorkflowRun.ticket_id == Ticket.id).exists(),
+    )
+    statement = (
+        select(TicketEvidence)
+        .join(Ticket, TicketEvidence.ticket_id == Ticket.id)
+        .where(
+            TicketEvidence.id == evidence_id,
+            Ticket.display_id.collate("C") == ticket_display_id,
+            Ticket.category != "order_status",
+            Ticket.status.notin_(("not_eligible", "waiting")),
+            or_(visible_approval, visible_escalation),
+        )
+    )
+    return session.scalar(statement)
 
 
 def approval_detail(

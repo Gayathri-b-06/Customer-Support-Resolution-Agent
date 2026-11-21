@@ -423,7 +423,7 @@ def test_other_customer_and_missing_ticket_share_404_for_upload_and_download(
     assert owner_mismatch.status_code == missing_download.status_code == 404
     assert owner_mismatch.content == missing_download.content
 
-def test_unauthenticated_and_reviewer_are_denied_on_both_routes(
+def test_unauthenticated_and_reviewer_upload_are_denied(
     evidence_client: TestClient,
 ) -> None:
     assert evidence_client.post(
@@ -434,7 +434,7 @@ def test_unauthenticated_and_reviewer_are_denied_on_both_routes(
     assert evidence_client.post(
         "/tickets/TKT-102/evidence", files={"file": ("x.png", PNG_BYTES, "image/png")}
     ).status_code == 403
-    assert evidence_client.get(f"/tickets/TKT-102/evidence/{uuid4()}").status_code == 403
+    assert evidence_client.get(f"/tickets/TKT-102/evidence/{uuid4()}").status_code == 404
 
 
 @pytest.mark.parametrize("ticket_id", ["TKT-102", "TKT-113"])

@@ -1,4 +1,4 @@
-"""Customer-only upload and download routes for ticket photo evidence."""
+"""Customer evidence upload/list routes and queue-scoped reviewer downloads."""
 
 from collections.abc import Iterator
 from typing import BinaryIO
@@ -12,6 +12,7 @@ from starlette.concurrency import run_in_threadpool
 from app.api.deps import (
     get_app_settings,
     get_clock,
+    get_current_user,
     get_db_session,
     get_signed_in_customer_id,
     get_workflow_runner,
@@ -21,16 +22,17 @@ from app.api.errors import ApiError, openapi_error_responses
 from app.config import Settings
 from app.db.models.models import TicketEvidence, User
 from app.domain.clock import Clock
-from app.domain.enums import EvidenceKind
+from app.domain.enums import EvidenceKind, Role
 from app.schemas.evidence import EvidenceListItem, EvidenceListResponse, EvidenceResponse
 from app.services import evidence_service
+from app.services.ownership import CustomerProfileMissingError, customer_for_user
 from app.workflows.runner import WorkflowRunner
 
 EVIDENCE_UNAVAILABLE_MESSAGE = "Evidence upload is not available right now."
 
 
 def build_evidence_router() -> APIRouter:
-    router = APIRouter(dependencies=[Depends(require_customer)])
+    router = APIRouter()
 
     @router.get(
         "/tickets/{ticket_id}/evidence",
@@ -155,12 +157,31 @@ def build_evidence_router() -> APIRouter:
         ticket_id: str,
         evidence_id: str,
         session: Session = Depends(get_db_session),
-        customer_id: UUID = Depends(get_signed_in_customer_id),
+        current_user: User = Depends(get_current_user),
         settings: Settings = Depends(get_app_settings),
     ) -> StreamingResponse:
-        download = evidence_service.open_customer_evidence(
-            session, customer_id, ticket_id, evidence_id, settings.evidence_dir
-        )
+        if current_user.role == Role.CUSTOMER.value:
+            try:
+                customer_id = customer_for_user(session, current_user.id).id
+            except CustomerProfileMissingError:
+                raise ApiError(
+                    status.HTTP_403_FORBIDDEN,
+                    "FORBIDDEN",
+                    "You do not have permission to perform this action.",
+                ) from None
+            download = evidence_service.open_customer_evidence(
+                session, customer_id, ticket_id, evidence_id, settings.evidence_dir
+            )
+        elif current_user.role == Role.REVIEWER.value:
+            download = evidence_service.open_reviewer_evidence(
+                session, ticket_id, evidence_id, settings.evidence_dir
+            )
+        else:
+            raise ApiError(
+                status.HTTP_403_FORBIDDEN,
+                "FORBIDDEN",
+                "You do not have permission to perform this action.",
+            )
         return StreamingResponse(
             _read_chunks(download.file_handle),
             media_type=download.evidence.content_type,
