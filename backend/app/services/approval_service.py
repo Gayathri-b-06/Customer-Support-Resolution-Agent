@@ -106,20 +106,36 @@ def decide_approval(
         if reviewer is None or reviewer.role != Role.REVIEWER.value:
             raise ApprovalForbiddenError("reviewer role is required")
 
-        approval = approval_repository.get_approval(session, approval_id, for_update=True)
-        if approval is None:
+        candidate = approval_repository.get_approval(session, approval_id)
+        if candidate is None:
             raise ApprovalNotFoundError("approval is unavailable")
-        proposal = approval_repository.get_proposal(session, approval.proposal_id)
-        if proposal is None:
+        candidate_proposal = approval_repository.get_proposal(session, candidate.proposal_id)
+        if candidate_proposal is None:
             raise ApprovalNotFoundError("approval is unavailable")
-        run = approval_repository.get_run(session, proposal.run_id, for_update=True)
-        if run is None:
+        candidate_run = approval_repository.get_run(session, candidate_proposal.run_id)
+        if candidate_run is None:
             raise ApprovalNotFoundError("approval is unavailable")
-        ticket = approval_repository.get_ticket(session, run.ticket_id, for_update=True)
-        if ticket is None:
+        candidate_ticket = approval_repository.get_ticket(session, candidate_run.ticket_id)
+        if candidate_ticket is None:
             raise ApprovalNotFoundError("approval is unavailable")
-        order = approval_repository.get_order(session, ticket.order_id, for_update=True)
+        # I lock the order first so approval decisions and refund execution share one order.
+        order = approval_repository.get_order(session, candidate_ticket.order_id, for_update=True)
         if order is None:
+            raise ApprovalNotFoundError("approval is unavailable")
+        ticket = approval_repository.get_ticket(session, candidate_ticket.id, for_update=True)
+        run = approval_repository.get_run(session, candidate_run.id, for_update=True)
+        proposal = approval_repository.get_proposal(session, candidate_proposal.id, for_update=True)
+        approval = approval_repository.get_approval(session, approval_id, for_update=True)
+        if (
+            ticket is None
+            or run is None
+            or proposal is None
+            or approval is None
+            or approval.proposal_id != proposal.id
+            or proposal.run_id != run.id
+            or run.ticket_id != ticket.id
+            or ticket.order_id != order.id
+        ):
             raise ApprovalNotFoundError("approval is unavailable")
         owner_user_id = approval_repository.get_customer_user_id(session, ticket.customer_id)
         if owner_user_id is None or reviewer_user_id == owner_user_id:
@@ -128,9 +144,7 @@ def decide_approval(
         if _status_or_none(approval.status) is not ApprovalStatus.PENDING:
             raise ApprovalAlreadyDecidedError("approval is no longer pending")
 
-        facts = _verify_approval_facts(
-            session, approval, proposal, run, ticket, order, now
-        )
+        facts = _verify_approval_facts(session, approval, proposal, run, ticket, order, now)
         expired = now >= approval.expires_at
         normalized_reason = reason.strip() if reason is not None else None
 
@@ -221,13 +235,18 @@ def _verify_approval_facts(
     ticket: Ticket,
     order: Order,
     now: datetime,
+    *,
+    expected_run_status: RunStatus = RunStatus.WAITING_FOR_APPROVAL,
+    expected_proposal_status: ApprovalStatus = ApprovalStatus.PENDING,
+    expected_ticket_status: TicketStatus = TicketStatus.AWAITING_REVIEW,
+    excluded_refund_operation_id: UUID | None = None,
 ) -> _ApprovalFacts:
     if (
         run.ticket_id != ticket.id
-        or RunStatus(run.status) is not RunStatus.WAITING_FOR_APPROVAL
+        or RunStatus(run.status) is not expected_run_status
         or ticket.order_id != order.id
-        or ticket.status != TicketStatus.AWAITING_REVIEW.value
-        or proposal.status != ApprovalStatus.PENDING.value
+        or ticket.status != expected_ticket_status.value
+        or proposal.status != expected_proposal_status.value
     ):
         raise ApprovalFactsChangedError("ticket is no longer awaiting review")
     payload = proposal.payload
@@ -267,7 +286,10 @@ def _verify_approval_facts(
 
     try:
         loaded = eligibility_loader.load_eligibility_input(
-            session, ticket.display_id, ticket.customer_id
+            session,
+            ticket.display_id,
+            ticket.customer_id,
+            excluded_refund_operation_id=excluded_refund_operation_id,
         )
     except (MultipleReturnsError, ValueError) as error:
         raise ApprovalFactsChangedError("current eligibility facts are unavailable") from error
@@ -281,6 +303,69 @@ def _verify_approval_facts(
     ):
         raise ApprovalFactsChangedError("current return, inspection, or balance facts changed")
     return _ApprovalFacts(approval, proposal, run, ticket, order, now, parameters)
+
+
+def revalidate_approved_refund_for_execution(
+    session: Session,
+    approval: Approval,
+    proposal: ActionProposal,
+    run: WorkflowRun,
+    ticket: Ticket,
+    locked_order: Order,
+    now: datetime,
+    *,
+    excluded_refund_operation_id: UUID | None = None,
+) -> _ApprovalFacts:
+    """Reuse approval's current-facts check while the caller holds the order lock."""
+    if (
+        approval.status != ApprovalStatus.APPROVED.value
+        or approval.decision != ReviewerDecision.APPROVE.value
+        or approval.reviewer_id is None
+        or now >= approval.expires_at
+    ):
+        raise ApprovalFactsChangedError("stored approval is not valid for execution")
+    reviewer = approval_repository.get_user(session, approval.reviewer_id)
+    owner_user_id = approval_repository.get_customer_user_id(session, ticket.customer_id)
+    if (
+        reviewer is None
+        or reviewer.role != Role.REVIEWER.value
+        or owner_user_id is None
+        or reviewer.id == owner_user_id
+    ):
+        raise ApprovalForbiddenError("stored reviewer is no longer eligible")
+    expected_run_status = RunStatus.RUNNING
+    expected_ticket_status = TicketStatus.AWAITING_REVIEW
+    if excluded_refund_operation_id is not None:
+        try:
+            expected_run_status = RunStatus(run.status)
+            expected_ticket_status = TicketStatus(ticket.status)
+        except ValueError as error:
+            raise ApprovalFactsChangedError("saved execution status is invalid") from error
+        if expected_run_status not in {
+            RunStatus.RUNNING,
+            RunStatus.COMPLETED,
+            RunStatus.FAILED,
+            RunStatus.AWAITING_RECONCILIATION,
+        } or expected_ticket_status not in {
+            TicketStatus.PROCESSING,
+            TicketStatus.BEING_CHECKED,
+            TicketStatus.RESOLVED,
+            TicketStatus.FAILED,
+        }:
+            raise ApprovalFactsChangedError("saved execution is no longer resumable")
+    return _verify_approval_facts(
+        session,
+        approval,
+        proposal,
+        run,
+        ticket,
+        locked_order,
+        now,
+        expected_run_status=expected_run_status,
+        expected_proposal_status=ApprovalStatus.APPROVED,
+        expected_ticket_status=expected_ticket_status,
+        excluded_refund_operation_id=excluded_refund_operation_id,
+    )
 
 
 def _status_or_none(value: str) -> ApprovalStatus | None:

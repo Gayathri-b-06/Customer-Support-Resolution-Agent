@@ -157,6 +157,18 @@ def transition_run(
     session.flush()
 
 
+def record_run_metrics(
+    session: Session, run: WorkflowRun, now: datetime, metrics: dict[str, object]
+) -> None:
+    """Update safe metrics without inventing a RUNNING-to-RUNNING transition."""
+    if RunStatus(run.status) is not RunStatus.RUNNING:
+        raise ValueError("metrics-only updates require a running workflow")
+    run.updated_at = now
+    if metrics:
+        run.metrics = {**(run.metrics or {}), **metrics}
+    session.flush()
+
+
 def apply_ticket_status_from_workflow(
     session: Session,
     ticket: Ticket,

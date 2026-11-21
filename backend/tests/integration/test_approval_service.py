@@ -82,9 +82,7 @@ def _pending_approval(engine: Engine) -> tuple[UUID, UUID, UUID, UUID, UUID]:
     run_id = uuid4()
     ticket_id = uuid4()
     with Session(engine) as session, session.begin():
-        owner = session.scalar(
-            select(User).where(User.email == "ananya.customer@example.test")
-        )
+        owner = session.scalar(select(User).where(User.email == "ananya.customer@example.test"))
         assert owner is not None
         customer = session.scalar(select(Customer).where(Customer.user_id == owner.id))
         assert customer is not None
@@ -178,9 +176,7 @@ def _pending_approval(engine: Engine) -> tuple[UUID, UUID, UUID, UUID, UUID]:
 
 def _reviewer_id(engine: Engine) -> UUID:
     with Session(engine) as session:
-        reviewer = session.scalar(
-            select(User).where(User.email == "reena.reviewer@example.test")
-        )
+        reviewer = session.scalar(select(User).where(User.email == "reena.reviewer@example.test"))
         assert reviewer is not None
         return reviewer.id
 
@@ -198,9 +194,7 @@ def test_approval_validation_requires_reviewer_other_than_owner_and_pending_stat
 
     with pytest.raises(ApprovalForbiddenError):
         with Session(engine) as session:
-            decide_approval(
-                session, approval_id, owner_id, ReviewerDecision.APPROVE, None, CLOCK
-            )
+            decide_approval(session, approval_id, owner_id, ReviewerDecision.APPROVE, None, CLOCK)
 
     with Session(engine) as session, session.begin():
         session.execute(update(User).where(User.id == owner_id).values(role=Role.REVIEWER.value))
@@ -213,9 +207,7 @@ def test_approval_validation_requires_reviewer_other_than_owner_and_pending_stat
     finally:
         with Session(engine) as session, session.begin():
             session.execute(
-                update(User)
-                .where(User.id == owner_id)
-                .values(role=Role.CUSTOMER.value)
+                update(User).where(User.id == owner_id).values(role=Role.CUSTOMER.value)
             )
 
     with Session(engine) as session:
@@ -239,9 +231,7 @@ def test_rejection_requires_reason_and_customer_sees_saved_reason(
 
     with pytest.raises(ApprovalReasonRequiredError):
         with Session(engine) as session:
-            decide_approval(
-                session, approval_id, reviewer_id, ReviewerDecision.REJECT, "  ", CLOCK
-            )
+            decide_approval(session, approval_id, reviewer_id, ReviewerDecision.REJECT, "  ", CLOCK)
     with Session(engine) as session:
         result = decide_approval(
             session,
@@ -294,9 +284,7 @@ def test_expired_approval_is_reissued_once_and_keeps_ticket_waiting(
         run = session.get(WorkflowRun, run_id)
         ticket = session.get(Ticket, ticket_id)
         approvals = tuple(
-            session.scalars(
-                select(Approval).where(Approval.proposal_id == proposal_id)
-            )
+            session.scalars(select(Approval).where(Approval.proposal_id == proposal_id))
         )
         ticket_text = ticket_service.status_text_for_ticket(session, ticket) if ticket else None
     assert old is not None and old.status == ApprovalStatus.EXPIRED.value
@@ -315,7 +303,9 @@ def test_expired_approval_is_reissued_once_and_keeps_ticket_waiting(
             )
     with Session(engine) as session:
         pending_count = session.scalar(
-            select(func.count()).select_from(Approval).where(
+            select(func.count())
+            .select_from(Approval)
+            .where(
                 Approval.proposal_id == proposal_id,
                 Approval.status == ApprovalStatus.PENDING.value,
             )
@@ -562,9 +552,12 @@ class _CountingExecutor:
         return self.inner.invoke(state, run_id=run_id)
 
 
-def test_approved_run_resumes_same_thread_and_stops_before_p3_4(
+def test_approved_run_resumes_same_thread_and_executes_p3_4(
     approval_database: MigrationControl,
 ) -> None:
+    from app.services import refund_service
+    from tests.integration.test_refund_service import PaymentStub
+
     engine = approval_database.engine
     approval_id, _proposal_id, run_id, ticket_id, owner_id = _pending_approval(engine)
     handlers: dict[str, WorkflowHandler] = {
@@ -582,6 +575,7 @@ def test_approved_run_resumes_same_thread_and_stops_before_p3_4(
             "draft_proposal",
             "validate_proposal",
             "save_proposal",
+            "execute_refund",
             "finish",
         )
     }
@@ -591,6 +585,19 @@ def test_approved_run_resumes_same_thread_and_stops_before_p3_4(
     }
     handlers["save_proposal"] = lambda _state: {"approval_id": str(approval_id)}
     handlers["wait_for_approval"] = wait_for_approval
+    payment = PaymentStub("normal")
+
+    def execute_refund(state: WorkflowState) -> dict[str, object]:
+        with Session(engine) as session:
+            result = refund_service.execute_approved_refund(
+                session, UUID(state["approval_resume_id"]), payment, CLOCK
+            )
+        return {
+            "run_status": result.run_status.value,
+            "execution_status": result.operation.status,
+        }
+
+    handlers["execute_refund"] = execute_refund
     executor = _CountingExecutor(
         PostgresWorkflowExecutor(approval_database.database_url, handlers, 25)
     )
@@ -638,10 +645,10 @@ def test_approved_run_resumes_same_thread_and_stops_before_p3_4(
         with Session(engine) as session:
             result = runner.resume_after_approval(session, approval_id=approval_id)
         assert result.run.run_id == run_id
-        assert result.run.status is RunStatus.WAITING_FOR_APPROVAL
-        assert result.run.metrics["phase3_stub"] is True
+        assert result.run.status is RunStatus.COMPLETED
+        assert "phase3_stub" not in result.run.metrics
         assert result.run.metrics["approval_resume_id"] == str(approval_id)
-        assert result.run.ticket_status is TicketStatus.AWAITING_REVIEW
+        assert result.run.ticket_status is TicketStatus.RESOLVED
         with Session(engine) as session:
             ticket = session.get(Ticket, ticket_id)
             run = session.get(WorkflowRun, run_id)
@@ -651,19 +658,19 @@ def test_approved_run_resumes_same_thread_and_stops_before_p3_4(
             customer_text = ticket_service.status_text_for_ticket(session, ticket)
             owner = session.get(User, owner_id)
         assert run.thread_id == str(run_id)
-        assert run.status == RunStatus.WAITING_FOR_APPROVAL.value
-        assert ticket.status == TicketStatus.AWAITING_REVIEW.value
+        assert run.status == RunStatus.COMPLETED.value
+        assert ticket.status == TicketStatus.RESOLVED.value
         assert saved.status == ApprovalStatus.APPROVED.value
-        assert customer_text == "Your refund request is awaiting approval."
+        assert customer_text == "Your refund of ₹2,499 was confirmed by the payment service."
         assert owner is not None
-        assert refund_count == 0
+        assert refund_count == 1
 
-        # A replay after the P3-4 boundary returns the existing run without re-invoking.
+        # I reuse the completed run instead of submitting its provider operation again.
         calls_before = len(executor.calls)
         with Session(engine) as session:
             replay = runner.resume_after_approval(session, approval_id=approval_id)
         assert replay.run.run_id == run_id
-        assert replay.run.status is RunStatus.WAITING_FOR_APPROVAL
+        assert replay.run.status is RunStatus.COMPLETED
         assert len(executor.calls) == calls_before
         assert executor.calls == [str(run_id), str(run_id)]
     finally:

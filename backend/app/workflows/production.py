@@ -24,6 +24,7 @@ from app.agents.single_agent import ReadOnlyTool, VerifiedEligibility, run_singl
 from app.clients.embedding_client import EmbeddingClient, EmbeddingProvider
 from app.clients.errors import ProviderClientError
 from app.clients.models import TrackingResult
+from app.clients.payment_client import PaymentClient
 from app.clients.shipping_client import ShippingClient
 from app.config import Settings
 from app.db.models.models import Message, Order, Ticket
@@ -34,6 +35,7 @@ from app.domain.enums import (
     EligibilityOutcome,
     MessageSenderRole,
     ReasonCode,
+    RunStatus,
     TicketStatus,
 )
 from app.domain.status_messages import (
@@ -47,6 +49,7 @@ from app.services import (
     evidence_service,
     message_service,
     proposal_service,
+    refund_service,
     ticket_service,
 )
 from app.services.agent_tool_service import AgentToolServices
@@ -91,6 +94,7 @@ class WorkflowShippingClient(Protocol):
 EmbeddingFactory = Callable[[], ClosableEmbeddingProvider]
 ShippingFactory = Callable[[], WorkflowShippingClient]
 LLMFactory = Callable[[PerRunBudget, TokenPacer], LLMClient]
+PaymentFactory = Callable[[], PaymentClient]
 
 
 class ProductionWorkflowExecutor:
@@ -106,6 +110,7 @@ class ProductionWorkflowExecutor:
         llm_factory: LLMFactory,
         embedding_factory: EmbeddingFactory,
         shipping_factory: ShippingFactory,
+        payment_factory: PaymentFactory,
         token_pacer: TokenPacer,
     ) -> None:
         self.database_url = database_url
@@ -115,6 +120,7 @@ class ProductionWorkflowExecutor:
         self.llm_factory = llm_factory
         self.embedding_factory = embedding_factory
         self.shipping_factory = shipping_factory
+        self.payment_factory = payment_factory
         self.token_pacer = token_pacer
 
     def invoke(
@@ -129,6 +135,8 @@ class ProductionWorkflowExecutor:
             stack.callback(embedding.close)
             shipping = self.shipping_factory()
             stack.callback(shipping.close)
+            payment = self.payment_factory()
+            stack.callback(payment.close)
             with open_postgres_checkpointer(self.database_url) as saver:
                 saver.setup()
                 if isinstance(state, Command):
@@ -146,6 +154,7 @@ class ProductionWorkflowExecutor:
                     budget=budget,
                     embedding=embedding,
                     shipping=shipping,
+                    payment=payment,
                 )
                 graph = build_workflow_graph(
                     handlers,
@@ -166,6 +175,7 @@ def build_production_workflow_runner(
     llm_factory: LLMFactory | None = None,
     embedding_factory: EmbeddingFactory | None = None,
     shipping_factory: ShippingFactory | None = None,
+    payment_factory: PaymentFactory | None = None,
 ) -> WorkflowRunner:
     """Compose clients and an executor at the app boundary; tests can inject stubs."""
     database_url = settings.database_url.get_secret_value()
@@ -212,6 +222,13 @@ def build_production_workflow_runner(
             settings.max_retries,
         )
 
+    def default_payment_factory() -> PaymentClient:
+        return PaymentClient(
+            settings.payment_service_url,
+            timeout,
+            settings.max_retries,
+        )
+
     selected_llm_factory: LLMFactory = (
         llm_factory if llm_factory is not None else default_llm_factory
     )
@@ -221,6 +238,9 @@ def build_production_workflow_runner(
     selected_shipping_factory: ShippingFactory = (
         shipping_factory if shipping_factory is not None else default_shipping_factory
     )
+    selected_payment_factory = (
+        payment_factory if payment_factory is not None else default_payment_factory
+    )
     executor = ProductionWorkflowExecutor(
         database_url=database_url,
         session_factory=session_factory,
@@ -229,6 +249,7 @@ def build_production_workflow_runner(
         llm_factory=selected_llm_factory,
         embedding_factory=selected_embedding_factory,
         shipping_factory=selected_shipping_factory,
+        payment_factory=selected_payment_factory,
         token_pacer=pacer,
     )
     return WorkflowRunner.from_settings(
@@ -249,6 +270,7 @@ def _build_handlers(
     budget: PerRunBudget,
     embedding: EmbeddingProvider,
     shipping: WorkflowShippingClient,
+    payment: refund_service.PaymentExecutor | None = None,
 ) -> Mapping[str, WorkflowHandler]:
     def load_context(state: WorkflowState) -> dict[str, object]:
         with session_factory() as session:
@@ -532,6 +554,29 @@ def _build_handlers(
     def finish(_state: WorkflowState) -> dict[str, object]:
         return {}
 
+    def execute_refund(state: WorkflowState) -> dict[str, object]:
+        if payment is None:
+            return {
+                "run_status": RunStatus.FAILED.value,
+                "error_details": {"reason_code": "PAYMENT_CLIENT_UNAVAILABLE"},
+            }
+        approval_value = state.get("approval_resume_id") or state.get("approval_id")
+        if not isinstance(approval_value, str):
+            return {
+                "run_status": RunStatus.FAILED.value,
+                "error_details": {"reason_code": "APPROVAL_RESUME_INVALID"},
+            }
+        with session_factory() as session:
+            result = refund_service.execute_approved_refund(
+                session, UUID(approval_value), payment, clock
+            )
+        return {
+            "run_status": result.run_status.value,
+            "execution_status": result.operation.status,
+            "provider_called": result.provider_called,
+            "ticket_update_pending": not result.ticket_updated,
+        }
+
     return {
         "load_context": load_context,
         "classify": classify,
@@ -546,6 +591,7 @@ def _build_handlers(
         "validate_proposal": validate_proposal,
         "save_proposal": save_proposal,
         "wait_for_approval": wait_for_approval,
+        "execute_refund": execute_refund,
         "finish": finish,
     }
 

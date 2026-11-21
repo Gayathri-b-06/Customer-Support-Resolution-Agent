@@ -34,7 +34,11 @@ class LoadedEligibilityInput:
 
 
 def load_eligibility_input(
-    session: Session, ticket_display_id: str, signed_in_customer_id: UUID
+    session: Session,
+    ticket_display_id: str,
+    signed_in_customer_id: UUID,
+    *,
+    excluded_refund_operation_id: UUID | None = None,
 ) -> LoadedEligibilityInput | EligibilityResult:
     try:
         ticket = ticket_for_customer(session, signed_in_customer_id, ticket_display_id)
@@ -53,6 +57,10 @@ def load_eligibility_input(
     items = repository.list_order_items(session, order.id)
     evidence = repository.list_ticket_evidence(session, ticket.id)
     operations = repository.list_order_refund_operations(session, order.id)
+    if excluded_refund_operation_id is not None:
+        operations = tuple(
+            operation for operation in operations if operation.id != excluded_refund_operation_id
+        )
     succeeded_refunds, reserved_other, active_for_return = _summarize_operations(
         operations, current_return.id if current_return is not None else None
     )

@@ -94,9 +94,7 @@ def list_tickets(
     )
     rows: list[tuple[Ticket, str]] = []
     for ticket in tickets:
-        order = order_repository.get_for_ticket_and_customer(
-            session, ticket.order_id, customer_id
-        )
+        order = order_repository.get_for_ticket_and_customer(session, ticket.order_id, customer_id)
         if order is None:
             raise NotFoundError
         rows.append((ticket, order.display_id))
@@ -232,10 +230,7 @@ def status_text_for_ticket(session: Session, ticket: Ticket) -> str | None:
     if status is TicketStatus.AWAITING_REVIEW:
         expired = approval_repository.has_expired_approval_for_ticket(session, ticket.id)
         return ticket_status_text(status, approval_expired=expired)
-    if (
-        ticket.category == ComplaintCategory.ORDER_STATUS.value
-        and status is TicketStatus.RESOLVED
-    ):
+    if ticket.category == ComplaintCategory.ORDER_STATUS.value and status is TicketStatus.RESOLVED:
         for message in reversed(message_repository.all_for_ticket(session, ticket.id)):
             if (
                 message.sender_role == MessageSenderRole.AGENT.value
@@ -245,6 +240,37 @@ def status_text_for_ticket(session: Session, ticket: Ticket) -> str | None:
             ):
                 return cast(str, message.card_payload["status_text"])
         return None
+    if status in {
+        TicketStatus.PROCESSING,
+        TicketStatus.BEING_CHECKED,
+        TicketStatus.RESOLVED,
+        TicketStatus.FAILED,
+    }:
+        returns = ticket_repository.list_returns_for_order(session, ticket.order_id)
+        if len(returns) != 1:
+            return None
+        operations = ticket_repository.list_refund_operations_for_return(
+            session, ticket.order_id, returns[0].id
+        )
+        active = tuple(row for row in operations if row.status not in _REFUND_ACTIVE_EXCLUDED)
+        selected: RefundOperation | None = None
+        if status is TicketStatus.FAILED and operations:
+            latest_time = max(row.created_at for row in operations)
+            latest = tuple(row for row in operations if row.created_at == latest_time)
+            if len(latest) == 1:
+                selected = latest[0]
+        elif len(active) == 1:
+            selected = active[0]
+        if selected is None:
+            return None
+        try:
+            return ticket_status_text(
+                status,
+                refund_status=RefundOperationStatus(selected.status),
+                amount_paise=selected.amount_minor,
+            )
+        except (StatusMessageError, ValueError):
+            return None
     try:
         return ticket_status_text(status)
     except StatusMessageError:
@@ -266,9 +292,7 @@ def _require_refund_operation_for_status(
         return
 
     active = tuple(
-        operation
-        for operation in operations
-        if operation.status not in _REFUND_ACTIVE_EXCLUDED
+        operation for operation in operations if operation.status not in _REFUND_ACTIVE_EXCLUDED
     )
     if len(active) != 1:
         raise TicketStatusGuardError("ticket needs exactly one active refund operation")
@@ -291,9 +315,7 @@ def _require_refund_operation_for_status(
 
 def _require_latest_failed_operation(operations: tuple[RefundOperation, ...]) -> None:
     active = tuple(
-        operation
-        for operation in operations
-        if operation.status not in _REFUND_ACTIVE_EXCLUDED
+        operation for operation in operations if operation.status not in _REFUND_ACTIVE_EXCLUDED
     )
     if active or not operations:
         raise TicketStatusGuardError("failed ticket needs no active refund operation")

@@ -29,8 +29,13 @@ def get_approval(
     return session.scalar(statement)
 
 
-def get_proposal(session: Session, proposal_id: UUID) -> ActionProposal | None:
-    return session.get(ActionProposal, proposal_id)
+def get_proposal(
+    session: Session, proposal_id: UUID, *, for_update: bool = False
+) -> ActionProposal | None:
+    statement = select(ActionProposal).where(ActionProposal.id == proposal_id)
+    if for_update:
+        statement = statement.with_for_update()
+    return session.scalar(statement)
 
 
 def get_run(

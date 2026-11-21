@@ -6,8 +6,6 @@ from langgraph.types import interrupt
 
 from app.workflows.state import WorkflowState
 
-P3_4_NOT_IMPLEMENTED = "not_implemented_until_p3_4"
-
 
 class InvalidApprovalResume(ValueError):
     """The graph was resumed without a code-verified approved decision."""
@@ -16,7 +14,7 @@ class InvalidApprovalResume(ValueError):
 
 
 def wait_for_approval(state: WorkflowState) -> dict[str, object]:
-    """Pause at the approval checkpoint; after approval, stop before P3-4 work."""
+    """Pause without side effects; after approval, pass only the saved approval id on."""
     approval_id = state.get("approval_id")
     if not isinstance(approval_id, str) or not approval_id:
         raise InvalidApprovalResume("approval identifier is unavailable")
@@ -29,7 +27,4 @@ def wait_for_approval(state: WorkflowState) -> dict[str, object]:
     ):
         raise InvalidApprovalResume("stored approval decision is invalid")
 
-    return {
-        "run_status": P3_4_NOT_IMPLEMENTED,
-        "approval_resume_id": approval_id,
-    }
+    return {"approval_resume_id": approval_id}

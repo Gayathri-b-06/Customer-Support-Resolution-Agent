@@ -22,6 +22,7 @@ class WorkflowGraph:
     compiled: CompiledStateGraph[WorkflowState, None, WorkflowState, WorkflowState]
     max_workflow_steps: int
 
+
 NODE_NAMES = (
     "load_context",
     "classify",
@@ -36,6 +37,7 @@ NODE_NAMES = (
     "validate_proposal",
     "save_proposal",
     "wait_for_approval",
+    "execute_refund",
     "finish",
 )
 RUN_CONTEXT_KEYS = (
@@ -99,8 +101,7 @@ def build_workflow_graph(
             node_input = cast(WorkflowState, dict(state))
             result = handler(node_input)
             if any(node_input.get(key) != value for key, value in protected_context.items()) or any(
-                key in result and result[key] != value
-                for key, value in protected_context.items()
+                key in result and result[key] != value for key, value in protected_context.items()
             ):
                 raise WorkflowContextMutationError("WORKFLOW_CONTEXT_MUTATION")
             if name == "finish" and not state.get("run_status") and not result.get("run_status"):
@@ -137,7 +138,8 @@ def build_workflow_graph(
     builder.add_edge("draft_proposal", "validate_proposal")
     builder.add_edge("validate_proposal", "save_proposal")
     builder.add_edge("save_proposal", "wait_for_approval")
-    builder.add_edge("wait_for_approval", "finish")
+    builder.add_edge("wait_for_approval", "execute_refund")
+    builder.add_edge("execute_refund", "finish")
     builder.add_edge("finish", END)
     return WorkflowGraph(
         compiled=builder.compile(checkpointer=checkpointer),
@@ -160,11 +162,11 @@ def invoke_workflow(
         return cast(
             WorkflowState,
             graph.compiled.invoke(
-            initial_state,
-            {
-                "configurable": {"thread_id": run_id},
-                "recursion_limit": graph.max_workflow_steps + 1,
-            },
+                initial_state,
+                {
+                    "configurable": {"thread_id": run_id},
+                    "recursion_limit": graph.max_workflow_steps + 1,
+                },
             ),
         )
     except _StepLimitReached as stop:

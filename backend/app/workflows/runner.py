@@ -211,15 +211,11 @@ class WorkflowRunner:
         current = run_service.run_status_for_customer(session, customer_id, run_id)
         return StartRunResult(current, future.done())
 
-    def resume_after_approval(
-        self, session: Session, *, approval_id: UUID
-    ) -> StartRunResult:
+    def resume_after_approval(self, session: Session, *, approval_id: UUID) -> StartRunResult:
         """Resume the saved thread only from an approved database decision."""
         saved = approval_service.stored_approved_decision(session, approval_id)
         if saved.decision != "approve":
-            raise approval_service.ApprovalRunNotResumableError(
-                "stored approval is not approved"
-            )
+            raise approval_service.ApprovalRunNotResumableError("stored approval is not approved")
         session.rollback()
 
         with session.begin():
@@ -253,9 +249,7 @@ class WorkflowRunner:
 
         if replayed:
             session.rollback()
-            current = run_service.run_status_for_customer(
-                session, customer_id, saved.run_id
-            )
+            current = run_service.run_status_for_customer(session, customer_id, saved.run_id)
             return StartRunResult(current, completed_within_request=True)
 
         resume_data: dict[str, object] = {
@@ -274,9 +268,7 @@ class WorkflowRunner:
         except TimeoutError:
             pass
         session.rollback()
-        status = run_service.run_status_for_customer(
-            session, customer_id, saved.run_id
-        )
+        status = run_service.run_status_for_customer(session, customer_id, saved.run_id)
         return StartRunResult(status, future.done())
 
     def resume_waiting_for_ticket(
@@ -382,9 +374,7 @@ class WorkflowRunner:
         with self.engine.connect() as claim:
             claimed = bool(
                 claim.execute(
-                    text(
-                    "SELECT pg_try_advisory_lock(hashtextextended(:run_id, 0))"
-                    ),
+                    text("SELECT pg_try_advisory_lock(hashtextextended(:run_id, 0))"),
                     {"run_id": str(run_id)},
                 ).scalar_one()
             )
@@ -395,9 +385,7 @@ class WorkflowRunner:
                 self._execute_claimed(run_id, state, mode, customer_reply, approval_resume)
             finally:
                 claim.execute(
-                    text(
-                        "SELECT pg_advisory_unlock(hashtextextended(:run_id, 0))"
-                    ),
+                    text("SELECT pg_advisory_unlock(hashtextextended(:run_id, 0))"),
                     {"run_id": str(run_id)},
                 )
                 claim.commit()
@@ -489,15 +477,19 @@ class WorkflowRunner:
                 next_status, metrics = _map_final_status(state)
                 if next_status is not RunStatus.FAILED:
                     run_service.apply_ticket_status_from_workflow(session, ticket, state, now)
-            run_service.transition_run(
-                session,
-                run,
-                next_status,
-                now,
-                metrics=_safe_metrics(state, metrics),
-                completed=next_status
-                in {RunStatus.COMPLETED, RunStatus.FAILED, RunStatus.ESCALATED},
-            )
+            safe_metrics = _safe_metrics(state, metrics)
+            if RunStatus(run.status) is next_status:
+                run_service.record_run_metrics(session, run, now, safe_metrics)
+            else:
+                run_service.transition_run(
+                    session,
+                    run,
+                    next_status,
+                    now,
+                    metrics=safe_metrics,
+                    completed=next_status
+                    in {RunStatus.COMPLETED, RunStatus.FAILED, RunStatus.ESCALATED},
+                )
 
 
 def _map_final_status(state: WorkflowState) -> tuple[RunStatus, dict[str, object]]:
@@ -505,9 +497,7 @@ def _map_final_status(state: WorkflowState) -> tuple[RunStatus, dict[str, object
     interrupt_values = state.get("__interrupt__")
     if interrupt_values:
         values = (
-            interrupt_values
-            if isinstance(interrupt_values, (tuple, list))
-            else (interrupt_values,)
+            interrupt_values if isinstance(interrupt_values, (tuple, list)) else (interrupt_values,)
         )
         for item in values:
             value = getattr(item, "value", item)
@@ -535,17 +525,33 @@ def _map_final_status(state: WorkflowState) -> tuple[RunStatus, dict[str, object
         return RunStatus.ESCALATED, {}
     if raw_status == RunStatus.FAILED.value:
         return RunStatus.FAILED, {"failure_reason": "WORKFLOW_REPORTED_FAILURE"}
+    if raw_status == RunStatus.RUNNING.value:
+        return RunStatus.RUNNING, {}
     if raw_status == RunStatus.COMPLETED.value:
         return RunStatus.COMPLETED, {}
     return RunStatus.FAILED, {"failure_reason": "WORKFLOW_STATUS_MISSING_OR_INVALID"}
 
 
-def _safe_metrics(
-    state: WorkflowState, extra: dict[str, object]
-) -> dict[str, object]:
+def _safe_metrics(state: WorkflowState, extra: dict[str, object]) -> dict[str, object]:
     safe: dict[str, object] = dict(extra)
     for key in ("step_count", "model_call_count"):
         value = state.get(key)
         if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
             safe[key] = value
+    execution_status = state.get("execution_status")
+    if isinstance(execution_status, str) and execution_status in {
+        "reserved",
+        "submitted",
+        "processing",
+        "succeeded",
+        "failed",
+        "pending_reconciliation",
+    }:
+        safe["execution_status"] = execution_status
+    ticket_update_pending = state.get("ticket_update_pending")
+    if isinstance(ticket_update_pending, bool):
+        safe["ticket_update_pending"] = ticket_update_pending
+    approval_resume_id = state.get("approval_resume_id")
+    if isinstance(approval_resume_id, str):
+        safe["approval_resume_id"] = approval_resume_id
     return safe

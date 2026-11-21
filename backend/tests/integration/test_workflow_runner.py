@@ -61,9 +61,7 @@ class SequenceExecutor:
         self.calls: list[WorkflowState | Command[object]] = []
         self.lock = Lock()
 
-    def invoke(
-        self, state: WorkflowState | Command[object], *, run_id: str
-    ) -> WorkflowState:
+    def invoke(self, state: WorkflowState | Command[object], *, run_id: str) -> WorkflowState:
         assert run_id
         with self.lock:
             self.calls.append(state)
@@ -79,9 +77,7 @@ class BlockingExecutor:
         self.lock = Lock()
         self.result = result or {"run_status": RunStatus.COMPLETED.value}
 
-    def invoke(
-        self, state: WorkflowState | Command[object], *, run_id: str
-    ) -> WorkflowState:
+    def invoke(self, state: WorkflowState | Command[object], *, run_id: str) -> WorkflowState:
         del state, run_id
         with self.lock:
             self.calls += 1
@@ -91,9 +87,7 @@ class BlockingExecutor:
 
 
 class RaisingExecutor:
-    def invoke(
-        self, _state: WorkflowState | Command[object], *, run_id: str
-    ) -> WorkflowState:
+    def invoke(self, _state: WorkflowState | Command[object], *, run_id: str) -> WorkflowState:
         assert run_id
         raise SyntheticWorkflowFailure("synthetic internal detail")
 
@@ -165,9 +159,7 @@ def _new_run(
     return run_id
 
 
-def _ticket_and_run(
-    engine: Engine, ticket_id: UUID, run_id: UUID
-) -> tuple[Ticket, WorkflowRun]:
+def _ticket_and_run(engine: Engine, ticket_id: UUID, run_id: UUID) -> tuple[Ticket, WorkflowRun]:
     with Session(engine) as session:
         ticket = session.get(Ticket, ticket_id)
         run = session.get(WorkflowRun, run_id)
@@ -253,9 +245,9 @@ def test_duplicate_start_reuses_the_same_active_run(
             )
         with Session(engine) as session:
             count = session.scalar(
-                select(func.count()).select_from(WorkflowRun).where(
-                    WorkflowRun.ticket_id == ticket_id
-                )
+                select(func.count())
+                .select_from(WorkflowRun)
+                .where(WorkflowRun.ticket_id == ticket_id)
             )
         assert first.run.run_id == second.run.run_id
         assert count == 1
@@ -431,10 +423,13 @@ def test_ticket_creation_starts_run_and_polling_is_owner_scoped(
         client.post(
             "/auth/logout",
         )
-        assert client.post(
-            "/auth/login",
-            json={"email": "bharat.customer@example.test", "password": "FakeCustomerTwo!2026"},
-        ).status_code == 200
+        assert (
+            client.post(
+                "/auth/login",
+                json={"email": "bharat.customer@example.test", "password": "FakeCustomerTwo!2026"},
+            ).status_code
+            == 200
+        )
         foreign = client.get(f"/runs/{run_id}")
         assert foreign.status_code == 404
         assert foreign.content == missing.content
@@ -525,6 +520,7 @@ def _checkpoint_handlers() -> dict[str, WorkflowHandler]:
         "validate_proposal": passthrough,
         "save_proposal": save_proposal_stub,
         "wait_for_approval": wait_for_approval_stub,
+        "execute_refund": passthrough,
         "finish": passthrough,
     }
 

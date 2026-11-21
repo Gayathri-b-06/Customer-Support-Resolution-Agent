@@ -50,6 +50,7 @@ def _handlers(
         "validate_proposal": mark("validate_proposal"),
         "save_proposal": save_proposal_stub,
         "wait_for_approval": wait_for_approval_stub,
+        "execute_refund": lambda _state: {"run_status": "not_implemented_until_phase3"},
         "finish": mark("finish"),
     }
 

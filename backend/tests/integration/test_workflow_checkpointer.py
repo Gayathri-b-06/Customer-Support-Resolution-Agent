@@ -61,6 +61,7 @@ def _handlers() -> dict[str, WorkflowHandler]:
         "validate_proposal": passthrough,
         "save_proposal": save_proposal_stub,
         "wait_for_approval": wait_for_approval_stub,
+        "execute_refund": passthrough,
         "finish": passthrough,
     }
 

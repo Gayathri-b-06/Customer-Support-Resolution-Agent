@@ -34,7 +34,8 @@ def test_only_ticket_service_functions_write_ticket_status() -> None:
                 argument.arg
                 for argument in function.args.args
                 if isinstance(argument.annotation, ast.Name)
-                and argument.annotation.id in {"WorkflowRun", "Approval", "ActionProposal"}
+                and argument.annotation.id
+                in {"WorkflowRun", "Approval", "ActionProposal", "RefundOperation"}
             }
             for node in ast.walk(function):
                 assignment_targets: list[ast.expr] = []
