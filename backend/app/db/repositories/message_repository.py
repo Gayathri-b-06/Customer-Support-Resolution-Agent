@@ -76,6 +76,40 @@ def insert_workflow_card_message(
     return inserted, True
 
 
+def insert_workflow_system_message(
+    session: Session,
+    *,
+    ticket_id: UUID,
+    body: str,
+    workflow_key: str,
+    created_at: datetime,
+) -> tuple[Message, bool]:
+    statement = (
+        insert(Message)
+        .values(
+            ticket_id=ticket_id,
+            sender_role="system",
+            body=body,
+            card_type=None,
+            card_payload=None,
+            workflow_key=workflow_key,
+            created_at=created_at,
+        )
+        .on_conflict_do_nothing(constraint="uq_messages_workflow_key")
+        .returning(Message.id)
+    )
+    inserted_id = session.scalar(statement)
+    if inserted_id is None:
+        existing = session.scalar(select(Message).where(Message.workflow_key == workflow_key))
+        if existing is None:
+            raise RuntimeError("workflow message conflict row is unavailable")
+        return existing, False
+    inserted = session.get(Message, inserted_id)
+    if inserted is None:
+        raise RuntimeError("inserted workflow message row is unavailable")
+    return inserted, True
+
+
 def advance_ticket_updated_at(
     session: Session,
     ticket_id: UUID,

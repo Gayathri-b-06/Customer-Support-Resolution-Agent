@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Mapping
 from contextlib import ExitStack
 from datetime import date
@@ -100,6 +101,7 @@ EmbeddingFactory = Callable[[], ClosableEmbeddingProvider]
 ShippingFactory = Callable[[], WorkflowShippingClient]
 LLMFactory = Callable[[PerRunBudget, TokenPacer], LLMClient]
 PaymentFactory = Callable[[], PaymentClient]
+logger = logging.getLogger(__name__)
 
 
 class ProductionWorkflowExecutor:
@@ -171,24 +173,30 @@ class ProductionWorkflowExecutor:
             stack.close()
 
     def reconcile_refunds(self) -> int:
-        """Reconcile the provider ledger before startup expires approvals or resumes runs."""
-        with self.payment_factory() as payment:
-            with self.session_factory() as session:
-                operation_ids = refund_repository.recoverable_ids(session, 100)
-                session.rollback()
-            reconciled = 0
-            for operation_id in operation_ids:
+        """Reconcile first, then retry saved-success ticket updates once per pass."""
+        reconciled = 0
+        try:
+            with self.payment_factory() as payment:
                 with self.session_factory() as session:
-                    try:
-                        refund_service.reconcile_refund_operation(
-                            session, operation_id, payment, self.clock
-                        )
-                    except ProviderClientError:
-                        # I keep provider outages from aborting recovery of other records.
-                        session.rollback()
-                        continue
-                    reconciled += 1
-            return reconciled
+                    operation_ids = refund_repository.recoverable_ids(session, 100)
+                    session.rollback()
+                for operation_id in operation_ids:
+                    with self.session_factory() as session:
+                        try:
+                            refund_service.reconcile_refund_operation(
+                                session, operation_id, payment, self.clock
+                            )
+                        except ProviderClientError:
+                            # I keep provider outages from aborting recovery of other records.
+                            session.rollback()
+                            continue
+                        reconciled += 1
+        except ProviderClientError:
+            logger.warning("payment provider unavailable during refund recovery")
+
+        with self.session_factory() as session:
+            ticket_updates = refund_service.retry_succeeded_ticket_updates(session, self.clock)
+        return reconciled + ticket_updates
 
 
 def build_production_workflow_runner(

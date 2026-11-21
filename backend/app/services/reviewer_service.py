@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from typing import cast
-from uuid import UUID
+from uuid import UUID, uuid5
 
 from sqlalchemy.engine import RowMapping
 from sqlalchemy.orm import Session
@@ -33,6 +33,9 @@ class ReviewerTicketConflictError(ReviewerServiceError):
 
 class ReviewerNoteInvalidError(ReviewerServiceError):
     """A reviewer note body is blank or outside the supported message rules."""
+
+
+REFUND_CONFIRMED_ESCALATION_NOTE = "refund confirmed by the payment service; mark handled"
 
 
 @dataclass(frozen=True)
@@ -253,6 +256,35 @@ def add_reviewer_note(
         session.add(note)
         session.flush()
         return _note(note)
+
+
+def add_refund_confirmation_note_in_transaction(
+    session: Session,
+    ticket_id: UUID,
+    operation_id: UUID,
+    reviewer_id: UUID,
+    created_at: datetime,
+) -> ReviewerNote:
+    """Add the reviewer-only note once, keyed by the succeeded operation."""
+    if not session.in_transaction():
+        raise RuntimeError("refund confirmation notes require an open transaction")
+    note_id = uuid5(operation_id, "refund-confirmation-escalation-note")
+    row = reviewer_repository.insert_operation_note(
+        session,
+        note_id=note_id,
+        ticket_id=ticket_id,
+        author_id=reviewer_id,
+        body=REFUND_CONFIRMED_ESCALATION_NOTE,
+        created_at=created_at,
+    )
+    if (
+        row.ticket_id != ticket_id
+        or row.author_id != reviewer_id
+        or row.kind != NoteKind.NOTE.value
+        or row.body != REFUND_CONFIRMED_ESCALATION_NOTE
+    ):
+        raise ReviewerNoteInvalidError("refund confirmation note key was used for other content")
+    return _note(row)
 
 
 def _queue_entry(row: RowMapping) -> QueueEntry:

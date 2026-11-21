@@ -67,6 +67,22 @@ def recoverable_ids(session: Session, limit: int) -> tuple[UUID, ...]:
     return tuple(session.scalars(statement))
 
 
+def succeeded_ticket_update_ids(session: Session, limit: int) -> tuple[UUID, ...]:
+    statement = (
+        select(RefundOperation.id)
+        .join(ActionProposal, ActionProposal.id == RefundOperation.proposal_id)
+        .join(WorkflowRun, WorkflowRun.id == ActionProposal.run_id)
+        .join(Ticket, Ticket.id == WorkflowRun.ticket_id)
+        .where(
+            RefundOperation.status == RefundOperationStatus.SUCCEEDED.value,
+            Ticket.status.in_(("processing", "being_checked", "escalated")),
+        )
+        .order_by(RefundOperation.updated_at, RefundOperation.id)
+        .limit(limit)
+    )
+    return tuple(session.scalars(statement))
+
+
 def policy_context_for_operation(
     session: Session, operation_id: UUID
 ) -> tuple[RefundOperation, ActionProposal, WorkflowRun, Ticket] | None:

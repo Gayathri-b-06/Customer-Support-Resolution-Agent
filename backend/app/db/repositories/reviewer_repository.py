@@ -1,5 +1,6 @@
 """Query-only persistence access for reviewer queue and detail views."""
 
+from datetime import datetime
 from typing import cast as typing_cast
 from uuid import UUID
 
@@ -15,6 +16,7 @@ from sqlalchemy import (
     union_all,
 )
 from sqlalchemy import cast as sql_cast
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import RowMapping
 from sqlalchemy.orm import Session
 
@@ -287,3 +289,48 @@ def handled_note_for_ticket(session: Session, ticket_id: UUID) -> TicketNote | N
         .order_by(TicketNote.created_at, TicketNote.id)
         .limit(1)
     )
+
+
+def approving_reviewer_for_operation(session: Session, operation_id: UUID) -> UUID | None:
+    statement = (
+        select(Approval.reviewer_id)
+        .join(ActionProposal, ActionProposal.id == Approval.proposal_id)
+        .join(RefundOperation, RefundOperation.proposal_id == ActionProposal.id)
+        .where(RefundOperation.id == operation_id, Approval.decision == "approve")
+        .limit(1)
+    )
+    return session.scalar(statement)
+
+
+def insert_operation_note(
+    session: Session,
+    *,
+    note_id: UUID,
+    ticket_id: UUID,
+    author_id: UUID,
+    body: str,
+    created_at: datetime,
+) -> TicketNote:
+    statement = (
+        insert(TicketNote)
+        .values(
+            id=note_id,
+            ticket_id=ticket_id,
+            author_id=author_id,
+            kind="note",
+            body=body,
+            created_at=created_at,
+        )
+        .on_conflict_do_nothing(index_elements=[TicketNote.id])
+        .returning(TicketNote.id)
+    )
+    inserted_id = session.scalar(statement)
+    if inserted_id is None:
+        existing = session.get(TicketNote, note_id)
+        if existing is None:
+            raise RuntimeError("refund confirmation note conflict row is unavailable")
+        return existing
+    inserted = session.get(TicketNote, inserted_id)
+    if inserted is None:
+        raise RuntimeError("inserted refund confirmation note is unavailable")
+    return inserted

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Protocol
@@ -29,7 +30,12 @@ from app.db.models.models import (
     Ticket,
     WorkflowRun,
 )
-from app.db.repositories import approval_repository, eligibility_repository, refund_repository
+from app.db.repositories import (
+    approval_repository,
+    eligibility_repository,
+    refund_repository,
+    reviewer_repository,
+)
 from app.domain.clock import Clock
 from app.domain.enums import (
     ComplaintCategory,
@@ -41,10 +47,18 @@ from app.domain.state_machines import (
     RESERVED_REFUND_STATUSES,
     transition_refund_operation,
 )
-from app.services import approval_service, run_service, ticket_service
+from app.services import (
+    approval_service,
+    message_service,
+    reviewer_service,
+    run_service,
+    ticket_service,
+)
 from app.services.policy_params import parse_rule_params, select_primary_policy
 
 RECONCILIATION_DEADLOCK_RETRIES = 2
+SUCCEEDED_TICKET_UPDATE_BATCH_SIZE = 100
+logger = logging.getLogger(__name__)
 
 
 class PaymentExecutor(Protocol):
@@ -849,21 +863,71 @@ def _update_ticket_for_operation(session: Session, operation_id: UUID, clock: Cl
             if target is None:
                 return True
             current = TicketStatus(ticket.status)
-            if current is target or current is TicketStatus.ESCALATED:
+            if (
+                current is TicketStatus.ESCALATED
+                and RefundOperationStatus(operation.status) is RefundOperationStatus.SUCCEEDED
+            ):
+                reviewer_id = reviewer_repository.approving_reviewer_for_operation(
+                    session, operation_id
+                )
+                if reviewer_id is None:
+                    return False
+                reviewer_service.add_refund_confirmation_note_in_transaction(
+                    session,
+                    ticket.id,
+                    operation_id,
+                    reviewer_id,
+                    clock.now_utc(),
+                )
                 return True
-            if current not in {TicketStatus.PROCESSING, TicketStatus.BEING_CHECKED}:
+            if current is TicketStatus.ESCALATED:
+                return True
+            if current not in {
+                TicketStatus.PROCESSING,
+                TicketStatus.BEING_CHECKED,
+                TicketStatus.RESOLVED,
+            }:
                 return False
-            ticket_service.change_ticket_status(
-                session,
-                ticket.id,
-                current,
-                target,
-                clock.now_utc(),
-            )
+            now = clock.now_utc()
+            if current is not target:
+                ticket_service.change_ticket_status(
+                    session,
+                    ticket.id,
+                    current,
+                    target,
+                    now,
+                )
+            if RefundOperationStatus(operation.status) is RefundOperationStatus.SUCCEEDED:
+                message_service.add_refund_confirmation_message_in_transaction(
+                    session,
+                    ticket.id,
+                    operation.id,
+                    operation.amount_minor,
+                    now,
+                )
         return True
     except ticket_service.TicketStatusChangeError:
         session.rollback()
         return False
+
+
+def retry_succeeded_ticket_updates(session: Session, clock: Clock) -> int:
+    """Try each saved success once; one ticket failure never blocks the rest."""
+    operation_ids = refund_repository.succeeded_ticket_update_ids(
+        session, SUCCEEDED_TICKET_UPDATE_BATCH_SIZE
+    )
+    session.rollback()
+    updated = 0
+    for operation_id in operation_ids:
+        try:
+            if _update_ticket_for_operation(session, operation_id, clock):
+                updated += 1
+            else:
+                logger.warning("succeeded refund ticket update did not apply")
+        except Exception:
+            session.rollback()
+            logger.warning("succeeded refund ticket update failed")
+    return updated
 
 
 def _result(

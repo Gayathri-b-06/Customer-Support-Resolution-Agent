@@ -19,12 +19,14 @@ from app.db.models.models import (
     Approval,
     AuditEvent,
     Customer,
+    Message,
     Order,
     PolicyChunk,
     PolicyDocument,
     RefundOperation,
     Return,
     Ticket,
+    TicketNote,
     User,
     WorkflowRun,
 )
@@ -174,6 +176,40 @@ class TimeoutAfterAcceptProvider:
         if idempotency_key not in self.records:
             raise PaymentLookupNotFoundError
         return self.records[idempotency_key]
+
+
+class TimeoutThenConfirmedProvider:
+    def __init__(self) -> None:
+        self.records: dict[str, RefundResult] = {}
+        self.create_calls: list[tuple[str, int]] = []
+        self.lookup_keys: list[str] = []
+
+    def create_refund(
+        self,
+        idempotency_key: str,
+        order_reference: str,
+        return_reference: str,
+        amount_minor: int,
+        currency: str,
+    ) -> RefundResult:
+        del order_reference, return_reference
+        self.create_calls.append((idempotency_key, amount_minor))
+        self.records[idempotency_key] = RefundResult(
+            provider_reference="mock-confirmed-after-restart",
+            status=RefundStatus.ACCEPTED,
+            amount_minor=amount_minor,
+            currency="INR",
+        )
+        from app.clients.errors import PaymentOutcomeUnknownError
+
+        raise PaymentOutcomeUnknownError
+
+    def get_refund_by_key(self, idempotency_key: str) -> RefundResult:
+        self.lookup_keys.append(idempotency_key)
+        prior = self.records[idempotency_key]
+        result = prior.model_copy(update={"status": RefundStatus.CONFIRMED})
+        self.records[idempotency_key] = result
+        return result
 
 @pytest.fixture(scope="module")
 def refund_database(
@@ -327,6 +363,8 @@ def _insert_operation(
     proposal_id: UUID,
     ticket_id: UUID,
     status: RefundOperationStatus,
+    *,
+    return_id: UUID | None = None,
 ) -> UUID:
     with Session(engine) as session, session.begin():
         ticket = session.get(Ticket, ticket_id)
@@ -334,7 +372,11 @@ def _insert_operation(
         assert ticket is not None and proposal is not None
         order = session.get(Order, ticket.order_id)
         assert order is not None
-        returned = session.scalar(select(Return).where(Return.order_id == order.id))
+        returned = (
+            session.get(Return, return_id)
+            if return_id is not None
+            else session.scalar(select(Return).where(Return.order_id == order.id))
+        )
         assert returned is not None
         operation = RefundOperation(
             order_id=order.id,
@@ -741,6 +783,213 @@ def test_timeout_after_accept_then_restart_reconciles_one_provider_refund(
     assert len(provider.records) == 1
 
 
+def test_reconciliation_success_uses_the_same_ticket_message_path(
+    refund_database: MigrationControl,
+) -> None:
+    from app.services import refund_service
+
+    approval_id, proposal_id, _run_id, ticket_id, _return_id = _approved_case(
+        refund_database.engine
+    )
+    provider = TimeoutThenConfirmedProvider()
+    with Session(refund_database.engine) as session:
+        first = refund_service.execute_approved_refund(session, approval_id, provider, CLOCK)
+    assert first.operation.status == RefundOperationStatus.PENDING_RECONCILIATION.value
+
+    with Session(refund_database.engine) as session:
+        reconciled = refund_service.reconcile_refund_operation(
+            session, first.operation.id, provider, CLOCK
+        )
+    assert reconciled.operation is not None
+    assert reconciled.operation.status == RefundOperationStatus.SUCCEEDED.value
+    assert reconciled.ticket_updated is True
+    assert provider.create_calls == [(f"proposal:{proposal_id}", 249900)]
+    assert provider.lookup_keys == [f"proposal:{proposal_id}"]
+
+    with Session(refund_database.engine) as session:
+        ticket = session.get(Ticket, ticket_id)
+        operations = tuple(
+            session.scalars(
+                select(RefundOperation).where(RefundOperation.proposal_id == proposal_id)
+            )
+        )
+        messages = tuple(session.scalars(select(Message).where(Message.ticket_id == ticket_id)))
+    assert ticket is not None and ticket.status == TicketStatus.RESOLVED.value
+    assert len(operations) == 1
+    assert len(messages) == 1
+    assert messages[0].body == "Your refund of ₹2,499 was confirmed by the payment service."
+
+
+def test_succeeded_refund_keeps_escalated_ticket_and_adds_one_reviewer_note(
+    refund_database: MigrationControl,
+) -> None:
+    from app.services import refund_service, ticket_service
+
+    _approval, proposal_id, _run_id, ticket_id, _return_id = _approved_case(
+        refund_database.engine
+    )
+    operation_id = _insert_operation(
+        refund_database.engine,
+        proposal_id,
+        ticket_id,
+        RefundOperationStatus.PENDING_RECONCILIATION,
+    )
+    with Session(refund_database.engine) as session, session.begin():
+        ticket_service.change_ticket_status(
+            session,
+            ticket_id,
+            TicketStatus.PROCESSING,
+            TicketStatus.BEING_CHECKED,
+            NOW,
+        )
+        ticket_service.change_ticket_status(
+            session,
+            ticket_id,
+            TicketStatus.BEING_CHECKED,
+            TicketStatus.ESCALATED,
+            NOW,
+        )
+    provider = LookupStub(_result(RefundStatus.CONFIRMED))
+
+    with Session(refund_database.engine) as session:
+        result = refund_service.reconcile_refund_operation(
+            session, operation_id, provider, CLOCK
+        )
+    assert result.operation is not None
+    assert result.operation.status == RefundOperationStatus.SUCCEEDED.value
+    assert result.ticket_updated is True
+    assert provider.lookup_keys == [f"proposal:{proposal_id}"]
+    assert provider.create_calls == []
+
+    with Session(refund_database.engine) as session:
+        retry_count = refund_service.retry_succeeded_ticket_updates(session, CLOCK)
+    assert retry_count == 1
+
+    with Session(refund_database.engine) as session:
+        ticket = session.get(Ticket, ticket_id)
+        operation = refund_repository.for_id(session, operation_id)
+        notes = tuple(
+            session.scalars(select(TicketNote).where(TicketNote.ticket_id == ticket_id))
+        )
+        messages = tuple(session.scalars(select(Message).where(Message.ticket_id == ticket_id)))
+    assert ticket is not None and ticket.status == TicketStatus.ESCALATED.value
+    assert operation is not None and operation.status == RefundOperationStatus.SUCCEEDED.value
+    assert len(notes) == 1
+    assert notes[0].body == "refund confirmed by the payment service; mark handled"
+    assert notes[0].kind == "note"
+    assert messages == ()
+    with Session(refund_database.engine) as session:
+        retry_count = refund_service.retry_succeeded_ticket_updates(session, CLOCK)
+    with Session(refund_database.engine) as session:
+        replayed_notes = tuple(
+            session.scalars(select(TicketNote).where(TicketNote.ticket_id == ticket_id))
+        )
+    assert retry_count == 1
+    assert len(replayed_notes) == 1
+
+
+def test_one_failed_ticket_update_does_not_block_the_rest_of_the_recovery_batch(
+    refund_database: MigrationControl,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.services import refund_service, ticket_service
+
+    first_case = _approved_case(refund_database.engine)
+    second_case = _approved_case(refund_database.engine)
+    first_proposal, first_ticket = first_case[1], first_case[3]
+    second_proposal, second_ticket = second_case[1], second_case[3]
+    _insert_operation(
+        refund_database.engine,
+        first_proposal,
+        first_ticket,
+        RefundOperationStatus.SUCCEEDED,
+    )
+    with Session(refund_database.engine) as session, session.begin():
+        second_ticket_row = session.get(Ticket, second_ticket)
+        assert second_ticket_row is not None
+        second_order_id = uuid4()
+        second_return_id = uuid4()
+        session.add(
+            Order(
+                id=second_order_id,
+                display_id=f"ORD-P36-{uuid4().hex}",
+                customer_id=second_ticket_row.customer_id,
+                status="delivered",
+                shipment_status="delivered",
+                currency="INR",
+                paid_amount_minor=249900,
+                purchased_at=NOW,
+                delivered_at=NOW,
+                estimated_delivery=None,
+                created_at=NOW,
+                updated_at=NOW,
+            )
+        )
+        second_ticket_row.order_id = second_order_id
+        session.add(
+            Return(
+                id=second_return_id,
+                order_id=second_order_id,
+                status="received",
+                requested_at=NOW,
+                received_at=NOW,
+                inspection_status="passed",
+                created_at=NOW,
+                updated_at=NOW,
+            )
+        )
+    _insert_operation(
+        refund_database.engine,
+        second_proposal,
+        second_ticket,
+        RefundOperationStatus.SUCCEEDED,
+        return_id=second_return_id,
+    )
+    original = ticket_service.change_ticket_status
+    attempts: dict[UUID, int] = {}
+
+    def fail_first(
+        session: Session,
+        ticket_id: UUID,
+        expected: TicketStatus,
+        target: TicketStatus,
+        now: datetime,
+        *,
+        verified_answer_delivered: bool = False,
+    ) -> Ticket:
+        attempts[ticket_id] = attempts.get(ticket_id, 0) + 1
+        if ticket_id == first_ticket and target is TicketStatus.RESOLVED:
+            raise ticket_service.TicketStatusGuardError("synthetic one-ticket failure")
+        return original(
+            session,
+            ticket_id,
+            expected,
+            target,
+            now,
+            verified_answer_delivered=verified_answer_delivered,
+        )
+
+    monkeypatch.setattr(ticket_service, "change_ticket_status", fail_first)
+    with Session(refund_database.engine) as session:
+        updated = refund_service.retry_succeeded_ticket_updates(session, CLOCK)
+
+    assert updated == 1
+    assert attempts == {first_ticket: 1, second_ticket: 1}
+    with Session(refund_database.engine) as session:
+        first = session.get(Ticket, first_ticket)
+        second = session.get(Ticket, second_ticket)
+        first_messages = tuple(
+            session.scalars(select(Message).where(Message.ticket_id == first_ticket))
+        )
+        second_messages = tuple(
+            session.scalars(select(Message).where(Message.ticket_id == second_ticket))
+        )
+    assert first is not None and first.status == TicketStatus.PROCESSING.value
+    assert second is not None and second.status == TicketStatus.RESOLVED.value
+    assert first_messages == ()
+    assert len(second_messages) == 1
+
+
 def test_submitted_not_found_retries_once_with_stored_key(
     refund_database: MigrationControl,
 ) -> None:
@@ -933,3 +1182,32 @@ def test_ticket_update_failure_after_provider_success_keeps_refund_succeeded(
         operation = refund_repository.for_proposal(session, proposal_id)
     assert ticket is not None and ticket.status == TicketStatus.PROCESSING.value
     assert operation is not None and operation.status == RefundOperationStatus.SUCCEEDED.value
+
+    with Session(refund_database.engine) as session:
+        retried = refund_service.retry_succeeded_ticket_updates(session, CLOCK)
+    assert retried == 1
+
+    with Session(refund_database.engine) as session:
+        ticket = session.get(Ticket, ticket_id)
+        operations = tuple(
+            session.scalars(
+                select(RefundOperation).where(RefundOperation.proposal_id == proposal_id)
+            )
+        )
+        messages = tuple(session.scalars(select(Message).where(Message.ticket_id == ticket_id)))
+    assert ticket is not None and ticket.status == TicketStatus.RESOLVED.value
+    assert len(operations) == 1
+    assert operations[0].status == RefundOperationStatus.SUCCEEDED.value
+    assert len(provider.calls) == 1
+    assert len(messages) == 1
+    assert messages[0].workflow_key == f"refund-confirmed:{operations[0].id}"
+    assert messages[0].body == "Your refund of ₹2,499 was confirmed by the payment service."
+
+    with Session(refund_database.engine) as session:
+        retried_again = refund_service.retry_succeeded_ticket_updates(session, CLOCK)
+    assert retried_again == 0
+    with Session(refund_database.engine) as session:
+        remaining_messages = tuple(
+            session.scalars(select(Message).where(Message.ticket_id == ticket_id))
+        )
+    assert len(remaining_messages) == 1

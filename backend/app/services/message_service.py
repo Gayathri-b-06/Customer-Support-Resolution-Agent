@@ -10,7 +10,8 @@ from sqlalchemy.orm import Session
 from app.db.models.models import Message
 from app.db.repositories import message_repository
 from app.domain.clock import Clock
-from app.domain.enums import MessageSenderRole
+from app.domain.enums import MessageSenderRole, RefundOperationStatus, TicketStatus
+from app.domain.status_messages import customer_status_message
 from app.schemas.chat_cards import validate_card_payload
 from app.schemas.message_body import normalize_customer_message
 from app.schemas.messages import InternalMessageSender
@@ -146,6 +147,42 @@ def add_evidence_system_message_in_transaction(
     )
     session.add(message)
     session.flush()
+    return message
+
+
+def add_refund_confirmation_message_in_transaction(
+    session: Session,
+    ticket_id: UUID,
+    operation_id: UUID,
+    amount_minor: int,
+    created_at: datetime,
+) -> Message:
+    """Save the fixed success message once, in the ticket-update transaction."""
+    if not session.in_transaction():
+        raise RuntimeError("refund confirmation messages require an open transaction")
+    workflow_key = f"refund-confirmed:{operation_id}"
+    body = customer_status_message(
+        TicketStatus.RESOLVED,
+        RefundOperationStatus.SUCCEEDED,
+        amount_paise=amount_minor,
+    )
+    message, _inserted = message_repository.insert_workflow_system_message(
+        session,
+        ticket_id=ticket_id,
+        body=body,
+        workflow_key=workflow_key,
+        created_at=created_at,
+    )
+    if (
+        message.ticket_id != ticket_id
+        or message.sender_role != MessageSenderRole.SYSTEM.value
+        or message.body != body
+        or message.card_type is not None
+        or message.card_payload is not None
+    ):
+        raise WorkflowCardConflictError("refund confirmation key was used for other content")
+    if not message_repository.advance_ticket_updated_at(session, ticket_id, created_at):
+        raise NotFoundError
     return message
 
 
