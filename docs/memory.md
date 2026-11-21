@@ -26,7 +26,7 @@ An AI support system for a fictional online electronics retailer. A customer sta
 | Current phase | Phase 3 approval                                                        |
 | Code written  | P1 backend and frontend foundations; Phase 2 workflow; P3-1 proposal<br>service and P3-2 approval validation/resume                    |
 | Repository    | P1-6 through P1-17, P2-1, P2-11, P2-12b, P2-16 and P3-1<br>owner-marked Done                                               |
-| Current focus | P3-2 (REVIEW; awaiting owner review)                                     |
+| Current focus | P3-5b and P3-6b (REVIEW; owner review pending)                                     |
 | Blocked on    | None                                                                   |
 
 ## 3. What is finished so far
@@ -428,3 +428,12 @@ If the ticket is escalated, it stays escalated and gets no customer confirmation
 Validation: full guarded backend suite 1002 passed, 3 existing SQLAlchemy deprecation warnings; Ruff, strict mypy (171 files), all four import-linter contracts and `git diff --check` passed. P3-6 is REVIEW, not DONE. No development database or `.env` access.
 
 **Open question:** after an escalated refund succeeds and a reviewer marks the case handled, should the ticket remain escalated or be allowed to transition to resolved? Current behavior keeps it escalated as decided for P3-6.
+## P3-6b system refund note kind and retry exclusion (2026-11-21)
+
+The database stores note kinds as text guarded by a check constraint. Added `system_refund_confirmed` separately from the two reviewer-created note kinds; reviewer requests still cannot create the system kind. The migration downgrade maps this kind to legacy `note` before restoring the old constraint. A guarded integration test covers downgrade and re-upgrade. Processing refund operations are excluded from succeeded-ticket retry and covered by a regression test. The reviewer response OpenAPI snapshot and generated frontend types include the new response kind.
+
+Focused tests passed (83). The first full-suite run exposed a concurrent reconciliation deadlock while inserting an audit event; P3-5b fixed the lock order. The guarded full backend suite then passed twice (1005 each, 3 existing SQLAlchemy deprecation warnings); Ruff, strict mypy (173 files), all four import contracts, frontend typecheck and diff-check passed. P3-6b code commit: `6c736ff`; P3-5b code commit: `9deec9d`. Both tasks are REVIEW, not DONE. P3-7 has not started.
+
+## P3-5b audit lock ordering (2026-11-21)
+
+Before either refund execution or reconciliation inserts an audit event, it locks rows in this order: Order, Ticket, Run, Proposal, RefundOperation. The Run lock is acquired before the audit row's foreign key can request a lock on `workflow_runs`. The deadlock retry remains a fallback only. The concurrency test passed 20 consecutive runs; the full guarded backend suite passed twice with 1005 tests each.

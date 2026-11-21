@@ -826,3 +826,16 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: the workspace process lacked write permission for the repository metadata.
 - Fix: confirmed no lock file was left behind, then retried the authorized commit with repository write access.
 - Avoid next time: check repository metadata permissions before starting the commit.
+### 2026-11-21 - P3-6b full-suite reconciliation deadlock
+
+- What went wrong: the full backend run failed in `test_two_simultaneous_recoveries_record_one_refund_transition`; 1004 tests passed and one failed.
+- Cause: concurrent reconciliation transactions deadlocked at audit-event flush while the foreign key checked the shared `workflow_runs` row. The isolated test passed; the full-suite failure recurred.
+- Fix: no fix applied; this P3-5 recovery-path change needs owner approval as a separate task.
+- Avoid next time: include the concurrent-recovery test in full-suite runs and review lock order for audit inserts.
+
+### 2026-11-21 - P3-5b reconciliation audit deadlock resolved
+
+- What went wrong: concurrent reconciliation transactions deadlocked while writing refund audit events.
+- Cause: one path locked the refund operation before the audit event's foreign key touched its workflow run; other paths lock parent rows first.
+- Fix: both audit-writing refund paths now lock Order, Ticket, Run, Proposal, then RefundOperation before the insert; retries remain a fallback. The focused test passed 20/20 and the full backend suite passed twice.
+- Avoid next time: acquire parent locks in the shared order before any audit insert with those foreign keys.
