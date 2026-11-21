@@ -806,3 +806,10 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: the workspace sandbox denied writes to Git metadata; no stale lock file existed.
 - Fix: retried the authorized staging operation with elevated workspace permission.
 - Avoid next time: check Git metadata permissions before staging; never remove an index lock unless one exists and no Git process is active.
+
+### 2026-11-21 — P3-5 guarded integration and static checks
+
+- What went wrong: early checks found a migration bind-parameter parse error, a fixture ID collision, a missing ticket transition, and lint/type errors in test doubles; two full runs also hit PostgreSQL deadlocks during concurrent reconciliation.
+- Cause: a JSON literal contained SQLAlchemy's `:name` bind syntax; a test reused a display ID; the state machine lacked `being_checked -> escalated`; payment stubs did not implement the lookup protocol; concurrent lock acquisition could raise SQLSTATE `40P01`.
+- Fix: build the JSON value with `jsonb_build_object`, use a unique ID, add the approved transition, complete and type the stubs, refresh locked rows, and retry only deadlock-victim lock acquisition twice. The final full suite passed.
+- Avoid next time: test migration SQL against PostgreSQL, give test records unique identifiers, update strict stubs with protocol changes, and include concurrent recovery in full-suite verification.
