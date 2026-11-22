@@ -888,3 +888,10 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: the project root was not on `sys.path` in that test context.
 - Fix: the test-only fixture adds the resolved project root before importing the mock app.
 - Avoid next time: resolve test-only sibling packages from `__file__`, not the current directory.
+
+### 2026-11-22 - P3-9 staging permission
+
+- What went wrong: Git could not create `.git/index.lock` while staging the test file.
+- Cause: the initial workspace process lacked write permission for repository metadata.
+- Fix: confirmed no lock file remained, then staged the authorized file with repository write access.
+- Avoid next time: check repository metadata permissions before staging or committing.
