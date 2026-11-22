@@ -26,7 +26,7 @@ An AI support system for a fictional online electronics retailer. A customer sta
 | Current phase | Phase 3 approval                                                        |
 | Code written  | P1 backend and frontend foundations; Phase 2 workflow; P3-1 proposal<br>service and P3-2 approval validation/resume                    |
 | Repository    | P1-6 through P1-17, P2-1, P2-11, P2-12b, P2-16 and P3-1<br>owner-marked Done                                               |
-| Current focus | P3-7 (REVIEW; audit service and redacted run-events endpoint)                                      |
+| Current focus | P3-7b (REVIEW; audit redaction storage test and fast completed response)                             |
 | Blocked on    | None                                                                   |
 
 ## 3. What is finished so far
@@ -453,3 +453,7 @@ New audit writers use this ordering: approval decision, proposal save, classific
 W5: The payload allowlist prevents sensitive text from entering the timeline; removing it could expose customer or provider data. The owner filter is part of the database query, and reviewers are checked against the current queue; removing those checks could reveal another customer's events or out-of-queue records. The trigger rejects updates and deletes; removing it would allow historical audit entries to be silently rewritten.
 
 Verification: from `backend`, `..\\.venv\\Scripts\\python.exe -m pytest tests -q --basetemp=.pytest-tmp` passed 1017 tests with 3 existing evidence-query deprecation warnings; Ruff passed; strict mypy reported no issues in 178 source files; all 4 import-linter contracts passed. From `frontend`, `npm run typecheck` passed. The OpenAPI snapshot was regenerated with the backend script, and frontend types with `npm run gen:api`. P3-7 is REVIEW, not DONE.
+
+### P3-7b verification (2026-11-22)
+
+Added a guarded PostgreSQL test that submits synthetic customer text, prompt text, a tool-result object and an unknown field to the audit service, then reads the raw `audit_events.redacted_payload` from PostgreSQL and confirms only the allowlisted category is stored. Added an immediate stub executor test confirming a completed order-status run returns `completed`, `resolved`, and the fixed status text in the ticket-create response. No application code changed. Full backend suite: 1019 passed, 3 existing evidence metadata deprecation warnings; Ruff passed; strict mypy reported no issues in 178 files; all 4 import-linter contracts and `git diff --check` passed. Test commit `da3fe27`; P3-7b is REVIEW, not DONE. P3-8 has not started.
