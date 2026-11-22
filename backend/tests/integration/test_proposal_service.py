@@ -14,6 +14,7 @@ from app.agents.schemas import DraftProposal, ProposalAction
 from app.db.models.models import (
     ActionProposal,
     Approval,
+    AuditEvent,
     Customer,
     Order,
     PolicyChunk,
@@ -24,7 +25,7 @@ from app.db.models.models import (
 from app.db.repositories import eligibility_repository
 from app.domain.clock import FixedClock
 from app.domain.enums import ComplaintCategory, EligibilityOutcome, TicketStatus
-from app.services import run_service, ticket_service
+from app.services import audit_service, run_service, ticket_service
 from app.services.policy_params import select_primary_policy
 from app.services.proposal_service import (
     ProposalHashMismatchError,
@@ -168,6 +169,7 @@ def test_save_is_immutable_hashed_replay_safe_and_atomic(
     with Session(control.engine) as session:
         assert session.scalar(select(func.count()).select_from(ActionProposal)) == 1
         assert session.scalar(select(func.count()).select_from(Approval)) == 1
+        assert session.scalar(select(func.count()).select_from(AuditEvent)) == 1
 
     with pytest.raises(IntegrityError):
         with Session(control.engine) as session, session.begin():
@@ -194,6 +196,24 @@ def test_save_is_immutable_hashed_replay_safe_and_atomic(
     with Session(control.engine) as session:
         assert session.scalar(select(func.count()).select_from(ActionProposal)) == 1
         assert session.scalar(select(func.count()).select_from(Approval)) == 1
+        assert session.scalar(select(func.count()).select_from(AuditEvent)) == 1
         next_ticket = session.get(Ticket, next_ticket_id)
         assert next_ticket is not None
         assert next_ticket.status == TicketStatus.INVESTIGATING.value
+
+    monkeypatch.undo()
+    audit_ticket_id, audit_state, _ = _eligible_run(control.engine, "TKT-116")
+
+    def fail_audit(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("synthetic audit insert failure")
+
+    monkeypatch.setattr(audit_service, "add_event", fail_audit)
+    with pytest.raises(RuntimeError, match="synthetic audit insert failure"):
+        with Session(control.engine) as session:
+            save_validated_proposal(session, audit_state, CLOCK)
+    with Session(control.engine) as session:
+        assert session.scalar(select(func.count()).select_from(ActionProposal)) == 1
+        assert session.scalar(select(func.count()).select_from(Approval)) == 1
+        unchanged_ticket = session.get(Ticket, audit_ticket_id)
+        assert unchanged_ticket is not None
+        assert unchanged_ticket.status == TicketStatus.INVESTIGATING.value

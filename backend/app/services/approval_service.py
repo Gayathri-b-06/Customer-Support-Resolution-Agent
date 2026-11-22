@@ -20,7 +20,7 @@ from app.domain.enums import (
     RunStatus,
     TicketStatus,
 )
-from app.services import eligibility_loader, run_service, ticket_service
+from app.services import audit_service, eligibility_loader, run_service, ticket_service
 from app.services.eligibility import evaluate_eligibility
 from app.services.eligibility_loader import LoadedEligibilityInput, MultipleReturnsError
 from app.services.policy_params import PolicyParameters, parse_rule_params, select_primary_policy
@@ -162,6 +162,14 @@ def decide_approval(
         if decision is ReviewerDecision.APPROVE:
             _set_approval_status(approval, ApprovalStatus.APPROVED)
             _set_proposal_status(proposal, ApprovalStatus.APPROVED)
+            audit_service.add_event(
+                session,
+                run_id=run.id,
+                event_type="approval_decided",
+                actor="reviewer",
+                payload={"decision": decision.value, "status": approval.status},
+                created_at=now,
+            )
             return ApprovalDecisionResult(
                 approval.id,
                 run.id,
@@ -185,6 +193,14 @@ def decide_approval(
             RunStatus.COMPLETED,
             now,
             completed=True,
+        )
+        audit_service.add_event(
+            session,
+            run_id=run.id,
+            event_type="approval_decided",
+            actor="reviewer",
+            payload={"decision": decision.value, "status": approval.status},
+            created_at=now,
         )
         return ApprovalDecisionResult(
             approval.id,
@@ -294,6 +310,14 @@ def _reissue_expired_approval(
     )
     session.add(replacement)
     session.flush()
+    audit_service.add_event(
+        session,
+        run_id=facts.run.id,
+        event_type="approval_decided",
+        actor="system",
+        payload={"decision": "expired", "status": approval.status},
+        created_at=now,
+    )
     return ApprovalDecisionResult(
         approval_id=approval.id,
         run_id=facts.run.id,

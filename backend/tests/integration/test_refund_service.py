@@ -228,7 +228,6 @@ def _clear_execution_rows(refund_database: MigrationControl) -> Generator[None, 
     yield
     with Session(refund_database.engine) as session, session.begin():
         session.query(RefundOperation).delete()
-        session.query(AuditEvent).filter(AuditEvent.event_type == "refund_provider_result").delete()
 
 
 def _approved_case(engine: Engine) -> tuple[UUID, UUID, UUID, UUID, UUID]:

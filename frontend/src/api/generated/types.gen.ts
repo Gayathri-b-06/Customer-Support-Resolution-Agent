@@ -727,6 +727,52 @@ export type ReviewerQueueResponse = {
 };
 
 /**
+ * RunEventItem
+ */
+export type RunEventItem = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Payload
+     */
+    payload: {
+        [key: string]: unknown;
+    };
+};
+
+/**
+ * RunEventsResponse
+ */
+export type RunEventsResponse = {
+    /**
+     * Items
+     */
+    items: Array<RunEventItem>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * RunStatus
  */
 export type RunStatus = 'accepted' | 'running' | 'waiting_for_approval' | 'waiting_for_customer_info' | 'completed' | 'failed' | 'awaiting_reconciliation' | 'escalated';
@@ -1301,6 +1347,61 @@ export type GetRunResponses = {
 };
 
 export type GetRunResponse = GetRunResponses[keyof GetRunResponses];
+
+export type ListRunEventsData = {
+    body?: never;
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/runs/{run_id}/events';
+};
+
+export type ListRunEventsErrors = {
+    /**
+     * Authentication is required or the supplied credentials are invalid.
+     */
+    401: ErrorResponse;
+    /**
+     * The signed-in role is not allowed to use this route.
+     */
+    403: ErrorResponse;
+    /**
+     * The requested record was not found or is not available to this user.
+     */
+    404: ErrorResponse;
+    /**
+     * Request validation failed.
+     */
+    422: ErrorResponse;
+    /**
+     * An unexpected server error occurred.
+     */
+    500: ErrorResponse;
+};
+
+export type ListRunEventsError = ListRunEventsErrors[keyof ListRunEventsErrors];
+
+export type ListRunEventsResponses = {
+    /**
+     * Successful Response
+     */
+    200: RunEventsResponse;
+};
+
+export type ListRunEventsResponse = ListRunEventsResponses[keyof ListRunEventsResponses];
 
 export type ListTicketsData = {
     body?: never;

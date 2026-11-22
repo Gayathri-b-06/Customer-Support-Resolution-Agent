@@ -12,6 +12,10 @@ def lock_workflow_run(session: Session, run_id: UUID) -> WorkflowRun | None:
     return session.scalar(select(WorkflowRun).where(WorkflowRun.id == run_id).with_for_update())
 
 
+def workflow_run(session: Session, run_id: UUID) -> WorkflowRun | None:
+    return session.scalar(select(WorkflowRun).where(WorkflowRun.id == run_id))
+
+
 def proposals_for_run(session: Session, run_id: UUID) -> tuple[ActionProposal, ...]:
     statement = (
         select(ActionProposal)

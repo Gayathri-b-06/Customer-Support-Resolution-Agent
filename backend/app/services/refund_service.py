@@ -24,7 +24,6 @@ from app.clients.errors import (
 from app.clients.models import RefundResult, RefundStatus
 from app.db.models.models import (
     ActionProposal,
-    AuditEvent,
     RefundOperation,
     Return,
     Ticket,
@@ -49,6 +48,7 @@ from app.domain.state_machines import (
 )
 from app.services import (
     approval_service,
+    audit_service,
     message_service,
     reviewer_service,
     run_service,
@@ -316,15 +316,15 @@ def execute_approved_refund(
                 _set_operation_status(persisted_operation, target, clock.now_utc())
         else:
             raise RefundExecutionError("payment result is unavailable")
-        session.add(
-            AuditEvent(
-                run_id=run.id,
-                ticket_id=ticket.id,
-                actor="system",
-                event_type="refund_provider_result",
-                redacted_payload={"status": persisted_operation.status},
-                created_at=clock.now_utc(),
-            )
+        audit_service.add_event(
+            session,
+            run_id=run.id,
+            ticket_id=ticket.id,
+            actor="system",
+            event_type="refund_provider_result",
+            payload={"status": persisted_operation.status},
+            created_at=clock.now_utc(),
+            lock_context=False,
         )
         session.flush()
 
@@ -744,15 +744,15 @@ def _write_reconciliation_audit(
     if context is None:
         return
     _operation, _proposal, run, ticket = context
-    session.add(
-        AuditEvent(
-            run_id=run.id,
-            ticket_id=ticket.id,
-            actor="system",
-            event_type=event_type,
-            redacted_payload={"status": operation.status},
-            created_at=now,
-        )
+    audit_service.add_event(
+        session,
+        run_id=run.id,
+        ticket_id=ticket.id,
+        actor="system",
+        event_type=event_type,
+        payload={"status": operation.status},
+        created_at=now,
+        lock_context=False,
     )
 
 

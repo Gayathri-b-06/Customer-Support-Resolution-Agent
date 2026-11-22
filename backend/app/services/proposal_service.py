@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.agents.schemas import DraftProposal, ProposalAction
 from app.db.models.models import ActionProposal, Approval
-from app.db.repositories import eligibility_repository, proposal_repository
+from app.db.repositories import approval_repository, eligibility_repository, proposal_repository
 from app.domain.clock import Clock, business_date_from_utc
 from app.domain.enums import (
     ApprovalStatus,
@@ -24,7 +24,7 @@ from app.domain.enums import (
     RunStatus,
     TicketStatus,
 )
-from app.services import ticket_service
+from app.services import audit_service, ticket_service
 from app.services.ownership import order_for_customer_context, ticket_for_customer_context
 from app.services.policy_params import parse_rule_params, select_primary_policy
 from app.workflows.state import WorkflowState
@@ -71,18 +71,29 @@ def save_validated_proposal(
     context = _context(state)
     session.rollback()
     with session.begin():
-        run = proposal_repository.lock_workflow_run(session, context.run_id)
-        if run is None or run.ticket_id != context.ticket_id:
+        run_candidate = proposal_repository.workflow_run(session, context.run_id)
+        if run_candidate is None or run_candidate.ticket_id != context.ticket_id:
             raise ProposalSaveError("workflow run does not match the proposal context")
-        if RunStatus(run.status) not in {RunStatus.RUNNING, RunStatus.WAITING_FOR_APPROVAL}:
-            raise ProposalSaveError("workflow run is not in a proposal-save state")
-
         ticket = ticket_for_customer_context(
             session, context.customer_id, context.ticket_id, context.order_id
         )
         order = order_for_customer_context(
             session, context.customer_id, context.order_id, context.ticket_id
         )
+        locked_order = approval_repository.get_order(session, order.id, for_update=True)
+        locked_ticket = approval_repository.get_ticket(session, ticket.id, for_update=True)
+        run = proposal_repository.lock_workflow_run(session, context.run_id)
+        if (
+            locked_order is None
+            or locked_ticket is None
+            or run is None
+            or run.ticket_id != locked_ticket.id
+            or locked_ticket.order_id != locked_order.id
+        ):
+            raise ProposalSaveError("workflow run does not match the proposal context")
+        ticket, order = locked_ticket, locked_order
+        if RunStatus(run.status) not in {RunStatus.RUNNING, RunStatus.WAITING_FOR_APPROVAL}:
+            raise ProposalSaveError("workflow run is not in a proposal-save state")
         if ticket.category != context.category.value:
             raise ProposalSaveError("proposal category does not match the owned ticket")
         if business_date_from_utc(order.purchased_at).isoformat() != context.policy_date:
@@ -156,6 +167,14 @@ def save_validated_proposal(
             TicketStatus.INVESTIGATING,
             TicketStatus.AWAITING_REVIEW,
             now,
+        )
+        audit_service.add_event(
+            session,
+            run_id=run.id,
+            event_type="proposal_saved",
+            actor="system",
+            payload={"status": "pending"},
+            created_at=now,
         )
         return SavedProposal(proposal.id, approval.id, payload_hash, replayed=False)
 

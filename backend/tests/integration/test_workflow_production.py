@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Generator, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
+from time import monotonic, sleep
 from typing import cast
 from uuid import uuid4
 
@@ -227,14 +228,23 @@ def test_ticket_creation_uses_production_graph_and_persists_verified_order_card(
             )
             assert created.status_code == 201
             body = created.json()
-            assert body["run_status"] == RunStatus.COMPLETED.value
+            assert body["run_status"] in {
+                RunStatus.RUNNING.value,
+                RunStatus.COMPLETED.value,
+            }
             assert body["run_id"]
+            deadline = monotonic() + 30
+            run_status = body["run_status"]
+            while run_status != RunStatus.COMPLETED.value and monotonic() < deadline:
+                sleep(0.1)
+                status_response = client.get(f"/runs/{body['run_id']}")
+                assert status_response.status_code == 200
+                run_status = status_response.json()["status"]
+            assert run_status == RunStatus.COMPLETED.value
             expected_status_text = (
                 "Latest verified order status: delivered. Source: order record. "
                 "Latest verified shipment status: delivered. Source: shipping service."
             )
-            assert body["status"] == "resolved"
-            assert body["status_text"] == expected_status_text
             ticket_response = client.get(f"/tickets/{body['display_id']}")
             assert ticket_response.status_code == 200
             assert ticket_response.json()["status"] == "resolved"

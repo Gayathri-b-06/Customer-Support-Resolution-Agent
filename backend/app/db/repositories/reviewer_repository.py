@@ -191,6 +191,31 @@ def evidence_for_queue_ticket(
     return session.scalar(statement)
 
 
+def ticket_visible_in_queue(session: Session, ticket_id: UUID) -> bool:
+    """Check the union of current queue tabs without paging or loading customer data."""
+    has_queue_approval = (
+        select(Approval.id)
+        .join(ActionProposal, Approval.proposal_id == ActionProposal.id)
+        .join(WorkflowRun, ActionProposal.run_id == WorkflowRun.id)
+        .where(
+            WorkflowRun.ticket_id == Ticket.id,
+            Approval.status.in_(("pending", "approved", "rejected")),
+        )
+        .exists()
+    )
+    has_escalation = and_(
+        Ticket.status == "escalated",
+        select(WorkflowRun.id).where(WorkflowRun.ticket_id == Ticket.id).exists(),
+    )
+    statement = select(Ticket.id).where(
+        Ticket.id == ticket_id,
+        Ticket.category != "order_status",
+        Ticket.status.notin_(("not_eligible", "waiting")),
+        or_(has_queue_approval, has_escalation),
+    )
+    return session.scalar(statement) is not None
+
+
 def approval_detail(
     session: Session, approval_id: UUID
 ) -> tuple[Approval, ActionProposal, WorkflowRun, Ticket, Order, Customer] | None:

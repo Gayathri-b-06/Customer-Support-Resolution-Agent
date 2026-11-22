@@ -51,6 +51,7 @@ from app.domain.status_messages import (
 )
 from app.policies.retrieval import retrieve_policy
 from app.services import (
+    audit_service,
     eligibility_loader,
     evidence_service,
     message_service,
@@ -95,6 +96,49 @@ class WorkflowShippingClient(Protocol):
     def get_tracking(self, display_id: str) -> TrackingResult: ...
 
     def close(self) -> None: ...
+
+
+class AuditedReadTool:
+    """Record only the allowlisted tool name and success bit, never its output."""
+
+    def __init__(
+        self,
+        tool: ReadOnlyTool,
+        session_factory: sessionmaker[Session],
+        clock: Clock,
+        run_id: str,
+    ) -> None:
+        self._tool = tool
+        self._session_factory = session_factory
+        self._clock = clock
+        self.name = tool.name
+        self.description = tool.description
+        self.arguments_model = tool.arguments_model
+        self.read_only = tool.read_only
+        self._run_id = UUID(run_id)
+
+    def invoke(self, arguments: object) -> object:
+        try:
+            result = self._tool.invoke(arguments)
+        except Exception:
+            self._record(False)
+            raise
+        model_dump = getattr(result, "model_dump", None)
+        serialized = model_dump(mode="json") if callable(model_dump) else {}
+        success = isinstance(serialized, dict) and serialized.get("success") is not False
+        self._record(success)
+        return result
+
+    def _record(self, success: bool) -> None:
+        with self._session_factory() as session, session.begin():
+            audit_service.add_event(
+                session,
+                run_id=self._run_id,
+                event_type="tool_completed",
+                actor="workflow",
+                payload={"tool": self.name, "success": success},
+                created_at=self._clock.now_utc(),
+            )
 
 
 EmbeddingFactory = Callable[[], ClosableEmbeddingProvider]
@@ -323,6 +367,21 @@ def _build_handlers(
             state["complaint_category"],
         )
         updates = record_classification(state, result)
+        with session_factory() as session, session.begin():
+            audit_service.add_event(
+                session,
+                run_id=UUID(state["run_id"]),
+                event_type="classification_completed",
+                actor="workflow",
+                payload={
+                    "category": result.category.value,
+                    "confidence": result.confidence.value,
+                    "mismatch": updates["classifier_mismatch"],
+                    "mixed_issue": result.mixed_issue,
+                    "prompt_version": result.prompt_version,
+                },
+                created_at=clock.now_utc(),
+            )
         return {**updates, "model_call_count": budget.calls_used}
 
     def gather_facts(state: WorkflowState) -> dict[str, object]:
@@ -379,8 +438,17 @@ def _build_handlers(
     def run_rules(state: WorkflowState) -> dict[str, object]:
         category = state["complaint_category"]
         if category is ComplaintCategory.ORDER_STATUS:
+            with session_factory() as session, session.begin():
+                audit_service.add_event(
+                    session,
+                    run_id=UUID(state["run_id"]),
+                    event_type="rules_completed",
+                    actor="workflow",
+                    payload={"outcome": EligibilityOutcome.ELIGIBLE.value},
+                    created_at=clock.now_utc(),
+                )
             return {"eligibility_outcome": EligibilityOutcome.ELIGIBLE, "reason_codes": []}
-        with session_factory() as session:
+        with session_factory() as session, session.begin():
             loaded = eligibility_loader.load_eligibility_input(
                 session, state["ticket_display_id"], UUID(state["customer_id"])
             )
@@ -392,6 +460,19 @@ def _build_handlers(
                 result.outcome, state.get("policy_references", [])
             )
             refs = state.get("verified_facts", {}).get("evidence_refs", [])
+            audit_service.add_event(
+                session,
+                run_id=UUID(state["run_id"]),
+                event_type="rules_completed",
+                actor="workflow",
+                payload={
+                    "outcome": outcome.value,
+                    "reason_code": retrieval_reason.value
+                    if retrieval_reason is not None
+                    else result.reason.value if result.reason is not None else None,
+                },
+                created_at=clock.now_utc(),
+            )
             return {
                 "eligibility_outcome": outcome,
                 "reason_codes": (
@@ -524,7 +605,10 @@ def _build_handlers(
                 UUID(state["authenticated_user_id"]), ticket.display_id
             )
             built_tools = build_agent_tools("investigation", context, tool_services)
-            tools = tuple(cast("ReadOnlyTool", tool) for tool in built_tools)
+            tools = tuple(
+                AuditedReadTool(cast("ReadOnlyTool", tool), session_factory, clock, state["run_id"])
+                for tool in built_tools
+            )
             policy_refs = frozenset(
                 _policy_ref(item) for item in state.get("policy_references", [])
             )
