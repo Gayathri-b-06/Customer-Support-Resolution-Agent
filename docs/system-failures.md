@@ -839,3 +839,24 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: one path locked the refund operation before the audit event's foreign key touched its workflow run; other paths lock parent rows first.
 - Fix: both audit-writing refund paths now lock Order, Ticket, Run, Proposal, then RefundOperation before the insert; retries remain a fallback. The focused test passed 20/20 and the full backend suite passed twice.
 - Avoid next time: acquire parent locks in the shared order before any audit insert with those foreign keys.
+
+### 2026-11-22 - P3-5b deterministic lock-order test setup
+
+- What went wrong: the first new test attempt reused one return for several active refund scenarios and hit the intended partial unique index; a later strict-mypy run also found a test-spy return annotation mismatch.
+- Cause: the scenarios shared database state, and the spy annotation described a different helper result type.
+- Fix: the test clears only its own refund-operation rows between independent scenarios and uses the helper's actual tuple type. The refund-service module, strict mypy and static checks pass.
+- Avoid next time: isolate refund scenarios by return and keep test-double annotations aligned with the function being wrapped.
+
+### 2026-11-22 - P3-5c deterministic lock-order test first run
+
+- What went wrong: the first deterministic lock-order test failed before checking locks because two scenarios tried to create active operations for the same return.
+- Cause: the partial unique index correctly allows only one active refund operation per return.
+- Fix: the test removes its own operation row between independent scenario setup, then the focused and full suites passed.
+- Avoid next time: isolate integration scenarios around the active-refund-per-return constraint.
+
+### 2026-11-22 - P3-7 parallel guarded database test runs
+
+- What went wrong: focused integration test processes overlapped and one process saw the test schema during another process's reset.
+- Cause: both processes used the same guarded test database while their module fixtures migrated it.
+- Fix: reran the database-backed test modules sequentially; the full guarded suite then passed.
+- Avoid next time: never run PostgreSQL integration suites in parallel against the shared guarded database.

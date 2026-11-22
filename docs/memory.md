@@ -26,7 +26,7 @@ An AI support system for a fictional online electronics retailer. A customer sta
 | Current phase | Phase 3 approval                                                        |
 | Code written  | P1 backend and frontend foundations; Phase 2 workflow; P3-1 proposal<br>service and P3-2 approval validation/resume                    |
 | Repository    | P1-6 through P1-17, P2-1, P2-11, P2-12b, P2-16 and P3-1<br>owner-marked Done                                               |
-| Current focus | P3-5b and P3-6b (REVIEW; owner review pending)                                     |
+| Current focus | P3-7 (REVIEW; audit service and redacted run-events endpoint)                                      |
 | Blocked on    | None                                                                   |
 
 ## 3. What is finished so far
@@ -437,3 +437,19 @@ Focused tests passed (83). The first full-suite run exposed a concurrent reconci
 ## P3-5b audit lock ordering (2026-11-21)
 
 Before either refund execution or reconciliation inserts an audit event, it locks rows in this order: Order, Ticket, Run, Proposal, RefundOperation. The Run lock is acquired before the audit row's foreign key can request a lock on `workflow_runs`. The deadlock retry remains a fallback only. The concurrency test passed 20 consecutive runs; the full guarded backend suite passed twice with 1005 tests each.
+
+### P3-5b deterministic lock-order follow-up (2026-11-22)
+
+Added `test_each_audit_write_path_locks_rows_in_the_required_order`, which observes actual repository `FOR UPDATE` calls for refund execution, reconciliation and escalation and asserts the five-row sequence for each. Escalation uses the shared lock helper and rechecks its marker after locking. Full guarded backend suite passed twice (1006 each, 3 existing SQLAlchemy deprecation warnings); Ruff, strict mypy (173 files), all four import contracts and diff-check passed. Commit `4728cae`; P3-5c is REVIEW. P3-7 has not started.
+
+## P3-7 audit timeline (2026-11-22)
+
+Audit events are written through `services/audit_service.py`; repository code only queries. The service allows a small, event-specific set of scalar payload fields, so customer text, tool results, secrets, tokens and provider bodies are never stored. Older rows are filtered with the same allowlist when read. Known event types receive labels from code; an unknown legacy event gets the generic label `Activity recorded` and an empty payload.
+
+The run-events endpoint returns a `total`, defaults to 100 rows, caps pages at 500, starts at offset 0, and orders by event time then id. Customer queries include the run's ticket ownership filter. Reviewer queries require the ticket to be currently queue-visible. An audit writer with full context acquires locks as Order, Ticket, Run, Proposal, RefundOperation; a run without an available ticket context takes only the Run lock. The audit row is inserted in the same database transaction as the state change it describes. The append-only migration adds an update/delete trigger and does not rewrite old rows; the migration test verifies a prior-revision row survives and that downgrade removes the trigger. Tests reset the guarded schema through the migration fixture rather than deleting audit rows.
+
+New audit writers use this ordering: approval decision, proposal save, classification, and tool completion. The workflow nodes call the service through workflow composition; agent modules do not import services. Prompt version is recorded on classification events where available.
+
+W5: The payload allowlist prevents sensitive text from entering the timeline; removing it could expose customer or provider data. The owner filter is part of the database query, and reviewers are checked against the current queue; removing those checks could reveal another customer's events or out-of-queue records. The trigger rejects updates and deletes; removing it would allow historical audit entries to be silently rewritten.
+
+Verification: from `backend`, `..\\.venv\\Scripts\\python.exe -m pytest tests -q --basetemp=.pytest-tmp` passed 1017 tests with 3 existing evidence-query deprecation warnings; Ruff passed; strict mypy reported no issues in 178 source files; all 4 import-linter contracts passed. From `frontend`, `npm run typecheck` passed. The OpenAPI snapshot was regenerated with the backend script, and frontend types with `npm run gen:api`. P3-7 is REVIEW, not DONE.
