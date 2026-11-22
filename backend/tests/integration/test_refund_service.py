@@ -39,6 +39,7 @@ from app.domain.enums import (
     RunStatus,
     TicketStatus,
 )
+from app.domain.state_machines import RESERVED_REFUND_STATUSES
 from app.services.eligibility import evaluate_eligibility
 from app.services.eligibility_loader import LoadedEligibilityInput, load_eligibility_input
 from app.services.policy_params import select_primary_policy
@@ -1355,12 +1356,21 @@ def test_same_order_concurrent_reservations_never_exceed_paid_amount(
 
     def check_one_reservation_before_call(_key: str, _amount: int) -> None:
         with Session(refund_database.engine) as session:
+            order = session.get(Order, order_id)
+            assert order is not None
             operations = tuple(
                 session.scalars(
                     select(RefundOperation).where(RefundOperation.order_id == order_id)
                 )
             )
         assert len(operations) == 1
+        counted = tuple(
+            operation
+            for operation in operations
+            if RefundOperationStatus(operation.status) in RESERVED_REFUND_STATUSES
+            or RefundOperationStatus(operation.status) is RefundOperationStatus.SUCCEEDED
+        )
+        assert sum(operation.amount_minor for operation in counted) <= order.paid_amount_minor
         reservation_at_dispatch.append(RefundOperationStatus(operations[0].status))
 
     provider.before_call = check_one_reservation_before_call
@@ -1389,7 +1399,72 @@ def test_same_order_concurrent_reservations_never_exceed_paid_amount(
     assert 150000 + 150000 > order.paid_amount_minor
     assert len(operations) == 1
     assert operations[0].proposal_id in {first_proposal, second_proposal}
-    assert sum(operation.amount_minor for operation in operations) <= order.paid_amount_minor
+    reserved_and_succeeded = tuple(
+        operation
+        for operation in operations
+        if RefundOperationStatus(operation.status) in RESERVED_REFUND_STATUSES
+        or RefundOperationStatus(operation.status) is RefundOperationStatus.SUCCEEDED
+    )
+    assert sum(operation.amount_minor for operation in reserved_and_succeeded) <= (
+        order.paid_amount_minor
+    )
+
+
+def test_active_refund_return_unique_index_rejects_second_operation(
+    refund_database: MigrationControl,
+) -> None:
+    from sqlalchemy.exc import IntegrityError
+
+    first_approval, first_proposal, _run, first_ticket, first_return = _approved_case(
+        refund_database.engine
+    )
+    second_approval, second_proposal, _run, second_ticket, second_return = _approved_case(
+        refund_database.engine
+    )
+    assert first_approval != second_approval
+    assert first_proposal != second_proposal
+    assert first_return == second_return
+    _insert_operation(
+        refund_database.engine,
+        first_proposal,
+        first_ticket,
+        RefundOperationStatus.RESERVED,
+    )
+
+    with Session(refund_database.engine) as session:
+        ticket = session.get(Ticket, second_ticket)
+        proposal = session.get(ActionProposal, second_proposal)
+        assert ticket is not None and proposal is not None
+        order = session.get(Order, ticket.order_id)
+        assert order is not None
+        session.add(
+            RefundOperation(
+                order_id=order.id,
+                return_id=second_return,
+                proposal_id=proposal.id,
+                amount_minor=proposal.amount_minor,
+                currency=proposal.currency,
+                idempotency_key=f"proposal:{proposal.id}",
+                status=RefundOperationStatus.RESERVED.value,
+                created_at=NOW,
+                updated_at=NOW,
+            )
+        )
+        with pytest.raises(IntegrityError) as error:
+            session.flush()
+        diagnostic = getattr(error.value.orig, "diag", None)
+        assert diagnostic is not None
+        assert diagnostic.constraint_name == "uq_refund_operations_active_return"
+        session.rollback()
+
+    with Session(refund_database.engine) as session:
+        operations = tuple(
+            session.scalars(
+                select(RefundOperation).where(RefundOperation.return_id == first_return)
+            )
+        )
+    assert len(operations) == 1
+    assert operations[0].proposal_id == first_proposal
 
 
 @pytest.mark.parametrize("race_number", range(1, 21))
