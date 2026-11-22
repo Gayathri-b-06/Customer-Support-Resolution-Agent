@@ -895,3 +895,10 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: the initial workspace process lacked write permission for repository metadata.
 - Fix: confirmed no lock file remained, then staged the authorized file with repository write access.
 - Avoid next time: check repository metadata permissions before staging or committing.
+
+### 2026-11-22 - P3-10 Git staging permission
+
+- What went wrong: Git could not create `.git/index.lock` on the first staging attempt.
+- Cause: the workspace process lacked write permission for repository metadata.
+- Fix: confirmed no lock file remained, then staged only the authorized test files with repository write access.
+- Avoid next time: verify repository metadata permissions before staging.
