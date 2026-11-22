@@ -860,3 +860,10 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: both processes used the same guarded test database while their module fixtures migrated it.
 - Fix: reran the database-backed test modules sequentially; the full guarded suite then passed.
 - Avoid next time: never run PostgreSQL integration suites in parallel against the shared guarded database.
+
+### 2026-11-22 - P3-7 workflow integration timing assumption
+
+- What went wrong: the order-status workflow test expected the POST response to contain a completed run and resolved ticket immediately.
+- Cause: the API may return the current `running` status when its configured wait limit expires; ticket creation does not wait without a limit.
+- Fix: the test now polls the run endpoint within a bounded deadline and checks final ticket detail; application behavior is unchanged.
+- Avoid next time: assert the durable final state separately from the immediate response when the runner is allowed to return early.
