@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_app_settings, get_db_session
 from app.config import Settings
 from app.main import create_app
+from app.services import audit_service
 from scripts.seed_data import seed_data
 from tests.integration.conftest import MigrationControl
 
@@ -128,6 +129,44 @@ def test_owner_gets_stable_paginated_timeline_and_unknown_legacy_label(
     )
     assert legacy["payload"] == {}
     assert "legacy_private_text" not in str(first.content + second.content)
+
+
+def test_audit_writer_drops_customer_text_prompt_tool_result_and_unknown_fields(
+    audit_api_context: tuple[MigrationControl, UUID, UUID],
+) -> None:
+    control, run_id, _ticket_id = audit_api_context
+    customer_text = "Synthetic customer text must not be stored."
+    prompt_text = "Synthetic prompt must not be stored."
+    tool_result = {"order_id": "ORD-SYNTHETIC-SECRET"}
+    with Session(control.engine) as session:
+        with session.begin():
+            event = audit_service.add_event(
+                session,
+                run_id=run_id,
+                event_type="classification_completed",
+                actor="workflow",
+                payload={
+                    "category": "refund_request",
+                    "customer_text": customer_text,
+                    "prompt": prompt_text,
+                    "tool_result": tool_result,
+                    "unrecognized_field": "Synthetic unknown field.",
+                },
+                created_at=NOW,
+            )
+            event_id = event.id
+
+    with control.engine.connect() as connection:
+        raw_payload = connection.execute(
+            text("SELECT redacted_payload FROM app.audit_events WHERE id = :event_id"),
+            {"event_id": event_id},
+        ).scalar_one()
+    assert raw_payload == {"category": "refund_request"}
+    raw_text = str(raw_payload)
+    assert customer_text not in raw_text
+    assert prompt_text not in raw_text
+    assert "ORD-SYNTHETIC-SECRET" not in raw_text
+    assert "unrecognized_field" not in raw_text
 
 
 def test_foreign_and_missing_run_events_have_identical_not_found_response(

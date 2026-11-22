@@ -17,13 +17,17 @@ from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.deps import get_app_settings, get_clock, get_db_session
+from app.clients.models import TrackingResult
 from app.config import Settings
-from app.db.models.models import Approval, Customer, Order, Ticket, User, WorkflowRun
+from app.db.models.models import Approval, Customer, Order, OrderItem, Ticket, User, WorkflowRun
 from app.domain.clock import FixedClock
 from app.domain.enums import EligibilityOutcome, RunStatus, TicketStatus
+from app.domain.status_messages import order_status_answer_message
 from app.main import create_app
-from app.services import run_service
+from app.services import message_service, run_service, ticket_service
+from app.services.chat_card_service import build_order_card
 from app.services.ownership import NotFoundError
+from app.tools.results import OrderData, OrderItemData
 from app.workflows.checkpointer import open_postgres_checkpointer
 from app.workflows.graph import WorkflowHandler
 from app.workflows.runner import (
@@ -67,6 +71,71 @@ class SequenceExecutor:
             self.calls.append(state)
             result = self.results.pop(0)
         return result
+
+
+class ImmediateOrderStatusExecutor:
+    """Complete a synthetic order answer synchronously through trusted services."""
+
+    def __init__(self, engine: Engine) -> None:
+        self.engine = engine
+
+    def invoke(self, state: WorkflowState | Command[object], *, run_id: str) -> WorkflowState:
+        assert isinstance(state, dict)
+        ticket_id = UUID(state["ticket_id"])
+        order_id = UUID(state["order_id"])
+        with Session(self.engine) as session:
+            order = session.get(Order, order_id)
+            assert order is not None
+            items = tuple(
+                OrderItemData(
+                    product_name=item.product_name,
+                    quantity=item.quantity,
+                    paid_amount_minor=item.paid_amount_minor,
+                )
+                for item in session.scalars(
+                    select(OrderItem).where(OrderItem.order_id == order.id)
+                )
+            )
+            order_data = OrderData(
+                display_id=order.display_id,
+                order_status=order.status,
+                shipment_status=order.shipment_status,
+                carrier="Synthetic Carrier",
+                tracking_reference="SYNTHETIC-TRACKING",
+                estimated_delivery=order.estimated_delivery,
+                currency="INR",
+                paid_amount_minor=order.paid_amount_minor,
+                items=items,
+            )
+        tracking = TrackingResult(
+            order_reference=order_data.display_id,
+            status="delivered",
+            carrier="Synthetic Carrier",
+            tracking_reference="SYNTHETIC-TRACKING",
+        )
+        status_text = order_status_answer_message(order_data.order_status, tracking.status)
+        card = build_order_card(
+            order_data,
+            ticket_status=TicketStatus.RESOLVED,
+            status_detail=status_text,
+            tracking=tracking,
+        )
+        with Session(self.engine) as session:
+            message_service.add_agent_card_message(
+                session, ticket_id, card, f"{run_id}:order-status", CLOCK
+            )
+        with Session(self.engine) as session, session.begin():
+            ticket = session.get(Ticket, ticket_id)
+            assert ticket is not None
+            ticket_service.change_ticket_status(
+                session,
+                ticket.id,
+                TicketStatus.INVESTIGATING,
+                TicketStatus.RESOLVED,
+                NOW,
+                verified_answer_delivered=True,
+            )
+        return {"run_status": RunStatus.COMPLETED.value}
 
 
 class BlockingExecutor:
@@ -450,6 +519,38 @@ def test_recovery_skips_customer_and_approval_waits(
     try:
         assert runner.recover_unfinished() == 0
         assert executor.calls == []
+    finally:
+        runner.close()
+
+
+def test_fast_completed_order_status_run_is_included_in_ticket_create_response(
+    prepared_test_database: MigrationControl,
+) -> None:
+    engine = prepared_test_database.engine
+    runner = _runner(engine, ImmediateOrderStatusExecutor(engine), timeout=5)
+    try:
+        with _http_client(engine, runner) as client:
+            login = client.post(
+                "/auth/login",
+                json={
+                    "email": "ananya.customer@example.test",
+                    "password": "FakeCustomerOne!2026",
+                },
+            )
+            assert login.status_code == 200
+            created = client.post(
+                "/tickets",
+                json={
+                    "category": "order_status",
+                    "order_id": "ORD102",
+                    "message": "Where is my synthetic order?",
+                },
+            )
+        assert created.status_code == 201
+        body = created.json()
+        assert body["run_status"] == RunStatus.COMPLETED.value
+        assert body["status"] == TicketStatus.RESOLVED.value
+        assert body["status_text"] == order_status_answer_message("delivered", "delivered")
     finally:
         runner.close()
 
