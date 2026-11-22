@@ -867,3 +867,24 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: the API may return the current `running` status when its configured wait limit expires; ticket creation does not wait without a limit.
 - Fix: the test now polls the run endpoint within a bounded deadline and checks final ticket detail; application behavior is unchanged.
 - Avoid next time: assert the durable final state separately from the immediate response when the runner is allowed to return early.
+
+### 2026-11-22 - P3-9 initial test harness failures
+
+- What went wrong: the first focused run had failures before asserting refund behavior.
+- Cause: TestClient defaulted to a non-loopback identity rejected by the mock admin guard; two helpers passed the fixture wrapper instead of its engine and returned detached ORM rows.
+- Fix: configured the mock test client as loopback, passed the guarded engine, and returned plain status values.
+- Avoid next time: honor mock route guards in in-process tests and keep database helper outputs detached-safe.
+
+### 2026-11-22 - P3-9 command working-directory mismatch
+
+- What went wrong: a root-folder verification command could not find the Python executable.
+- Cause: it used the backend-relative `..\.venv` path while already at the project root.
+- Fix: reran with the root-relative `.\.venv\Scripts\python.exe`; the full suite passed.
+- Avoid next time: choose the virtual-environment path from the command's working directory.
+
+### 2026-11-22 - P3-9 mock import path assumption
+
+- What went wrong: importing the mock package from the backend working directory failed.
+- Cause: the project root was not on `sys.path` in that test context.
+- Fix: the test-only fixture adds the resolved project root before importing the mock app.
+- Avoid next time: resolve test-only sibling packages from `__file__`, not the current directory.
