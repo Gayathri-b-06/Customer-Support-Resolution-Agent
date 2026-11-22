@@ -1092,6 +1092,118 @@ def test_two_simultaneous_recoveries_record_one_refund_transition(
     assert provider.create_calls == []
 
 
+def test_each_audit_write_path_locks_rows_in_the_required_order(
+    refund_database: MigrationControl,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.db.repositories import approval_repository
+    from app.services import refund_service
+
+    lock_orders: list[tuple[str, ...]] = []
+    active_lock_order: list[str] | None = None
+    real_lock_context = refund_service._lock_audit_write_context
+    real_get_order = approval_repository.get_order
+    real_get_ticket = approval_repository.get_ticket
+    real_get_run = approval_repository.get_run
+    real_get_proposal = approval_repository.get_proposal
+    real_get_operation = refund_repository.for_id
+
+    def record_lock_context(
+        session: Session, operation_id: UUID
+    ) -> tuple[WorkflowRun, Ticket, ActionProposal, RefundOperation] | None:
+        nonlocal active_lock_order
+        active_lock_order = []
+        try:
+            return real_lock_context(session, operation_id)
+        finally:
+            assert active_lock_order is not None
+            lock_orders.append(tuple(active_lock_order))
+            active_lock_order = None
+
+    def get_order(
+        session: Session, order_id: UUID, *, for_update: bool = False
+    ) -> Order | None:
+        if active_lock_order is not None and for_update:
+            active_lock_order.append("Order")
+        return real_get_order(session, order_id, for_update=for_update)
+
+    def get_ticket(
+        session: Session, ticket_id: UUID, *, for_update: bool = False
+    ) -> Ticket | None:
+        if active_lock_order is not None and for_update:
+            active_lock_order.append("Ticket")
+        return real_get_ticket(session, ticket_id, for_update=for_update)
+
+    def get_run(
+        session: Session, run_id: UUID, *, for_update: bool = False
+    ) -> WorkflowRun | None:
+        if active_lock_order is not None and for_update:
+            active_lock_order.append("Run")
+        return real_get_run(session, run_id, for_update=for_update)
+
+    def get_proposal(
+        session: Session, proposal_id: UUID, *, for_update: bool = False
+    ) -> ActionProposal | None:
+        if active_lock_order is not None and for_update:
+            active_lock_order.append("Proposal")
+        return real_get_proposal(session, proposal_id, for_update=for_update)
+
+    def get_operation(
+        session: Session, operation_id: UUID, *, for_update: bool = False
+    ) -> RefundOperation | None:
+        if active_lock_order is not None and for_update:
+            active_lock_order.append("RefundOperation")
+        return real_get_operation(session, operation_id, for_update=for_update)
+
+    monkeypatch.setattr(refund_service, "_lock_audit_write_context", record_lock_context)
+    monkeypatch.setattr(approval_repository, "get_order", get_order)
+    monkeypatch.setattr(approval_repository, "get_ticket", get_ticket)
+    monkeypatch.setattr(approval_repository, "get_run", get_run)
+    monkeypatch.setattr(approval_repository, "get_proposal", get_proposal)
+    monkeypatch.setattr(refund_repository, "for_id", get_operation)
+
+    def clear_test_operation() -> None:
+        with Session(refund_database.engine) as session, session.begin():
+            session.query(RefundOperation).delete()
+
+    execution_approval, _proposal_id, _run_id, _ticket_id, _return_id = _approved_case(
+        refund_database.engine
+    )
+    with Session(refund_database.engine) as session:
+        refund_service.execute_approved_refund(session, execution_approval, PaymentStub(), CLOCK)
+    clear_test_operation()
+
+    _approval, reconcile_proposal, _run_id, reconcile_ticket, _return_id = _approved_case(
+        refund_database.engine
+    )
+    reconcile_operation = _insert_operation(
+        refund_database.engine,
+        reconcile_proposal,
+        reconcile_ticket,
+        RefundOperationStatus.PENDING_RECONCILIATION,
+    )
+    with Session(refund_database.engine) as session:
+        refund_service.reconcile_refund_operation(
+            session, reconcile_operation, LookupStub(_result(RefundStatus.CONFIRMED)), CLOCK
+        )
+    clear_test_operation()
+
+    _approval, escalate_proposal, _run_id, escalate_ticket, _return_id = _approved_case(
+        refund_database.engine
+    )
+    escalate_operation = _insert_operation(
+        refund_database.engine,
+        escalate_proposal,
+        escalate_ticket,
+        RefundOperationStatus.PENDING_RECONCILIATION,
+    )
+    with Session(refund_database.engine) as session:
+        refund_service._escalate_reconciliation_ticket(session, escalate_operation, CLOCK)
+
+    expected = ("Order", "Ticket", "Run", "Proposal", "RefundOperation")
+    assert lock_orders == [expected, expected, expected]
+
+
 def test_two_simultaneous_executions_create_one_operation_and_one_provider_call(
     refund_database: MigrationControl,
 ) -> None:

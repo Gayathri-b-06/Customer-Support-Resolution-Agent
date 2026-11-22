@@ -765,33 +765,20 @@ def _escalate_reconciliation_ticket(
         context = refund_repository.policy_context_for_operation(session, operation_id)
         if context is None:
             return False, False
-        operation_candidate, proposal_candidate, run_candidate, ticket_candidate = context
+        operation_candidate, _proposal_candidate, _run_candidate, _ticket_candidate = context
         if operation_candidate.reconciliation_escalated_at is not None:
             return True, False
-        order = approval_repository.get_order(
-            session, operation_candidate.order_id, for_update=True
-        )
-        ticket = approval_repository.get_ticket(
-            session, ticket_candidate.id, for_update=True
-        )
-        run = approval_repository.get_run(session, run_candidate.id, for_update=True)
-        proposal = approval_repository.get_proposal(
-            session, proposal_candidate.id, for_update=True
-        )
-        operation = refund_repository.for_id(session, operation_id, for_update=True)
-        if (
-            order is None
-            or ticket is None
-            or run is None
-            or proposal is None
-            or operation is None
-            or RefundOperationStatus(operation.status)
-            not in {
-                RefundOperationStatus.PROCESSING,
-                RefundOperationStatus.UNKNOWN,
-                RefundOperationStatus.PENDING_RECONCILIATION,
-            }
-        ):
+        audit_context = _lock_audit_write_context(session, operation_id)
+        if audit_context is None:
+            return False, False
+        _run, ticket, _proposal, operation = audit_context
+        if operation.reconciliation_escalated_at is not None:
+            return True, False
+        if RefundOperationStatus(operation.status) not in {
+            RefundOperationStatus.PROCESSING,
+            RefundOperationStatus.UNKNOWN,
+            RefundOperationStatus.PENDING_RECONCILIATION,
+        }:
             return False, False
         operation.reconciliation_escalated_at = now
         current_ticket = TicketStatus(ticket.status)
