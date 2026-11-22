@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 from langgraph.types import Command
 from pydantic import SecretStr
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.agents.schemas import ProposalAction
@@ -529,9 +529,14 @@ def test_reviewer_queue_tabs_follow_approval_and_provider_state(
         completed_item = next(item for item in completed["items"] if item["id"] == str(approval_id))
         assert completed_item["refund_status"] == "succeeded"
 
-        rejected_approval_id, rejected_proposal_id, *_ = _create_pending_approval(
-            reviewer_database.engine
-        )
+        (
+            rejected_approval_id,
+            rejected_proposal_id,
+            rejected_ticket_id,
+            rejected_run_id,
+            _rejected_owner_id,
+            _rejected_return_id,
+        ) = _create_pending_approval(reviewer_database.engine)
         rejected = client.post(
             f"/approvals/{rejected_approval_id}/decision",
             json={"decision": "reject", "reason": "The cited evidence does not support this."},
@@ -549,8 +554,165 @@ def test_reviewer_queue_tabs_follow_approval_and_provider_state(
         )
         with Session(reviewer_database.engine) as session:
             rejected_proposal = session.get(ActionProposal, rejected_proposal_id)
-            assert rejected_proposal is not None
+            rejected_approval = session.get(Approval, rejected_approval_id)
+            rejected_ticket = session.get(Ticket, rejected_ticket_id)
+            rejected_run = session.get(WorkflowRun, rejected_run_id)
+            refund_count = session.scalar(
+                select(func.count())
+                .select_from(RefundOperation)
+                .where(RefundOperation.proposal_id == rejected_proposal_id)
+            )
+            assert (
+                rejected_proposal is not None
+                and rejected_approval is not None
+                and rejected_ticket is not None
+                and rejected_run is not None
+            )
             assert rejected_item["amount_minor"] == rejected_proposal.amount_minor
+            assert rejected_approval.reason == "The cited evidence does not support this."
+            assert rejected_ticket.status == TicketStatus.NOT_APPROVED.value
+            assert rejected_run.status == RunStatus.COMPLETED.value
+            assert refund_count == 0
+
+        rejected_ticket_display_id = _ticket_display_id(
+            reviewer_database.engine, rejected_ticket_id
+        )
+
+    with _client(reviewer_database.engine) as customer_client:
+        _login(customer_client, Role.CUSTOMER)
+        customer_ticket = customer_client.get(f"/tickets/{rejected_ticket_display_id}")
+    assert customer_ticket.status_code == 200
+    assert customer_ticket.json()["status_text"] == (
+        "Your refund request was not approved. "
+        "The cited evidence does not support this."
+    )
+    assert isinstance(customer_ticket.json()["status_text"], str)
+
+
+@pytest.mark.parametrize(
+    ("reason", "expected_code"),
+    [
+        ("", "APPROVAL_REASON_REQUIRED"),
+        ("   ", "APPROVAL_REASON_REQUIRED"),
+        ("x" * 4001, "INVALID_REQUEST"),
+    ],
+)
+def test_invalid_rejection_reason_changes_nothing(
+    reviewer_database: MigrationControl,
+    reason: str,
+    expected_code: str,
+) -> None:
+    (
+        approval_id,
+        proposal_id,
+        ticket_id,
+        run_id,
+        _owner_id,
+        _return_id,
+    ) = _create_pending_approval(reviewer_database.engine)
+    with _client(reviewer_database.engine) as client:
+        _login(client, Role.REVIEWER)
+        response = client.post(
+            f"/approvals/{approval_id}/decision",
+            json={"decision": "reject", "reason": reason},
+        )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == expected_code
+
+    with Session(reviewer_database.engine) as session:
+        approval = session.get(Approval, approval_id)
+        proposal = session.get(ActionProposal, proposal_id)
+        ticket = session.get(Ticket, ticket_id)
+        run = session.get(WorkflowRun, run_id)
+        refund_count = session.scalar(
+            select(func.count())
+            .select_from(RefundOperation)
+            .where(RefundOperation.proposal_id == proposal_id)
+        )
+    assert approval is not None and approval.status == ApprovalStatus.PENDING.value
+    assert approval.reason is None and approval.decision is None and approval.decided_at is None
+    assert proposal is not None and proposal.status == ApprovalStatus.PENDING.value
+    assert ticket is not None and ticket.status == TicketStatus.AWAITING_REVIEW.value
+    assert run is not None and run.status == RunStatus.WAITING_FOR_APPROVAL.value
+    assert refund_count == 0
+
+
+def test_reject_replay_is_already_decided_without_second_status_change(
+    reviewer_database: MigrationControl,
+) -> None:
+    approval_id, proposal_id, ticket_id, run_id, _owner_id, _return_id = (
+        _create_pending_approval(reviewer_database.engine)
+    )
+    request_body = {"decision": "reject", "reason": "The evidence is insufficient."}
+    with _client(reviewer_database.engine) as client:
+        _login(client, Role.REVIEWER)
+        first = client.post(f"/approvals/{approval_id}/decision", json=request_body)
+        assert first.status_code == 200
+        second = client.post(f"/approvals/{approval_id}/decision", json=request_body)
+    assert second.status_code == 409
+    assert second.json()["error"]["code"] == "APPROVAL_ALREADY_DECIDED"
+    with Session(reviewer_database.engine) as session:
+        approval = session.get(Approval, approval_id)
+        proposal = session.get(ActionProposal, proposal_id)
+        ticket = session.get(Ticket, ticket_id)
+        run = session.get(WorkflowRun, run_id)
+        refunds = tuple(
+            session.scalars(
+                select(RefundOperation).where(RefundOperation.proposal_id == proposal_id)
+            )
+        )
+    assert approval is not None
+    assert approval.status == ApprovalStatus.REJECTED.value
+    assert approval.reason == "The evidence is insufficient."
+    assert proposal is not None and proposal.status == ApprovalStatus.REJECTED.value
+    assert ticket is not None and ticket.status == TicketStatus.NOT_APPROVED.value
+    assert run is not None and run.status == RunStatus.COMPLETED.value
+    assert refunds == ()
+
+
+def test_reject_expired_approval_returns_expired_then_replay_is_already_decided(
+    reviewer_database: MigrationControl,
+) -> None:
+    approval_id, proposal_id, ticket_id, run_id, _owner_id, _return_id = (
+        _create_pending_approval(reviewer_database.engine)
+    )
+    with Session(reviewer_database.engine) as session, session.begin():
+        approval = session.get(Approval, approval_id)
+        assert approval is not None
+        approval.expires_at = NOW
+
+    request_body = {"decision": "reject", "reason": "No longer current."}
+    with _client(reviewer_database.engine) as client:
+        _login(client, Role.REVIEWER)
+        first = client.post(f"/approvals/{approval_id}/decision", json=request_body)
+        second = client.post(f"/approvals/{approval_id}/decision", json=request_body)
+    assert first.status_code == 409
+    assert first.json()["error"]["code"] == "APPROVAL_EXPIRED"
+    assert second.status_code == 409
+    assert second.json()["error"]["code"] == "APPROVAL_ALREADY_DECIDED"
+
+    with Session(reviewer_database.engine) as session:
+        old_approval = session.get(Approval, approval_id)
+        approvals = tuple(
+            session.scalars(
+                select(Approval).where(Approval.proposal_id == proposal_id)
+            )
+        )
+        proposal = session.get(ActionProposal, proposal_id)
+        ticket = session.get(Ticket, ticket_id)
+        run = session.get(WorkflowRun, run_id)
+        refunds = tuple(
+            session.scalars(
+                select(RefundOperation).where(RefundOperation.proposal_id == proposal_id)
+            )
+        )
+    assert old_approval is not None and old_approval.status == ApprovalStatus.EXPIRED.value
+    assert sum(row.status == ApprovalStatus.PENDING.value for row in approvals) == 1
+    assert len(approvals) == 2
+    assert proposal is not None and proposal.status == ApprovalStatus.PENDING.value
+    assert ticket is not None and ticket.status == TicketStatus.AWAITING_REVIEW.value
+    assert run is not None and run.status == RunStatus.WAITING_FOR_APPROVAL.value
+    assert refunds == ()
 
 
 def test_reviewer_queue_flags_expired_reconciling_and_failed_states(
@@ -656,6 +818,22 @@ def test_escalation_detail_and_handled_note_are_reviewer_only(
 ) -> None:
     ticket_display_id, ticket_id = _create_escalation(reviewer_database.engine)
     secret_note = "Reviewer-only synthetic note"
+    with Session(reviewer_database.engine) as session:
+        run = session.scalar(select(WorkflowRun).where(WorkflowRun.ticket_id == ticket_id))
+        assert run is not None
+        run_id = run.id
+        proposal_count_before = session.scalar(
+            select(func.count())
+            .select_from(ActionProposal)
+            .where(ActionProposal.run_id == run_id)
+        )
+        refund_count_before = session.scalar(
+            select(func.count())
+            .select_from(RefundOperation)
+            .join(ActionProposal, RefundOperation.proposal_id == ActionProposal.id)
+            .where(ActionProposal.run_id == run_id)
+        )
+    assert proposal_count_before == refund_count_before == 0
     with _client(reviewer_database.engine) as reviewer_client:
         _login(reviewer_client, Role.REVIEWER)
         pending = reviewer_client.get("/approvals", params={"tab": "pending"}).json()
@@ -682,6 +860,11 @@ def test_escalation_detail_and_handled_note_are_reviewer_only(
         )
         assert duplicate_handled.status_code == 201
         assert duplicate_handled.json()["id"] == handled.json()["id"]
+        escalation_decision = reviewer_client.post(
+            f"/approvals/{ticket_id}/decision",
+            json={"decision": "reject", "reason": "Escalations are not approvals."},
+        )
+        assert escalation_decision.status_code == 404
         detail_after = reviewer_client.get(f"/tickets/{ticket_display_id}/review").json()
         assert any(row["body"] == secret_note for row in detail_after["notes"])
         remaining_pending = reviewer_client.get("/approvals", params={"tab": "pending"}).json()
@@ -700,11 +883,30 @@ def test_escalation_detail_and_handled_note_are_reviewer_only(
         _login(customer_client, Role.CUSTOMER)
         ticket_response = customer_client.get(f"/tickets/{ticket_display_id}")
         messages_response = customer_client.get(f"/tickets/{ticket_display_id}/messages")
+        timeline_response = customer_client.get(f"/runs/{run_id}/events")
         assert ticket_response.status_code == 200
         assert messages_response.status_code == 200
+        assert timeline_response.status_code == 200
         assert secret_note not in ticket_response.text
         assert secret_note not in messages_response.text
+        assert secret_note not in timeline_response.text
         assert "Handled in review." not in messages_response.text
+        assert "Handled in review." not in timeline_response.text
+
+    with Session(reviewer_database.engine) as session:
+        proposal_count_after = session.scalar(
+            select(func.count())
+            .select_from(ActionProposal)
+            .where(ActionProposal.run_id == run_id)
+        )
+        refund_count_after = session.scalar(
+            select(func.count())
+            .select_from(RefundOperation)
+            .join(ActionProposal, RefundOperation.proposal_id == ActionProposal.id)
+            .where(ActionProposal.run_id == run_id)
+        )
+    assert proposal_count_after == proposal_count_before == 0
+    assert refund_count_after == refund_count_before == 0
 
 
 def test_reviewer_role_guards_and_identical_404_for_missing_or_unavailable_records(

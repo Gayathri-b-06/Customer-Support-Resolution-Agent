@@ -255,6 +255,7 @@ def test_rejection_requires_reason_and_customer_sees_saved_reason(
         run = session.get(WorkflowRun, run_id)
         refund_count = session.scalar(select(func.count()).select_from(RefundOperation))
     assert approval is not None and approval.status == ApprovalStatus.REJECTED.value
+    assert approval.reason == "The submitted details do not support this request."
     assert proposal is not None and proposal.status == ApprovalStatus.REJECTED.value
     assert run is not None and run.status == RunStatus.COMPLETED.value
     assert refund_count == 0
@@ -310,7 +311,10 @@ def test_expired_approval_is_reissued_once_and_keeps_ticket_waiting(
                 Approval.status == ApprovalStatus.PENDING.value,
             )
         )
+        ticket_after_replay = session.get(Ticket, ticket_id)
     assert pending_count == 1
+    assert ticket_after_replay is not None
+    assert ticket_after_replay.status == TicketStatus.AWAITING_REVIEW.value
 
 
 def test_startup_expiry_reissues_one_pending_approval_and_is_replay_safe(
