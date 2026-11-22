@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Generator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
-from threading import Event, Lock
+from threading import Barrier, Event, Lock
 from uuid import UUID, uuid4
 
 import pytest
@@ -21,6 +21,7 @@ from app.db.models.models import (
     Customer,
     Message,
     Order,
+    OrderItem,
     PolicyChunk,
     PolicyDocument,
     RefundOperation,
@@ -59,6 +60,7 @@ class PaymentStub:
         self.wait_on_call = False
         self.before_call: Callable[[str, int], None] | None = None
         self.calls: list[tuple[str, int]] = []
+        self.calls_lock = Lock()
 
     def create_refund(
         self,
@@ -68,7 +70,8 @@ class PaymentStub:
         amount_minor: int,
         currency: str,
     ) -> RefundResult:
-        self.calls.append((idempotency_key, amount_minor))
+        with self.calls_lock:
+            self.calls.append((idempotency_key, amount_minor))
         if self.before_call is not None:
             self.before_call(idempotency_key, amount_minor)
         self.started.set()
@@ -230,7 +233,12 @@ def _clear_execution_rows(refund_database: MigrationControl) -> Generator[None, 
         session.query(RefundOperation).delete()
 
 
-def _approved_case(engine: Engine) -> tuple[UUID, UUID, UUID, UUID, UUID]:
+def _approved_case(
+    engine: Engine,
+    *,
+    order_id: UUID | None = None,
+    amount_minor: int = 249900,
+) -> tuple[UUID, UUID, UUID, UUID, UUID]:
     run_id, ticket_id = uuid4(), uuid4()
     with Session(engine) as session, session.begin():
         owner = session.scalar(select(User).where(User.email == "ananya.customer@example.test"))
@@ -238,7 +246,11 @@ def _approved_case(engine: Engine) -> tuple[UUID, UUID, UUID, UUID, UUID]:
         customer = (
             session.scalar(select(Customer).where(Customer.user_id == owner.id)) if owner else None
         )
-        order = session.scalar(select(Order).where(Order.display_id == "ORD102"))
+        order = (
+            session.get(Order, order_id)
+            if order_id is not None
+            else session.scalar(select(Order).where(Order.display_id == "ORD102"))
+        )
         assert (
             owner is not None
             and reviewer is not None
@@ -294,7 +306,7 @@ def _approved_case(engine: Engine) -> tuple[UUID, UUID, UUID, UUID, UUID]:
         payload = {
             "order_id": str(order.id),
             "policy_version": policy.version,
-            "amount_minor": 249900,
+            "amount_minor": amount_minor,
             "currency": "INR",
             "action_type": "request_refund_approval",
             "reason": "Synthetic eligible case",
@@ -307,7 +319,7 @@ def _approved_case(engine: Engine) -> tuple[UUID, UUID, UUID, UUID, UUID]:
             status="approved",
             payload=payload,
             payload_hash=proposal_payload_hash(payload),
-            amount_minor=249900,
+            amount_minor=amount_minor,
             currency="INR",
             created_at=NOW,
             updated_at=NOW,
@@ -333,6 +345,89 @@ def _approved_case(engine: Engine) -> tuple[UUID, UUID, UUID, UUID, UUID]:
         )
         assert return_id is not None
     return approval_id, proposal_id, run_id, ticket_id, return_id
+
+
+def _synthetic_order(
+    engine: Engine,
+    *,
+    item_amount_minor: int,
+    paid_amount_minor: int = 249900,
+) -> UUID:
+    """Create a seeded-customer order with deterministic eligible return facts."""
+    with Session(engine) as session, session.begin():
+        template = session.scalar(select(Order).where(Order.display_id == "ORD102"))
+        assert template is not None
+        template_return = session.scalar(select(Return).where(Return.order_id == template.id))
+        assert template_return is not None
+        order = Order(
+            display_id=f"ORD-P38-{uuid4().hex}",
+            customer_id=template.customer_id,
+            status=template.status,
+            shipment_status=template.shipment_status,
+            currency=template.currency,
+            paid_amount_minor=paid_amount_minor,
+            purchased_at=template.purchased_at,
+            delivered_at=template.delivered_at,
+            estimated_delivery=template.estimated_delivery,
+            created_at=NOW,
+            updated_at=NOW,
+        )
+        session.add(order)
+        session.flush()
+        session.add(
+            OrderItem(
+                order_id=order.id,
+                product_name="Synthetic concurrency item",
+                quantity=1,
+                paid_amount_minor=item_amount_minor,
+                created_at=NOW,
+            )
+        )
+        session.add(
+            Return(
+                order_id=order.id,
+                status=template_return.status,
+                requested_at=template_return.requested_at,
+                received_at=template_return.received_at,
+                inspection_status=template_return.inspection_status,
+                created_at=NOW,
+                updated_at=NOW,
+            )
+        )
+        return order.id
+
+
+def _race_approved_refunds(
+    engine: Engine,
+    approval_ids: tuple[UUID, UUID],
+    provider: PaymentStub,
+) -> list[tuple[bool | None, Exception | None]]:
+    from app.services import refund_service
+
+    start = Barrier(2)
+    one_finished = Event()
+
+    def execute(approval_id: UUID) -> tuple[bool | None, Exception | None]:
+        try:
+            start.wait(timeout=10)
+            with Session(engine) as session:
+                result = refund_service.execute_approved_refund(
+                    session, approval_id, provider, CLOCK
+                )
+            return result.provider_called, None
+        except Exception as error:
+            return None, error
+        finally:
+            one_finished.set()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(execute, approval_id) for approval_id in approval_ids]
+        try:
+            assert provider.started.wait(timeout=10)
+            assert one_finished.wait(timeout=10)
+        finally:
+            provider.release.set()
+        return [future.result(timeout=10) for future in futures]
 
 
 def test_p34_execution_service_exists_and_uses_stable_operation_key(
@@ -1237,6 +1332,160 @@ def test_two_simultaneous_executions_create_one_operation_and_one_provider_call(
             )
         )
     assert len(operations) == 1
+
+
+@pytest.mark.parametrize("race_number", range(1, 21))
+def test_same_order_concurrent_reservations_never_exceed_paid_amount(
+    refund_database: MigrationControl,
+    race_number: int,
+) -> None:
+    del race_number
+    order_id = _synthetic_order(refund_database.engine, item_amount_minor=150000)
+    first_approval, first_proposal, _run, _ticket, first_return = _approved_case(
+        refund_database.engine, order_id=order_id, amount_minor=150000
+    )
+    second_approval, second_proposal, _run, _ticket, second_return = _approved_case(
+        refund_database.engine, order_id=order_id, amount_minor=150000
+    )
+    assert first_return == second_return
+
+    provider = PaymentStub()
+    provider.wait_on_call = True
+    reservation_at_dispatch: list[RefundOperationStatus] = []
+
+    def check_one_reservation_before_call(_key: str, _amount: int) -> None:
+        with Session(refund_database.engine) as session:
+            operations = tuple(
+                session.scalars(
+                    select(RefundOperation).where(RefundOperation.order_id == order_id)
+                )
+            )
+        assert len(operations) == 1
+        reservation_at_dispatch.append(RefundOperationStatus(operations[0].status))
+
+    provider.before_call = check_one_reservation_before_call
+    from app.services import approval_service
+
+    outcomes = _race_approved_refunds(
+        refund_database.engine, (first_approval, second_approval), provider
+    )
+    winners = [provider_called for provider_called, error in outcomes if error is None]
+    errors = [error for _provider_called, error in outcomes if error is not None]
+    assert winners == [True]
+    assert len(errors) == 1
+    assert isinstance(errors[0], approval_service.ApprovalFactsChangedError)
+    assert len(provider.calls) == 1
+    assert sum(amount for _key, amount in provider.calls) == 150000
+    assert reservation_at_dispatch == [RefundOperationStatus.SUBMITTED]
+
+    with Session(refund_database.engine) as session:
+        order = session.get(Order, order_id)
+        operations = tuple(
+            session.scalars(
+                select(RefundOperation).where(RefundOperation.order_id == order_id)
+            )
+        )
+    assert order is not None
+    assert 150000 + 150000 > order.paid_amount_minor
+    assert len(operations) == 1
+    assert operations[0].proposal_id in {first_proposal, second_proposal}
+    assert sum(operation.amount_minor for operation in operations) <= order.paid_amount_minor
+
+
+@pytest.mark.parametrize("race_number", range(1, 21))
+def test_same_return_race_has_one_typed_loser_and_no_loser_provider_call(
+    refund_database: MigrationControl,
+    race_number: int,
+) -> None:
+    del race_number
+    order_id = _synthetic_order(refund_database.engine, item_amount_minor=249900)
+    first_approval, first_proposal, _run, _ticket, first_return = _approved_case(
+        refund_database.engine, order_id=order_id
+    )
+    second_approval, second_proposal, _run, _ticket, second_return = _approved_case(
+        refund_database.engine, order_id=order_id
+    )
+    assert first_return == second_return
+
+    provider = PaymentStub()
+    provider.wait_on_call = True
+    reservation_at_dispatch: list[RefundOperationStatus] = []
+
+    def check_one_return_operation_before_call(_key: str, _amount: int) -> None:
+        with Session(refund_database.engine) as session:
+            operations = tuple(
+                session.scalars(
+                    select(RefundOperation).where(RefundOperation.return_id == first_return)
+                )
+            )
+        assert len(operations) == 1
+        reservation_at_dispatch.append(RefundOperationStatus(operations[0].status))
+
+    provider.before_call = check_one_return_operation_before_call
+    from app.services import approval_service
+
+    outcomes = _race_approved_refunds(
+        refund_database.engine, (first_approval, second_approval), provider
+    )
+    winners = [provider_called for provider_called, error in outcomes if error is None]
+    errors = [error for _provider_called, error in outcomes if error is not None]
+    assert winners == [True]
+    assert len(errors) == 1
+    assert isinstance(errors[0], approval_service.ApprovalFactsChangedError)
+    assert len(provider.calls) == 1
+    assert reservation_at_dispatch == [RefundOperationStatus.SUBMITTED]
+
+    with Session(refund_database.engine) as session:
+        operations = tuple(
+            session.scalars(
+                select(RefundOperation).where(RefundOperation.order_id == order_id)
+            )
+        )
+    assert len(operations) == 1
+    assert operations[0].proposal_id in {first_proposal, second_proposal}
+
+
+@pytest.mark.parametrize("race_number", range(1, 21))
+def test_different_orders_can_reach_provider_concurrently(
+    refund_database: MigrationControl,
+    race_number: int,
+) -> None:
+    del race_number
+    first_order_id = _synthetic_order(refund_database.engine, item_amount_minor=100000)
+    second_order_id = _synthetic_order(refund_database.engine, item_amount_minor=100000)
+    first_approval, _first_proposal, _run, _ticket, _return = _approved_case(
+        refund_database.engine, order_id=first_order_id, amount_minor=100000
+    )
+    second_approval, _second_proposal, _run, _ticket, _return = _approved_case(
+        refund_database.engine, order_id=second_order_id, amount_minor=100000
+    )
+
+    provider = PaymentStub()
+    provider_barrier = Barrier(2)
+
+    def wait_for_other_order(_key: str, _amount: int) -> None:
+        provider_barrier.wait(timeout=10)
+
+    provider.before_call = wait_for_other_order
+    outcomes = _race_approved_refunds(
+        refund_database.engine, (first_approval, second_approval), provider
+    )
+    assert len(outcomes) == 2
+    assert all(provider_called is True and error is None for provider_called, error in outcomes)
+    assert len(provider.calls) == 2
+    with Session(refund_database.engine) as session:
+        operations = tuple(
+            session.scalars(
+                select(RefundOperation).where(
+                    RefundOperation.order_id.in_((first_order_id, second_order_id))
+                )
+            )
+        )
+    assert len(operations) == 2
+    assert {operation.order_id for operation in operations} == {
+        first_order_id,
+        second_order_id,
+    }
 
 
 def test_stored_amount_is_sent_and_existing_refund_prevents_balance_overrun(
