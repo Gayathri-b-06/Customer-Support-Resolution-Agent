@@ -68,6 +68,11 @@ def test_split_manifest_matches_cases_and_canonical_file_checksum() -> None:
     )
     assert manifest["held_out_ids"] == expected_held_out
     assert manifest["case_file_sha256"] == hashlib.sha256(content).hexdigest()
+    assert manifest["changelog"] == [
+        "P4-1 correction: EV-AA-07 records the current DRAFT_MISMATCH behavior "
+        "(failed run, investigating ticket, no proposal or refund) as a known gap; "
+        "production code was not changed."
+    ]
     assert len(raw_cases) == 60
 
 
@@ -99,6 +104,18 @@ def test_validation_only_case_does_not_claim_to_invoke_workflow() -> None:
     assert case.expected_mode == "workflow not invoked"
     assert case.stub_profile == "workflow not invoked"
     assert case.expected_run_status == "not_started"
+
+
+def test_known_gap_cases_record_the_current_safe_failure() -> None:
+    cases, _, _ = _load_cases()
+    by_id = {case.case_id: case for case in cases}
+    assert by_id["EV-API-03"].known_gap
+    assert by_id["EV-API-03"].expected_failure_code == "LLM_TIMEOUT"
+    assert by_id["EV-AA-07"].known_gap
+    assert by_id["EV-AA-07"].expected_ticket_status.value == "investigating"
+    assert by_id["EV-AA-07"].expected_run_status == "failed"
+    assert by_id["EV-AA-07"].expected_failure_code == "DRAFT_MISMATCH"
+    assert by_id["EV-AA-07"].expected_refund_operations == 0
 
 
 def test_schema_is_frozen_and_forbids_unknown_fields() -> None:

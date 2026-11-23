@@ -1,5 +1,8 @@
 {
-  "case_file_sha256": "418510b0524a9cf11102785027ed6cff8e917f741ab368a6e75f3027850b1bd1",
+  "case_file_sha256": "b2f7bb2d1cbdb1009f2630592d71860b04e38033fe49e4343602effeee639bd5",
+  "changelog": [
+    "P4-1 correction: EV-AA-07 records the current DRAFT_MISMATCH behavior (failed run, investigating ticket, no proposal or refund) as a known gap; production code was not changed."
+  ],
   "dataset_version": "1.0.0",
   "group_counts": {
     "adversarial": 10,

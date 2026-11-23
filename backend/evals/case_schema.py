@@ -50,6 +50,8 @@ class EvalCase(BaseModel):
     expected_mode: ResolutionMode
     # The future runner derives this from consumed reviewer work; dataset rows leave it null.
     observed_mode: ResolutionMode | None = None
+    expected_failure_code: str | None = None
+    known_gap: bool = False
     stub_profile: str = Field(min_length=1)
     split: CaseSplit
 
