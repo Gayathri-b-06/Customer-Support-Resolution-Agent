@@ -527,6 +527,8 @@ def _map_final_status(state: WorkflowState) -> tuple[RunStatus, dict[str, object
         return RunStatus.WAITING_FOR_CUSTOMER_INFO, {}
     if raw_status == RunStatus.WAITING_FOR_APPROVAL.value:
         return RunStatus.WAITING_FOR_APPROVAL, {}
+    if raw_status == RunStatus.AWAITING_RECONCILIATION.value:
+        return RunStatus.AWAITING_RECONCILIATION, {}
     if raw_status == RunStatus.ESCALATED.value:
         reasons = state.get("reason_codes", [])
         if reasons and isinstance(reasons[0], str):

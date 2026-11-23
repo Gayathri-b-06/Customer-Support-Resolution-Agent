@@ -19,9 +19,25 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.api.deps import get_app_settings, get_clock, get_db_session
 from app.clients.models import TrackingResult
 from app.config import Settings
-from app.db.models.models import Approval, Customer, Order, OrderItem, Ticket, User, WorkflowRun
+from app.db.models.models import (
+    ActionProposal,
+    Approval,
+    Customer,
+    Order,
+    OrderItem,
+    RefundOperation,
+    Return,
+    Ticket,
+    User,
+    WorkflowRun,
+)
 from app.domain.clock import FixedClock
-from app.domain.enums import EligibilityOutcome, RunStatus, TicketStatus
+from app.domain.enums import (
+    EligibilityOutcome,
+    RefundOperationStatus,
+    RunStatus,
+    TicketStatus,
+)
 from app.domain.status_messages import order_status_answer_message
 from app.main import create_app
 from app.services import message_service, run_service, ticket_service
@@ -92,9 +108,7 @@ class ImmediateOrderStatusExecutor:
                     quantity=item.quantity,
                     paid_amount_minor=item.paid_amount_minor,
                 )
-                for item in session.scalars(
-                    select(OrderItem).where(OrderItem.order_id == order.id)
-                )
+                for item in session.scalars(select(OrderItem).where(OrderItem.order_id == order.id))
             )
             order_data = OrderData(
                 display_id=order.display_id,
@@ -287,6 +301,100 @@ def test_eligible_phase3_stub_waits_for_approval_but_ticket_stays_investigating(
         assert run.metrics == {"phase3_stub": True}
         assert ticket.status == TicketStatus.INVESTIGATING.value
         assert approvals == 0
+    finally:
+        runner.close()
+
+
+def test_pending_reconciliation_keeps_run_awaiting_reconciliation(
+    prepared_test_database: MigrationControl,
+) -> None:
+    engine = prepared_test_database.engine
+    ticket_id, _customer_id, _user_id, _display_id = _new_ticket(engine, "91201")
+    run_id = _new_run(
+        engine,
+        customer_id=uuid4(),
+        ticket_id=ticket_id,
+        status=RunStatus.RUNNING,
+    )
+    with Session(engine) as session, session.begin():
+        ticket = session.get(Ticket, ticket_id)
+        assert ticket is not None
+        order = session.get(Order, ticket.order_id)
+        assert order is not None
+        return_row = session.scalar(select(Return).where(Return.order_id == order.id))
+        reviewer = session.scalar(select(User).where(User.email == "reena.reviewer@example.test"))
+        assert return_row is not None and reviewer is not None
+        proposal = ActionProposal(
+            run_id=run_id,
+            action_type="request_refund_approval",
+            status="approved",
+            payload={"order_id": str(order.id), "amount_minor": 249900},
+            payload_hash="a" * 64,
+            amount_minor=249900,
+            currency="INR",
+            created_at=NOW,
+            updated_at=NOW,
+        )
+        session.add(proposal)
+        session.flush()
+        operation = RefundOperation(
+            order_id=order.id,
+            return_id=return_row.id,
+            proposal_id=proposal.id,
+            amount_minor=249900,
+            currency="INR",
+            idempotency_key=f"p3-12:{uuid4().hex}",
+            status=RefundOperationStatus.SUBMITTED.value,
+            created_at=NOW,
+            updated_at=NOW,
+        )
+        session.add(operation)
+        session.flush()
+        ticket_service.change_ticket_status(
+            session,
+            ticket.id,
+            TicketStatus.RECEIVED,
+            TicketStatus.INVESTIGATING,
+            NOW,
+        )
+        ticket_service.change_ticket_status(
+            session,
+            ticket.id,
+            TicketStatus.INVESTIGATING,
+            TicketStatus.AWAITING_REVIEW,
+            NOW,
+        )
+        ticket_service.change_ticket_status(
+            session,
+            ticket.id,
+            TicketStatus.AWAITING_REVIEW,
+            TicketStatus.PROCESSING,
+            NOW,
+        )
+        operation.status = RefundOperationStatus.PENDING_RECONCILIATION.value
+        ticket_service.change_ticket_status(
+            session,
+            ticket.id,
+            TicketStatus.PROCESSING,
+            TicketStatus.BEING_CHECKED,
+            NOW,
+        )
+
+    runner = _runner(engine, SequenceExecutor())
+    try:
+        runner._save_result(
+            run_id,
+            {
+                "run_status": RunStatus.AWAITING_RECONCILIATION.value,
+                "execution_status": RefundOperationStatus.PENDING_RECONCILIATION.value,
+            },
+            None,
+        )
+        ticket, run = _ticket_and_run(engine, ticket_id, run_id)
+        assert run.status == RunStatus.AWAITING_RECONCILIATION.value
+        assert run.metrics is not None
+        assert run.metrics["execution_status"] == RefundOperationStatus.PENDING_RECONCILIATION.value
+        assert ticket.status == TicketStatus.BEING_CHECKED.value
     finally:
         runner.close()
 
