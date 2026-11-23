@@ -25,10 +25,10 @@ from app.config import Settings
 from app.db.models.models import AuditEvent, RefundOperation, Ticket, WorkflowRun
 from app.db.repositories import refund_repository
 from app.domain.enums import RefundOperationStatus, TicketStatus
-from app.main import create_app
 from app.services import audit_service, refund_service, ticket_service
 from app.workflows.production import ProductionWorkflowExecutor, build_production_workflow_runner
 from app.workflows.runner import WorkflowRunner
+from tests.app_support import build_test_app
 from tests.integration.conftest import MigrationControl
 from tests.integration.test_refund_service import CLOCK, NOW, _approved_case, _insert_operation
 
@@ -399,7 +399,7 @@ def test_provider_down_at_startup_leaves_ledger_alone_then_recovery_finishes(
 
     transport.unavailable = True
     unavailable_runner = _new_runner(restart_database, transport)
-    app = create_app(workflow_runner=unavailable_runner)
+    app = build_test_app(workflow_runner=unavailable_runner)
     try:
         with TestClient(app) as started_app:
             assert started_app.app is app

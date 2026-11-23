@@ -22,9 +22,9 @@ from app.db.models.models import Message, Order, Ticket
 from app.db.repositories import ticket_repository
 from app.domain.clock import FixedClock
 from app.domain.enums import TicketStatus
-from app.main import create_app
 from app.services import ticket_service
 from scripts.seed_data import seed_data
+from tests.app_support import build_test_app
 
 pytestmark = pytest.mark.integration
 
@@ -62,7 +62,7 @@ def _test_settings() -> Settings:
 
 
 def _client(engine: Engine) -> TestClient:
-    app = create_app()
+    app = build_test_app()
 
     def override_db_session() -> Iterator[Session]:
         with Session(engine) as session:

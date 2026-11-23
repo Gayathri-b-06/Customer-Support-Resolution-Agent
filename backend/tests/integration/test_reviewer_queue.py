@@ -49,7 +49,6 @@ from app.domain.enums import (
     RunStatus,
     TicketStatus,
 )
-from app.main import create_app
 from app.services import run_service
 from app.services.eligibility import evaluate_eligibility
 from app.services.eligibility_loader import LoadedEligibilityInput, load_eligibility_input
@@ -59,6 +58,7 @@ from app.workflows.runner import WorkflowRunner
 from app.workflows.state import WorkflowState
 from scripts.ingest_policies import ingest_policies_with_embeddings
 from scripts.seed_data import seed_data
+from tests.app_support import build_test_app
 from tests.integration.conftest import MigrationControl
 
 pytestmark = pytest.mark.integration
@@ -121,7 +121,7 @@ def _client(
     workflow_runner: WorkflowRunner | None = None,
     evidence_directory: Path | None = None,
 ) -> TestClient:
-    app = create_app(workflow_runner=workflow_runner)
+    app = build_test_app(workflow_runner=workflow_runner)
 
     def override_db_session() -> Iterator[Session]:
         with Session(engine) as session:

@@ -53,13 +53,13 @@ from app.db.models.models import (
 )
 from app.domain.clock import FixedClock
 from app.domain.enums import ComplaintCategory, RunStatus, TicketStatus
-from app.main import create_app
 from app.services import evidence_service
 from app.workflows.checkpointer import open_postgres_checkpointer
 from app.workflows.production import build_production_workflow_runner
 from app.workflows.runner import WorkflowRunner
 from scripts.ingest_policies import ingest_policies_with_embeddings, load_policy_documents
 from scripts.seed_data import seed_data
+from tests.app_support import build_test_app
 from tests.integration.conftest import MigrationControl
 
 pytestmark = pytest.mark.integration
@@ -509,7 +509,7 @@ def test_bharat_cannot_read_ananya_ticket_messages_or_cards(
 ) -> None:
     context = phase2_context
     context.selected_category["value"] = ComplaintCategory.ORDER_STATUS
-    app = create_app(workflow_runner=context.runner)
+    app = build_test_app(workflow_runner=context.runner)
 
     def override_session() -> Generator[Session, None, None]:
         with Session(context.control.engine) as session:

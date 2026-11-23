@@ -26,9 +26,9 @@ from app.db.models.models import Customer, Message, Ticket, User
 from app.db.repositories import message_repository
 from app.domain.clock import FixedClock
 from app.domain.enums import MessageSenderRole, TicketStatus
-from app.main import create_app
 from app.services import message_service
 from scripts.seed_data import seed_data
+from tests.app_support import build_test_app
 
 pytestmark = pytest.mark.integration
 
@@ -71,7 +71,7 @@ def _test_settings() -> Settings:
 
 
 def _client(engine: Engine, clock: FixedClock = FIXED_CLOCK) -> TestClient:
-    app = create_app()
+    app = build_test_app()
 
     def override_db_session() -> Iterator[Session]:
         with Session(engine) as session:
@@ -468,7 +468,7 @@ def test_internal_agent_and_system_messages_are_saved_but_have_no_endpoint(
     response = messages_client.get("/tickets/TKT-102/messages")
     roles = {item["sender_role"] for item in response.json()["items"]}
     assert {"agent", "system"}.issubset(roles)
-    app_paths = create_app().openapi()["paths"]
+    app_paths = build_test_app().openapi()["paths"]
     assert set(app_paths["/tickets/{ticket_id}/messages"]) == {"get", "post"}
     assert not any("internal" in path for path in app_paths)
 

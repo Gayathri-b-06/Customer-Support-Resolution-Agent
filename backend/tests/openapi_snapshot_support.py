@@ -14,8 +14,8 @@ from pydantic import SecretStr
 
 from app.api.deps import get_app_settings
 from app.config import Settings
-from app.main import create_app
 from app.services.health_service import DependencyHealth
+from tests.app_support import build_test_app
 
 BACKEND_DIRECTORY = Path(__file__).resolve().parents[1]
 SNAPSHOT_PATH = BACKEND_DIRECTORY / "tests" / "snapshots" / "openapi.json"
@@ -91,7 +91,7 @@ async def _synthetic_health() -> DependencyHealth:
 
 def build_openapi_schema() -> dict[str, Any]:
     """Build OpenAPI from a new factory app with synthetic, nonconnecting settings."""
-    app: FastAPI = create_app(health_checker=_synthetic_health)
+    app: FastAPI = build_test_app(health_checker=_synthetic_health)
     settings = _synthetic_settings()
     app.dependency_overrides[get_app_settings] = lambda: settings
     return app.openapi()

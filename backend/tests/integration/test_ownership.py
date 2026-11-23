@@ -22,12 +22,12 @@ from app.api.deps import get_app_settings, get_db_session, get_signed_in_custome
 from app.config import Settings
 from app.db.models.models import Customer, Message, Order, Ticket, TicketEvidence, User
 from app.domain.enums import EligibilityOutcome, ReasonCode, Role
-from app.main import create_app
 from app.services import ownership
 from app.services.auth_service import hash_password
 from app.services.eligibility import EligibilityResult
 from app.services.eligibility_loader import load_eligibility_input
 from scripts.seed_data import seed_data
+from tests.app_support import build_test_app
 
 pytestmark = pytest.mark.integration
 
@@ -156,7 +156,7 @@ def _test_router() -> APIRouter:
 
 
 def _client(engine: Engine) -> TestClient:
-    app = create_app()
+    app = build_test_app()
     app.include_router(_test_router())
 
     def override_db_session() -> Iterator[Session]:
@@ -422,7 +422,7 @@ def test_reviewer_gets_403_on_test_only_customer_route(ownership_client: TestCli
 
 
 def test_real_app_does_not_register_test_only_ownership_routes() -> None:
-    route_paths = {getattr(route, "path", "") for route in create_app().routes}
+    route_paths = {getattr(route, "path", "") for route in build_test_app().routes}
     assert not any(path.startswith("/_test/ownership") for path in route_paths)
 
 

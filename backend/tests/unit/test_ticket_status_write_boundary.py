@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from app.main import create_app
+from tests.app_support import build_test_app
 
 BACKEND_DIRECTORY = Path(__file__).resolve().parents[2]
 APP_DIRECTORY = BACKEND_DIRECTORY / "app"
@@ -118,7 +118,7 @@ def test_app_api_never_references_the_status_change_service() -> None:
 
 
 def test_openapi_has_no_public_ticket_status_mutation_route() -> None:
-    schema = create_app().openapi()
+    schema = build_test_app().openapi()
     paths = schema["paths"]
     assert "/tickets/{ticket_id}/status" not in paths
     ticket_detail_methods = paths["/tickets/{ticket_id}"]

@@ -25,10 +25,10 @@ from app.api.deps import get_app_settings, get_db_session, require_customer, req
 from app.config import Settings
 from app.db.models.models import Approval, Customer, TicketNote, User
 from app.domain.enums import Role
-from app.main import create_app
 from app.services import auth_service
 from app.services.auth_service import AUTH_COOKIE_NAME
 from scripts.seed_data import seed_data
+from tests.app_support import build_test_app
 
 pytestmark = pytest.mark.integration
 
@@ -79,7 +79,7 @@ def _role_test_router() -> APIRouter:
 
 
 def _client(engine: Engine, *, secure: bool = False) -> TestClient:
-    app = create_app()
+    app = build_test_app()
     app.include_router(_role_test_router())
 
     def override_db_session() -> Iterator[Session]:
@@ -412,6 +412,6 @@ def test_logout_clears_cookie_even_if_the_token_is_expired(auth_client: TestClie
 
 
 def test_real_app_does_not_register_test_only_role_routes() -> None:
-    route_paths = {getattr(route, "path", "") for route in create_app().routes}
+    route_paths = {getattr(route, "path", "") for route in build_test_app().routes}
     assert "/_test/roles/customer" not in route_paths
     assert "/_test/roles/reviewer" not in route_paths

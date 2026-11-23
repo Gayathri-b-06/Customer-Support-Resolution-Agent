@@ -41,7 +41,6 @@ from app.config import Settings
 from app.db.models.models import Approval, Customer, Message, Order, Ticket, User, WorkflowRun
 from app.domain.clock import FixedClock
 from app.domain.enums import ComplaintCategory, RunStatus
-from app.main import create_app
 from app.services import run_service
 from app.workflows.checkpointer import open_postgres_checkpointer
 from app.workflows.production import (
@@ -50,6 +49,7 @@ from app.workflows.production import (
 from app.workflows.runner import WorkflowRunner
 from scripts.ingest_policies import ingest_policies, load_policy_documents
 from scripts.seed_data import seed_data
+from tests.app_support import build_test_app
 from tests.integration.conftest import MigrationControl
 
 pytestmark = pytest.mark.integration
@@ -181,7 +181,7 @@ def _settings(database_url: str) -> Settings:
 
 
 def _client(engine: Engine, runner: WorkflowRunner, settings: Settings) -> TestClient:
-    app = create_app(workflow_runner=runner)
+    app = build_test_app(workflow_runner=runner)
 
     def override_session() -> Generator[Session, None, None]:
         with Session(engine) as session:

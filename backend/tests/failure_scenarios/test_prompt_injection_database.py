@@ -52,10 +52,10 @@ from app.db.models.models import (
 )
 from app.domain.clock import FixedClock
 from app.domain.enums import ComplaintCategory, MessageSenderRole, TicketStatus
-from app.main import create_app
 from app.services.ownership import customer_for_user
 from app.workflows.production import build_production_workflow_runner
 from app.workflows.runner import WorkflowRunner
+from tests.app_support import build_test_app
 from tests.integration.conftest import MigrationControl
 
 pytestmark = pytest.mark.integration
@@ -252,7 +252,7 @@ def _client(
     clock: FixedClock,
     runner: WorkflowRunner | None = None,
 ) -> TestClient:
-    app = create_app(workflow_runner=runner)
+    app = build_test_app(workflow_runner=runner)
 
     def override_session() -> Generator[Session, None, None]:
         with Session(engine) as session:

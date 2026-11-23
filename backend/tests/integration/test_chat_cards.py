@@ -18,7 +18,6 @@ from app.config import Settings
 from app.db.models.models import Customer, Message, Order, Ticket, TicketEvidence, User
 from app.domain.clock import FixedClock
 from app.domain.enums import ComplaintCategory, EligibilityOutcome, TicketStatus
-from app.main import create_app
 from app.services import evidence_service, message_service
 from app.services.chat_card_service import (
     build_order_card,
@@ -28,6 +27,7 @@ from app.services.chat_card_service import (
 )
 from app.tools.results import OrderData, OrderItemData
 from scripts.seed_data import seed_data
+from tests.app_support import build_test_app
 from tests.integration.conftest import MigrationControl
 
 pytestmark = pytest.mark.integration
@@ -65,7 +65,7 @@ def _settings() -> Settings:
 
 
 def _client(engine: Engine) -> TestClient:
-    app = create_app()
+    app = build_test_app()
 
     def override_session() -> Generator[Session, None, None]:
         with Session(engine) as session:

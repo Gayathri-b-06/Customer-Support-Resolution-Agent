@@ -43,7 +43,6 @@ from app.domain.enums import (
     TicketStatus,
 )
 from app.domain.status_messages import customer_status_message, eligibility_status_detail
-from app.main import create_app
 from app.services import ticket_service
 from app.services.health_service import DependencyHealth
 from app.services.reviewer_service import list_review_queue
@@ -51,6 +50,7 @@ from app.workflows.production import build_production_workflow_runner
 from app.workflows.runner import WorkflowRunner
 from scripts.ingest_policies import ingest_policies_with_embeddings, load_policy_documents
 from scripts.seed_data import seed_data
+from tests.app_support import build_test_app
 from tests.integration.conftest import MigrationControl
 from tests.integration.test_phase2_exit import (
     Phase2EmbeddingStub,
@@ -426,7 +426,7 @@ def _new_runner(
 
 
 def _test_app(context: ExitContext, runner: WorkflowRunner) -> FastAPI:
-    app = create_app(_test_health, workflow_runner=runner)
+    app = build_test_app(health_checker=_test_health, workflow_runner=runner)
 
     def override_session() -> Generator[Session, None, None]:
         with Session(context.control.engine) as session:

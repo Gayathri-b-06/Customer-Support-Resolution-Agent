@@ -39,7 +39,6 @@ from app.domain.enums import (
     TicketStatus,
 )
 from app.domain.status_messages import order_status_answer_message
-from app.main import create_app
 from app.services import message_service, run_service, ticket_service
 from app.services.chat_card_service import build_order_card
 from app.services.ownership import NotFoundError
@@ -54,6 +53,7 @@ from app.workflows.runner import (
 )
 from app.workflows.state import WorkflowState
 from scripts.seed_data import seed_data
+from tests.app_support import build_test_app
 from tests.integration.conftest import MigrationControl
 
 pytestmark = pytest.mark.integration
@@ -267,7 +267,7 @@ def _http_settings() -> Settings:
 
 
 def _http_client(engine: Engine, runner: WorkflowRunner) -> TestClient:
-    app = create_app(workflow_runner=runner)
+    app = build_test_app(workflow_runner=runner)
 
     def override_session() -> Generator[Session, None, None]:
         with Session(engine) as session:

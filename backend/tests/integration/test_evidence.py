@@ -27,10 +27,10 @@ from app.db.models.models import Message, PolicyDocument, Ticket, TicketEvidence
 from app.db.repositories import eligibility_repository
 from app.domain.clock import FixedClock
 from app.domain.enums import ComplaintCategory, MessageSenderRole
-from app.main import create_app
 from app.services import evidence_service
 from scripts.ingest_policies import ingest_policies
 from scripts.seed_data import seed_data
+from tests.app_support import build_test_app
 
 pytestmark = pytest.mark.integration
 
@@ -77,7 +77,7 @@ def _test_settings(evidence_directory: Path) -> Settings:
 
 
 def _client(engine: Engine, evidence_directory: Path, clock: FixedClock) -> TestClient:
-    app = create_app()
+    app = build_test_app()
 
     def override_db_session() -> Iterator[Session]:
         with Session(engine) as session:

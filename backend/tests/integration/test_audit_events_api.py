@@ -15,9 +15,9 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_app_settings, get_db_session
 from app.config import Settings
-from app.main import create_app
 from app.services import audit_service
 from scripts.seed_data import seed_data
+from tests.app_support import build_test_app
 from tests.integration.conftest import MigrationControl
 
 pytestmark = pytest.mark.integration
@@ -91,7 +91,7 @@ def audit_api_context(
 
 
 def _client(engine: object) -> TestClient:
-    app = create_app()
+    app = build_test_app()
 
     def override_session() -> Iterator[Session]:
         with Session(engine) as session:  # type: ignore[arg-type]

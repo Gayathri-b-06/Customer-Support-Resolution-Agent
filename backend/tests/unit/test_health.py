@@ -4,8 +4,8 @@ from collections.abc import Awaitable, Callable
 
 from fastapi.testclient import TestClient
 
-from app.main import create_app
 from app.services.health_service import ComponentStatus, DependencyHealth, _mock_health_url
+from tests.app_support import build_test_app
 
 HealthChecker = Callable[[], Awaitable[DependencyHealth]]
 
@@ -18,7 +18,7 @@ def _checker(database: ComponentStatus, mock_service: ComponentStatus) -> Health
 
 
 def test_health_returns_ok_when_dependencies_are_available() -> None:
-    client = TestClient(create_app(_checker("ok", "ok")))
+    client = TestClient(build_test_app(health_checker=_checker("ok", "ok")))
 
     response = client.get("/health")
 
@@ -27,7 +27,7 @@ def test_health_returns_ok_when_dependencies_are_available() -> None:
 
 
 def test_health_returns_component_status_when_database_is_unavailable() -> None:
-    client = TestClient(create_app(_checker("fail", "ok")))
+    client = TestClient(build_test_app(health_checker=_checker("fail", "ok")))
 
     response = client.get("/health")
 
