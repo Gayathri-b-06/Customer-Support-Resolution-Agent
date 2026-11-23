@@ -937,3 +937,17 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: normal workspace write access cannot update the repository index.
 - Fix: docs were not staged by the failed command; retry with the approved repository write access.
 - Avoid next time: use repository write access for staging in this workspace.
+
+### 2026-11-23 - P3-13 focused test command
+
+- What went wrong: the first focused pytest command could not start because it pointed to `backend/.venv`.
+- Cause: the project virtual environment is at the repository root.
+- Fix: reran with `..\\.venv\\Scripts\\python.exe` from `backend`; 11 focused tests passed.
+- Avoid next time: confirm the interpreter path from the selected working directory before running tests.
+
+### 2026-11-23 - P3-13 Ruff check
+
+- What went wrong: the first Ruff check found unsorted imports in the test files updated to use the helper.
+- Cause: adding the shared helper imports left some import blocks out of order.
+- Fix: Ruff sorted those imports; focused tests and the full suite passed afterward.
+- Avoid next time: run Ruff after routing tests through a shared helper.

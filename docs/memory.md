@@ -24,9 +24,9 @@ An AI support system for a fictional online electronics retailer. A customer sta
 | Item          | State                                                                   |
 | ------------- | ----------------------------------------------------------------------- |
 | Current phase | Phase 3 approval                                                        |
-| Code written  | P1 backend and frontend foundations; Phase 2 workflow; Phase 3 approval, refund execution and recovery; P3-11 exit tests |
-| Repository    | P1-6 through P1-17, P2-1, P2-11, P2-12b, P2-16 and P3-1 through P3-10 owner-marked Done |
-| Current focus | P3-11 (REVIEW) and P3-12 (REVIEW); Phase 4 has not started |
+| Code written  | P1 backend and frontend foundations; Phase 2 workflow; Phase 3 approval, refund execution, recovery and safe test-app construction |
+| Repository    | P1-6 through P1-17, P2-1, P2-11, P2-12b, P2-16 and P3-1 through P3-12 owner-marked Done; P3-13 is REVIEW |
+| Current focus | P3-13 (REVIEW); Phase 4 has not started |
 | Blocked on    | None                                                                   |
 
 ## 3. What is finished so far
@@ -100,6 +100,7 @@ Important naming note: the repository contains one PRD file, `docs/prd.md`, and 
 | D-50 | P2-9 part (b) proposal: replace the hardcoded `DAMAGE_DESCRIPTION_MINIMUM_CHARACTERS = 20` with a positive integer rule parameter in each applicable policy version, then validate and use the selected policy's value. This is a proposal only; code and spec files remain unchanged until separately approved. | 2026-11-15 | P2-9b follow-up |
 | D-51 | P3-2 accepts decisions only from a database-loaded reviewer who is not the ticket's customer, revalidates the immutable proposal and current eligibility with the code clock, and records decisions under a row lock. Approval leaves the ticket `awaiting_review` until a refund operation exists; only the persisted approved decision can resume the same workflow thread. Expired approvals are reissued once per old approval. | 2026-11-20 | Owner-approved P3-2 plan |
 | D-52 | P3-3b allows a reviewer to download photo evidence only when the ticket currently appears in a reviewer queue tab; the evidence and ticket are checked together on every download. Customers continue through the shared ownership guard, so foreign and missing evidence remain the same 404. Upload and evidence-list access remain customer-only. | 2026-11-21 | P3-3b implementation |
+| D-53 | Backend tests build the app through one shared helper that injects synthetic health by default. If a test explicitly requests a database health probe, the helper validates and uses only the guarded local test database URL; a source scan catches direct app-factory calls elsewhere in tests. | 2026-11-23 | Owner-approved P3-13 plan |
 
 ## 5. Confirmed assumptions
 
@@ -151,7 +152,7 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 - P1-15 Phase 2 note: replace the trusted `verified_answer_delivered` flag for order-status resolution with a check for a saved agent message.
 - P1-15 Phase 3 note: status guards read refund operations without locking them; define a consistent lock order with the refund service before both services can update these records concurrently.
 - P1-15 documentation proposals: approval checks for `awaiting_review` and `not_approved` wait for the approval service; status-change audit events wait for P3-7; ticketing-service status push is a separate Phase 3 action (FR-41); retry after a failed refund remains undefined.
-- P3-10 doc patch proposal (open): the 4,000-character reviewer reason limit is currently enforced by `ReviewerDecisionRequest.reason` in the API schema. Propose updating `docs/prd.md` section 14.1 from “Approve or reject; body has `decision` and `reason` (required on reject)” to “Approve or reject; body has `decision` and `reason` (required on reject; maximum 4,000 characters).” No spec change made.
+- P3-10 doc patch proposal (owner-approved): the 4,000-character reviewer reason limit is currently enforced by `ReviewerDecisionRequest.reason` in the API schema. Propose updating `docs/prd.md` section 14.1 from “Approve or reject; body has `decision` and `reason` (required on reject)” to “Approve or reject; body has `decision` and `reason` (required on reject; maximum 4,000 characters).” No spec change made.
 - P1-17 note: Demo C proves same-key replay retains the provider reference and a lookup returns the one operation associated with that key. The mock has no process-wide operation-count endpoint, so the walkthrough does not claim a global count.
 - P2-2 rules patch proposal (owner approval pending): R2: “Respect the layers. Routers contain no business logic; services hold business rules; `db/repositories` hold queries only. External HTTP calls live in `clients/`, except the Groq provider call, which lives only in `app/agents/llm_client.py`; `domain/` is pure logic with no I/O.” R8: “External calls go through the provider adapter assigned by architecture: mock, shipping, payment and embedding calls use `clients/`; Groq calls go only through `app/agents/llm_client.py`. Every call has a timeout and structured typed errors.” L1: “One LLM wrapper. All model calls go through `app/agents/llm_client.py` with a per-call timeout, bounded 429 retries, a per-run attempt limit and token-usage logging; free-tier cost is recorded as not priced. This exact module is the only module under `agents/` allowed to import `httpx`.” Import-linter note: “Keep the `agents cannot reach protected layers` contract unchanged. The `external HTTP is contained in clients` contract keeps `app.agents` in its source modules and ignores exactly `app.agents.llm_client -> httpx`; do not use wildcards. A test adds a temporary different `app.agents` module importing `httpx` and proves the contract fails.”
 
@@ -299,6 +300,7 @@ Owner accepted and marked P1-17 DONE on 2026-11-08. Backend full suite: 757 pass
 | 2026-11-15 | P2-9 part (b)         | Wired production handlers into the application lifespan and added guarded PostgreSQL end-to-end coverage from ticket creation through run execution and persisted card. Added Kolkata policy-date and migration downgrade/re-upgrade checks. Full backend: 915 passed, 3 existing SQLAlchemy deprecation warnings; Ruff, strict mypy, all four import contracts, and diff-check passed. P2-9 is REVIEW, not DONE. |
 | 2026-11-20 | P2-16 and P2-11 | Added the no-retrieved-policy gate and shared synthetic policy-citation fixture. The Phase 2 exit matrix covers 19 cases. Full backend: 933 passed, 3 SQLAlchemy deprecation warnings; Ruff, strict mypy (152 files), all 4 import-linter contracts, and diff-check passed. Commits: `84ff2f2` and `3408fee`; both tasks are REVIEW. |
 | 2026-11-20 | P3-2 approval service | Added guarded approval/rejection, expiry reissue, current-facts and proposal revalidation, and database-backed resume of the same LangGraph thread. Approval keeps the customer ticket awaiting review and stops before P3-4; no refund operation is written. Full backend: 961 passed, 3 SQLAlchemy warnings; Ruff, strict mypy (161 files), all 4 import-linter contracts, and diff-check passed. Code commit `c86cf72`; P3-2 is REVIEW. An open question about order-facts snapshots is recorded below. |
+| 2026-11-23 | P3-13 safe test app | Added one test helper that injects synthetic health by default, validates the guarded test URL before an explicit database health probe, and is enforced by an AST scan of backend tests. Focused tests: 11 passed; full backend: 1102 passed with 3 existing warnings. Ruff, strict mypy (182 files), all 4 import contracts and diff-check passed. Code commit `c2824a3`; P3-13 is REVIEW. No app code changed. |
 
 ## P1-F3 route map and behavior
 
@@ -416,7 +418,7 @@ The database migration adds `reconciliation_started_at` and `reconciliation_esca
 
 Validation: full guarded backend suite 999 passed, 3 existing SQLAlchemy deprecation warnings; Ruff, strict mypy (171 files), all four import-linter contracts and `git diff --check` passed. P3-5 is REVIEW, not DONE. No live payment/LLM call, development database or `.env` access.
 
-**Open doc-patch proposal:** add `reconciliation_max_age_hours` to the PRD/rule-parameter table, set its default to 24, and define the clock origin as the first transition into reconciliation. It is stored in versioned policy metadata and is not reset on retries. No spec file was edited.
+**Owner-approved doc-patch proposal:** add `reconciliation_max_age_hours` to the PRD/rule-parameter table, set its default to 24, and define the clock origin as the first transition into reconciliation. It is stored in versioned policy metadata and is not reset on retries. No spec file was edited.
 
 ## P3-6 ticket-update retry (2026-11-21)
 
@@ -505,6 +507,12 @@ Each demo reads `GET /runs/{id}/events` and checks readable labels without custo
 - Empty `evidence_refs` on an otherwise ELIGIBLE draft remain accepted; owner decision under PRD FR-14 is open.
 - The earlier unexplained evidence 401 remains a known issue with diagnostics pending; JWT expiry/clock timing was only a hypothesis.
 - Typed card payload shapes in the frontend remain a later-phase task.
-- The 4,000-character reviewer rejection-reason limit is still only a schema-enforced rule. The proposed PRD 14.1 wording update remains unapproved.
+- The 4,000-character reviewer rejection-reason limit remains schema-enforced only. The owner approved a PRD 14.1 documentation patch proposal; the spec has not been edited.
 
-P3-11's new integration file passed five sequential runs (3 tests each). The full backend suite passed 1099 tests with 3 existing SQLAlchemy evidence-query deprecation warnings; Ruff, strict mypy (180 files), all four import-linter contracts and `git diff --check` passed. P3-11 and P3-12 are REVIEW, not DONE; P3-12 code commit is `b848121`. No Phase 4 work started.
+P3-11's new integration file passed five sequential runs (3 tests each). The full backend suite passed 1099 tests with 3 existing SQLAlchemy evidence-query deprecation warnings; Ruff, strict mypy (180 files), all four import-linter contracts and `git diff --check` passed. P3-11 and P3-12 are owner-marked Done; P3-12 code commit is `b848121`. No Phase 4 work started.
+
+## P3-13 safe test app construction (2026-11-23)
+
+Backend tests now build the application through `tests/app_support.py`. The default health checker is synthetic and does not connect to a database. Tests that explicitly request a real database health probe must pass settings whose `TEST_DATABASE_URL` passes the shared guard; that guarded URL is the one probed. An AST test scans `backend/tests` for direct `app.main.create_app()` calls outside the helper. Tests also prove an unsafe URL is refused before app construction and that `/health` uses the injected checker without opening a database connection. No application code changed.
+
+Focused tests: 11 passed. Full backend suite: 1102 passed with 3 existing SQLAlchemy evidence-query deprecation warnings. Ruff passed; strict mypy found no issues in 182 files; all four import-linter contracts and `git diff --check` passed. Code commit `c2824a3`; P3-13 is REVIEW. The 4,000-character reviewer-reason and `reconciliation_max_age_hours = 24` documentation patches are owner-approved proposals; spec files remain unchanged. Other open items remain open. Phase 4 has not started and waits for the owner's Phase 3 test confirmation.
