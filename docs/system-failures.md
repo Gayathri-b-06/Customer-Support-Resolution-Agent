@@ -951,3 +951,24 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: adding the shared helper imports left some import blocks out of order.
 - Fix: Ruff sorted those imports; focused tests and the full suite passed afterward.
 - Avoid next time: run Ruff after routing tests through a shared helper.
+
+### 2026-11-23 - P4-1 LLM timeout status review
+
+- What went wrong: an LLM timeout fails the workflow run but leaves the ticket `investigating`.
+- Cause: the timeout propagates from classification; the runner records the failed run without changing the ticket.
+- Fix: no behavior change yet; recorded as a pending product decision in `memory.md`.
+- Avoid next time: keep an explicit case for timeout status and verify the chosen customer-visible behavior before changing it.
+
+### 2026-11-23 - P4-1 dataset validation test
+
+- What went wrong: a focused validation test failed while unpacking its raw case helper result.
+- Cause: the helper returns two values, but the new assertion initially expected three.
+- Fix: corrected the test unpacking; no product code changed.
+- Avoid next time: check helper return shapes when extending validation tests.
+
+### 2026-11-23 - P4-1 strict mypy
+
+- What went wrong: strict mypy rejected an unnecessary type-ignore in the new test.
+- Cause: the Pydantic frozen-field assignment already type-checks; only the runtime assertion needs to catch the validation error.
+- Fix: removed the unused ignore; no product code changed.
+- Avoid next time: run strict mypy on each new test file before adding type suppressions.
