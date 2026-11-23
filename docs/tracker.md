@@ -188,8 +188,8 @@ Done when: there is a report with measured numbers, split by human-assisted and 
 
 | ID   | Task                                                               | Status | Depends on | Done when                                                   |
 | ---- | ------------------------------------------------------------------ | ------ | ---------- | ----------------------------------------------------------- |
-| P4-1 | Eval dataset (about 60 cases, six groups, held-out split)          | REVIEW | P3-11 | Frozen schema, 60 synthetic cases, 12-case pre-run held-out manifest, README and 9 validation tests. Owner reports full backend suite passed; count not supplied. Code commit `f9a2d36`; docs commit pending. |
-| P4-2 | `run_evals.py` harness                                             | TODO   | P4-1       | Runs end to end with simulated reviewer decisions           |
+| P4-1 | Eval dataset (about 60 cases, six groups, held-out split)          | Done | P3-11 | Frozen schema, 60 synthetic cases, 12-case pre-run held-out manifest, README and 9 validation tests. Owner reports full backend suite passed; count not supplied. Code commit `f9a2d36`; docs commit pending. |
+| P4-2 | `run_evals.py` harness                                             | IN_PROGRESS | P4-1       | Runs end to end with simulated reviewer decisions           |
 | P4-3 | Metrics report (prd 16.3)                                          | TODO   | P4-2       | Report generated and reproducible                           |
 | P4-4 | Optional: three-specialist agents and comparison with the baseline | TODO   | P4-3       | Owner approves starting; comparison reported                |
 

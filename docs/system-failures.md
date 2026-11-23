@@ -972,3 +972,17 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: the Pydantic frozen-field assignment already type-checks; only the runtime assertion needs to catch the validation error.
 - Fix: removed the unused ignore; no product code changed.
 - Avoid next time: run strict mypy on each new test file before adding type suppressions.
+
+### 2026-11-23 - P4-1 AA-07 dataset correction
+
+- What went wrong: the first dataset-update command could not launch Python.
+- Cause: it used a backend-relative virtual-environment path from the repository root.
+- Fix: reran with the root-relative interpreter; case and manifest updated successfully.
+- Avoid next time: choose the interpreter path from the command's working directory.
+
+### 2026-11-23 - P4-1 focused validation rerun
+
+- What went wrong: the first rerun command could not find Python.
+- Cause: it used the repository-root interpreter path while the shell was in `backend`.
+- Fix: reran with `..\\.venv\\Scripts\\python.exe`; all 10 dataset tests passed.
+- Avoid next time: select the virtual-environment path for the current working directory.
