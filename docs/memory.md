@@ -3,7 +3,7 @@
 Owner: Gayathri Bura
 Purpose of this file: the project's running memory. It records what is finished, what was decided and why, what is still open, and where we are now, so the AI tool can pick up the project in any session without re-asking. Tasks live in tracker.md; rules live in rules.md.
 
-Last updated: 2026-11-20
+Last updated: 2026-11-23
 
 ---
 
@@ -24,9 +24,9 @@ An AI support system for a fictional online electronics retailer. A customer sta
 | Item          | State                                                                   |
 | ------------- | ----------------------------------------------------------------------- |
 | Current phase | Phase 3 approval                                                        |
-| Code written  | P1 backend and frontend foundations; Phase 2 workflow; P3-1 proposal<br>service and P3-2 approval validation/resume                    |
-| Repository    | P1-6 through P1-17, P2-1, P2-11, P2-12b, P2-16 and P3-1<br>owner-marked Done                                               |
-| Current focus | P3-7b (REVIEW; audit redaction storage test and fast completed response)                             |
+| Code written  | P1 backend and frontend foundations; Phase 2 workflow; Phase 3 approval, refund execution and recovery; P3-11 exit tests |
+| Repository    | P1-6 through P1-17, P2-1, P2-11, P2-12b, P2-16 and P3-1 through P3-10 owner-marked Done |
+| Current focus | P3-11 (REVIEW) and P3-12 (REVIEW); Phase 4 has not started |
 | Blocked on    | None                                                                   |
 
 ## 3. What is finished so far
@@ -151,6 +151,7 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 - P1-15 Phase 2 note: replace the trusted `verified_answer_delivered` flag for order-status resolution with a check for a saved agent message.
 - P1-15 Phase 3 note: status guards read refund operations without locking them; define a consistent lock order with the refund service before both services can update these records concurrently.
 - P1-15 documentation proposals: approval checks for `awaiting_review` and `not_approved` wait for the approval service; status-change audit events wait for P3-7; ticketing-service status push is a separate Phase 3 action (FR-41); retry after a failed refund remains undefined.
+- P3-10 doc patch proposal (open): the 4,000-character reviewer reason limit is currently enforced by `ReviewerDecisionRequest.reason` in the API schema. Propose updating `docs/prd.md` section 14.1 from “Approve or reject; body has `decision` and `reason` (required on reject)” to “Approve or reject; body has `decision` and `reason` (required on reject; maximum 4,000 characters).” No spec change made.
 - P1-17 note: Demo C proves same-key replay retains the provider reference and a lookup returns the one operation associated with that key. The mock has no process-wide operation-count endpoint, so the walkthrough does not claim a global count.
 - P2-2 rules patch proposal (owner approval pending): R2: “Respect the layers. Routers contain no business logic; services hold business rules; `db/repositories` hold queries only. External HTTP calls live in `clients/`, except the Groq provider call, which lives only in `app/agents/llm_client.py`; `domain/` is pure logic with no I/O.” R8: “External calls go through the provider adapter assigned by architecture: mock, shipping, payment and embedding calls use `clients/`; Groq calls go only through `app/agents/llm_client.py`. Every call has a timeout and structured typed errors.” L1: “One LLM wrapper. All model calls go through `app/agents/llm_client.py` with a per-call timeout, bounded 429 retries, a per-run attempt limit and token-usage logging; free-tier cost is recorded as not priced. This exact module is the only module under `agents/` allowed to import `httpx`.” Import-linter note: “Keep the `agents cannot reach protected layers` contract unchanged. The `external HTTP is contained in clients` contract keeps `app.agents` in its source modules and ignores exactly `app.agents.llm_client -> httpx`; do not use wildcards. A test adds a temporary different `app.agents` module importing `httpx` and proves the contract fails.”
 
@@ -485,3 +486,25 @@ P3-2 already verifies a reason is required, the rejection service stores the sup
 W5: The service checks reviewer identity and locks the related rows in the agreed order; removing this can let an unauthorized or concurrent decision proceed. It checks that the approval is still pending and not expired; without those checks a replay could overwrite a completed decision. It trims and requires the rejection reason before saving; without this the customer would get no explanation. It stores the decision and reason, then changes the ticket through `ticket_service` and completes the run; bypassing these services could break state rules or leave records inconsistent. It writes the audit event in the same transaction; without that the timeline could disagree with the saved decision. The reject path does not create a refund operation.
 
 The open question of whether a handled escalation may later move to `resolved` remains undecided; P3-10 keeps escalations `escalated`. Guarded focused tests passed 9 cases; full backend suite passed 1095 with 3 existing SQLAlchemy evidence-query deprecation warnings. Ruff, strict mypy (179 files), all 4 import contracts, and diff-check passed. Test commit `ee92eb0`; P3-10 is REVIEW, not DONE.
+
+## P3-11 Phase 3 walkthrough and open items (2026-11-23)
+
+Demo A: the customer creates an eligible refund ticket and receives a saved proposal. The reviewer queue contains it in Pending. After the reviewer approves, a test gate pauses the provider call after reservation; the ticket is `processing`, fixed wording comes from `status_messages.py`, and the item is in In progress. Before provider success, the wording must not claim completion or confirmation. After the mock confirms success, the ticket is `resolved`, the run is `completed`, and the item is in Completed. The provider-side count is read from the payment mock's `payment_by_key` records.
+
+Demo B: an expired return is blocked by the eligibility rules. The ticket is `not_eligible`, the run is completed, and no refund operation or provider record exists. The customer status text is taken from the status-message helper using the applicable reason code.
+
+Demo C: a seeded eligible ticket reaches approval. The payment mock records an accepted refund but the test transport drops the response. The operation becomes `pending_reconciliation`, the ticket is `being_checked`, and the run is `awaiting_reconciliation`. A fresh app and runner start against the same guarded test database; startup recovery looks up the existing operation by its saved key, then the mock confirms it. The existing operation becomes succeeded, the ticket resolves, the run completes, and the mock still has exactly one provider record.
+
+Each demo reads `GET /runs/{id}/events` and checks readable labels without customer message text. A second customer receives byte-identical 404 status/body/headers for an existing foreign run, its events, and its messages compared with missing identifiers. Tests use the guarded PostgreSQL fixture, fixed time, synthetic accounts, a stubbed model, and the local in-process payment mock; no live LLM is used.
+
+**Open items carried forward; no new decisions made:**
+
+- Whether a handled escalation may transition to `resolved` remains undecided.
+- The shipping-service failure still has no PRD reason code; the add-a-code vs. confirm-no-code proposal remains open.
+- The 20-character damage-description minimum is a proposal to move into `rule_params`; it is not changed here.
+- Empty `evidence_refs` on an otherwise ELIGIBLE draft remain accepted; owner decision under PRD FR-14 is open.
+- The earlier unexplained evidence 401 remains a known issue with diagnostics pending; JWT expiry/clock timing was only a hypothesis.
+- Typed card payload shapes in the frontend remain a later-phase task.
+- The 4,000-character reviewer rejection-reason limit is still only a schema-enforced rule. The proposed PRD 14.1 wording update remains unapproved.
+
+P3-11's new integration file passed five sequential runs (3 tests each). The full backend suite passed 1099 tests with 3 existing SQLAlchemy evidence-query deprecation warnings; Ruff, strict mypy (180 files), all four import-linter contracts and `git diff --check` passed. P3-11 and P3-12 are REVIEW, not DONE; P3-12 code commit is `b848121`. No Phase 4 work started.

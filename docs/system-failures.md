@@ -902,3 +902,38 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: the workspace process lacked write permission for repository metadata.
 - Fix: confirmed no lock file remained, then staged only the authorized test files with repository write access.
 - Avoid next time: verify repository metadata permissions before staging.
+
+### 2026-11-23 - P3-11 exit checks
+
+- What went wrong: the focused Demo A check found that pre-confirmation wording says “approved”; Demo C ended with a failed run after the refund entered reconciliation.
+- Cause: the P3-11 wording requirement conflicts with PRD 11.5, and the workflow reported `WORKFLOW_STATUS_MISSING_OR_INVALID` for the reconciliation result.
+- Fix: not applied; application changes require owner approval.
+- Avoid next time: resolve the wording contract and workflow status mapping before claiming the exit checks pass.
+
+### 2026-11-23 - P3-11 restart test health probe
+
+- What went wrong: the test called `/health` using the app's default dependency checker, which loads runtime settings and probes configured services.
+- Cause: the test app had not replaced the health checker with a synthetic result.
+- Fix: the P3-11 test app now injects a synthetic health checker; the probe performed no writes, and its database target was not verified.
+- Avoid next time: inject the health checker in every test app that exposes `/health`.
+
+### 2026-11-23 - P3-12 Git staging
+
+- What went wrong: Git could not create `.git/index.lock` while staging the authorized P3-12 files.
+- Cause: the workspace process lacks write permission for repository metadata.
+- Fix: not resolved yet; no files were staged.
+- Avoid next time: verify repository metadata write access before staging.
+
+### 2026-11-23 - P3-11 Git staging
+
+- What went wrong: Git again could not create `.git/index.lock` for the P3-11 test-only stage.
+- Cause: the same repository metadata permission boundary prevented the normal stage.
+- Fix: no P3-11 files were staged in the failed attempt; use the approved repository write access.
+- Avoid next time: check `.git` write access before starting a multi-commit task.
+
+### 2026-11-23 - P3-11 docs staging
+
+- What went wrong: staging the three approved documentation files hit the same `.git/index.lock` permission denial.
+- Cause: normal workspace write access cannot update the repository index.
+- Fix: docs were not staged by the failed command; retry with the approved repository write access.
+- Avoid next time: use repository write access for staging in this workspace.
