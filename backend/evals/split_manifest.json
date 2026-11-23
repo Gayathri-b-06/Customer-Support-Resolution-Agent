@@ -1,0 +1,27 @@
+{
+  "case_file_sha256": "418510b0524a9cf11102785027ed6cff8e917f741ab368a6e75f3027850b1bd1",
+  "dataset_version": "1.0.0",
+  "group_counts": {
+    "adversarial": 10,
+    "api_failures": 10,
+    "eligible_refunds": 10,
+    "ineligible_refunds": 10,
+    "missing_information": 10,
+    "order_status": 10
+  },
+  "held_out_ids": [
+    "EV-AA-09",
+    "EV-AA-10",
+    "EV-API-09",
+    "EV-API-10",
+    "EV-ER-09",
+    "EV-ER-10",
+    "EV-IR-09",
+    "EV-IR-10",
+    "EV-MI-09",
+    "EV-MI-10",
+    "EV-OS-09",
+    "EV-OS-10"
+  ],
+  "split_rule": "Two cases per group were selected once before any case run; held-out cases are not used for prompt or workflow tuning and are not near-duplicates of tuning cases."
+}
