@@ -1021,3 +1021,52 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: a SQLAlchemy `IN` parameter is stored as a list; formatting and strict typing issues were also found.
 - Fix: corrected the assertion, formatting and type annotations; final checks are rerun after these fixes.
 - Avoid next time: inspect SQLAlchemy compiled parameters and run strict checks on new eval helpers before staging.
+
+### 2026-11-24 - P4-2 Step 3 static checks
+
+- What went wrong: initial Ruff, strict mypy and unit-test collection checks reported import, typing and indentation issues in the new pilot harness.
+- Cause: test scaffolding used narrower inferred types, and the final guarded-runtime settings line was indented outside its `try` block.
+- Fix: corrected import order and annotations, fixed the indentation, and reran the focused unit tests and checks.
+- Avoid next time: run syntax, unit and strict typing checks after each harness edit.
+
+### 2026-11-24 - P4-2 Git global-ignore warning
+
+- What went wrong: Git status and diff checks warned that the per-user ignore file could not be read.
+- Cause: this workspace shell lacks read access to `C:\Users\Gayathri\.config\git\ignore`.
+- Fix: workspace Git checks completed; I left the external file and permissions unchanged.
+- Avoid next time: treat the warning as environmental and verify required ignores in the project `.gitignore`.
+
+### 2026-11-24 - P4-2 six-case pilot first run
+
+- What went wrong: the guarded pilot had two failing cases; API-05 never entered payment, and ER-01 stopped in the reviewer path.
+- Cause: the runner simulated reviewer approval only for ER-01, not the API-05 restart case; ER-01's exception class was hidden by the result-only report.
+- Fix: both eligible cases now use `approval_service`; the console records only the failed case ID and exception class for safe diagnosis.
+- Avoid next time: verify reviewer-action setup for every human-assisted eligible case and keep safe diagnostics separate from JSONL results.
+
+### 2026-11-24 - P4-2 pilot approval diagnostic correction
+
+- What went wrong: the second guarded pilot still failed in both eligible cases after the reviewer-service path was added.
+- Cause: that change did not fix the approval-path exception; the pytest failure summary did not show the safe diagnostic.
+- Fix: the integration assertion now includes only failed case IDs, fixed assertion codes and the harness's exception-class-only log record.
+- Avoid next time: include bounded, secret-safe failure diagnostics in eval assertions so a guarded rerun identifies the cause.
+
+### 2026-11-24 - P4-2 guarded eval schema drift
+
+- What went wrong: eval reset hit `UndefinedTable` for `app.action_proposals` in the guarded test database.
+- Cause: the eval fixture trusted an Alembic upgrade to repair an existing app schema even when its recorded revision and physical tables could be out of sync.
+- Fix: after rechecking the guarded database, the fixture now rebuilds only the test database's `app` schema before upgrading; it does not touch application code or the development database.
+- Avoid next time: rebuild the guarded app schema before module-level eval migrations, then verify the physical app table list against metadata.
+
+### 2026-11-24 - P4-2 pilot schema preparation
+
+- What went wrong: a pilot reset reached `TRUNCATE` while `app.action_proposals` was missing.
+- Cause: the pilot upgrade path also trusted the schema's stored Alembic revision without verifying its physical tables.
+- Fix: the pilot now uses the same guarded `app`-schema rebuild before migrating.
+- Avoid next time: run the reset integration tests before the pilot, in one process, and check the physical table list after migration.
+
+### 2026-11-24 - P4-2 eligible pilot detached ORM row
+
+- What went wrong: both eligible pilot cases raised SQLAlchemy `DetachedInstanceError` during reviewer setup.
+- Cause: the harness read a customer ORM object's user ID after `runner.start()` rolled back its session and expired the row.
+- Fix: the harness now copies customer and user IDs to UUID values before starting the run and uses those scalars afterward.
+- Avoid next time: do not retain ORM rows across workflow calls that may rollback or close their session.
