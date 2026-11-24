@@ -9,6 +9,7 @@ backend/.pytest-tmp-p1-12/
 backend/.pytest-tmp-p1-12-*/
 backend/.pytest-tmp/
 backend/.pytest-tmp*/
+backend/evals/reports/
 
 .venv/
 venv/
