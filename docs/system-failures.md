@@ -1014,3 +1014,10 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: the search pattern had an unmatched parenthesis.
 - Fix: used PowerShell literal pattern matching; no files were changed by the failed lookup.
 - Avoid next time: use literal search patterns for simple symbol lookups.
+
+### 2026-11-24 - P4-2 Step 2 checks
+
+- What went wrong: the first focused test and initial Ruff and mypy checks failed.
+- Cause: a SQLAlchemy `IN` parameter is stored as a list; formatting and strict typing issues were also found.
+- Fix: corrected the assertion, formatting and type annotations; final checks are rerun after these fixes.
+- Avoid next time: inspect SQLAlchemy compiled parameters and run strict checks on new eval helpers before staging.
