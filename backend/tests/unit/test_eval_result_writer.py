@@ -28,6 +28,7 @@ def _result(**overrides: object) -> EvalResult:
         "status_checkpoints_seen": (TicketStatus.RESOLVED,),
         "failed_assertions": (),
         "active_run_seconds": 1.5,
+        "reset_seconds": 0.2,
         "simulated_reviewer_wait_seconds": 0.0,
         "total_elapsed_seconds": 1.5,
         "call_counts": CallCounts(llm=0, embedding=0, tools=0, payment_mock=0),

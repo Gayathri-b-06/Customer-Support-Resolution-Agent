@@ -42,6 +42,74 @@ class EvalSeedResult:
     reset_seconds: float
 
 
+def prepare_order_status_ticket_fixture(
+    connection: Connection, settings: Settings, reference_time: datetime
+) -> None:
+    """Replace seeded TKT-113 with a fixture-only initial received ticket.
+
+    I insert the initial state instead of updating a resolved ticket backwards; production
+    services and status transitions are never called or bypassed by this fixture operation.
+    """
+    assert_guarded_database(connection, settings)
+    row = connection.execute(
+        text(
+            """
+            SELECT ticket.customer_id, ticket.order_id
+            FROM app.tickets AS ticket
+            WHERE ticket.display_id = 'TKT-113'
+            """
+        )
+    ).one_or_none()
+    if row is None:
+        raise EvalDatabaseGuardError("order-status fixture ticket is missing")
+    connection.execute(text("DELETE FROM app.tickets WHERE display_id = 'TKT-113'"))
+    connection.execute(
+        text(
+            """
+            INSERT INTO app.tickets (
+                display_id, customer_id, order_id, category, status, summary,
+                created_at, updated_at
+            ) VALUES (
+                'TKT-113', :customer_id, :order_id, 'order_status', 'received',
+                'Synthetic order-status pilot', :created_at, :created_at
+            )
+            """
+        ),
+        {
+            "customer_id": row.customer_id,
+            "order_id": row.order_id,
+            "created_at": reference_time,
+        },
+    )
+
+
+def prepare_case_ticket_message(
+    connection: Connection,
+    settings: Settings,
+    *,
+    ticket_display_id: str,
+    body: str,
+    created_at: datetime,
+) -> None:
+    """Replace the seed summary with one synthetic customer message for a case."""
+    assert_guarded_database(connection, settings)
+    ticket_id = connection.execute(
+        text("SELECT id FROM app.tickets WHERE display_id = :display_id"),
+        {"display_id": ticket_display_id},
+    ).scalar_one_or_none()
+    if ticket_id is None:
+        raise EvalDatabaseGuardError("evaluation ticket is missing")
+    connection.execute(
+        text(
+            """
+            INSERT INTO app.messages (ticket_id, sender_role, body, created_at)
+            VALUES (:ticket_id, 'customer', :body, :created_at)
+            """
+        ),
+        {"ticket_id": ticket_id, "body": body, "created_at": created_at},
+    )
+
+
 def app_tables_to_reset(metadata: MetaData = Base.metadata) -> tuple[Table, ...]:
     """Derive the reset list from app metadata, never from user-supplied names."""
     # I import the mappings before reading metadata so every app table is registered.
@@ -98,6 +166,17 @@ def create_guarded_eval_engine(settings: Settings) -> Engine:
         engine.dispose()
         raise
     return engine
+
+
+def rebuild_guarded_app_schema(engine: Engine, settings: Settings) -> None:
+    """Drop only the app schema after rechecking the live guarded test connection."""
+    test_url, _expected_name, _development_name = guarded_database_target(settings)
+    if engine.url != make_url(test_url):
+        raise EvalDatabaseGuardError("engine URL is not the guarded test database URL")
+    with engine.begin() as connection:
+        # I recheck current_database immediately before the test-only schema reset.
+        assert_guarded_database(connection, settings)
+        connection.execute(text("DROP SCHEMA IF EXISTS app CASCADE"))
 
 
 def policy_documents_for_case(case_id: str) -> tuple[PolicyDocument, ...]:

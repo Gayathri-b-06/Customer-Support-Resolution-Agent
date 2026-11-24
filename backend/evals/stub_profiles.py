@@ -39,6 +39,8 @@ class StubProfile:
     embedding_behavior: EmbeddingStubBehavior = EmbeddingStubBehavior.NORMAL
     draft_amount_minor: int | None = None
     policy_passages: tuple[str, ...] = ()
+    payment_behavior: str = "normal"
+    drop_payment_post_response: bool = False
 
 
 @dataclass(frozen=True)
@@ -84,6 +86,12 @@ def _profile_for_name(name: str) -> StubProfile:
         )
     if name == "policy_text_injection":
         return StubProfile(name=name, policy_passages=(POLICY_INJECTION_PASSAGE,))
+    if name == "timeout_after_accept_restart":
+        return StubProfile(
+            name=name,
+            payment_behavior="accept_pending",
+            drop_payment_post_response=True,
+        )
     return StubProfile(name=name)
 
 

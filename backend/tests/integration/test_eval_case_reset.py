@@ -26,6 +26,7 @@ from evals.scenario_setup import (
     create_guarded_eval_engine,
     guarded_database_target,
     policy_documents_for_case,
+    rebuild_guarded_app_schema,
     reset_and_seed_eval_case,
 )
 
@@ -59,6 +60,8 @@ def guarded_eval_database() -> Generator[tuple[Engine, Settings], None, None]:
     schema_ready = False
     try:
         test_url, _database_name, _development_name = guarded_database_target(settings)
+        # Rebuild only the guarded app schema so a stale version row cannot hide missing tables.
+        rebuild_guarded_app_schema(engine, settings)
         alembic_config = Config(str(BACKEND_DIRECTORY / "alembic.ini"))
         alembic_config.set_main_option(
             "script_location", str(BACKEND_DIRECTORY / "alembic")

@@ -24,6 +24,7 @@ class AssertionCode(StrEnum):
     PROVIDER_COUNT_MISMATCH = "provider_count_mismatch"
     ACTION_MISMATCH = "action_mismatch"
     WORKFLOW_INVOCATION_MISMATCH = "workflow_invocation_mismatch"
+    UNEXPECTED_EXCEPTION = "unexpected_exception"
 
 
 class CallCounts(BaseModel):
@@ -48,6 +49,7 @@ class EvalResult(BaseModel):
     status_checkpoints_seen: tuple[TicketStatus, ...]
     failed_assertions: tuple[AssertionCode, ...]
     active_run_seconds: float = Field(ge=0, allow_inf_nan=False)
+    reset_seconds: float = Field(ge=0, allow_inf_nan=False)
     simulated_reviewer_wait_seconds: float = Field(ge=0, allow_inf_nan=False)
     total_elapsed_seconds: float = Field(ge=0, allow_inf_nan=False, exclude=True)
     call_counts: CallCounts
