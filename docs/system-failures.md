@@ -986,3 +986,31 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: it used the repository-root interpreter path while the shell was in `backend`.
 - Fix: reran with `..\\.venv\\Scripts\\python.exe`; all 10 dataset tests passed.
 - Avoid next time: select the virtual-environment path for the current working directory.
+
+### 2026-11-23 - P4-2 Step 1 static checks
+
+- What went wrong: the first Ruff and strict-mypy runs found formatting and SQLAlchemy typing issues; one source inspection also used an outdated model-file path.
+- Cause: initial reset code used long expressions and metadata APIs whose static types differ from runtime behavior.
+- Fix: split expressions, checked table schema types explicitly, and corrected the model path; unit tests, Ruff, mypy and import-linter then passed.
+- Avoid next time: inspect the current package tree and run targeted static checks before the final Step 1 review.
+
+### 2026-11-23 - P4-2 reset against an unmigrated test database
+
+- What went wrong: reset tests could not truncate app tables because the guarded database had no app schema.
+- Cause: the integration fixture assumed migrations had already been applied.
+- Fix: the fixture now runs Alembic upgrade head with the validated TEST_DATABASE_URL before reset; it never drops a schema.
+- Avoid next time: let the guarded fixture verify and upgrade the test schema before any reset.
+
+### 2026-11-23 - P4-2 guarded integration rerun environment
+
+- What went wrong: the Codex-shell rerun stopped because TEST_DATABASE_URL was not present.
+- Cause: the guarded URL was set only in the owner PowerShell session, not this shell.
+- Fix: rerun the integration command in that same PowerShell session; no database connection was attempted.
+- Avoid next time: run database tests in the shell where the guarded variable is set.
+
+### 2026-11-23 - P4-2 source line lookup
+
+- What went wrong: the first source line lookup returned a regex parse error.
+- Cause: the search pattern had an unmatched parenthesis.
+- Fix: used PowerShell literal pattern matching; no files were changed by the failed lookup.
+- Avoid next time: use literal search patterns for simple symbol lookups.
