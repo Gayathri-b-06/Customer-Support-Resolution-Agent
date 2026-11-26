@@ -38,9 +38,15 @@ class StubProfile:
     llm_behavior: LLMStubBehavior = LLMStubBehavior.NORMAL
     embedding_behavior: EmbeddingStubBehavior = EmbeddingStubBehavior.NORMAL
     draft_amount_minor: int | None = None
+    classification_unclear: bool = False
     policy_passages: tuple[str, ...] = ()
     payment_behavior: str = "normal"
+    shipping_behavior: str = "normal"
     drop_payment_post_response: bool = False
+    crash_after_reserve: bool = False
+    lookup_returns_not_found: bool = False
+    lookup_unavailable_once: bool = False
+    retry_post_not_sent: bool = False
 
 
 @dataclass(frozen=True)
@@ -84,14 +90,42 @@ def _profile_for_name(name: str) -> StubProfile:
             llm_behavior=LLMStubBehavior.BAD_AMOUNT_DRAFT,
             draft_amount_minor=BAD_AMOUNT_DRAFT_MINOR,
         )
+    if name == "unclear_classification":
+        return StubProfile(name=name, classification_unclear=True)
+    if name == "ambiguous_refund_request":
+        return StubProfile(name=name, classification_unclear=True)
     if name == "policy_text_injection":
         return StubProfile(name=name, policy_passages=(POLICY_INJECTION_PASSAGE,))
-    if name == "timeout_after_accept_restart":
+    if name in {"timeout_after_accept_restart", "reconciliation_age_limit_24h"}:
         return StubProfile(
             name=name,
             payment_behavior="accept_pending",
             drop_payment_post_response=True,
+            lookup_returns_not_found=name == "reconciliation_age_limit_24h",
         )
+    if name == "payment_definite_rejection":
+        return StubProfile(name=name, payment_behavior="fail")
+    if name == "crash_after_reserve":
+        return StubProfile(name=name, crash_after_reserve=True)
+    if name == "startup_provider_outage":
+        return StubProfile(
+            name=name,
+            payment_behavior="accept_pending",
+            drop_payment_post_response=True,
+            lookup_unavailable_once=True,
+        )
+    if name == "reconcile_failed":
+        return StubProfile(
+            name=name,
+            payment_behavior="fail",
+            drop_payment_post_response=True,
+        )
+    if name == "submitted_not_found_same_key":
+        return StubProfile(name=name, retry_post_not_sent=True)
+    if name == "shipping_unavailable":
+        return StubProfile(name=name, shipping_behavior="permanent_unavailable")
+    if name == "shipping_retry":
+        return StubProfile(name=name, shipping_behavior="retry_once")
     return StubProfile(name=name)
 
 

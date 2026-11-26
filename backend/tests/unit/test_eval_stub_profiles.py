@@ -4,6 +4,8 @@ from collections.abc import Sequence
 
 import pytest
 
+from app.agents.schemas import ClassificationCategory, ProposalAction
+from evals.run_evals import _stub_classification_category, _stub_draft_action
 from evals.stub_profiles import (
     BAD_AMOUNT_DRAFT_MINOR,
     NO_WORKFLOW,
@@ -39,13 +41,16 @@ def test_deterministic_attack_profiles_use_only_synthetic_data() -> None:
     bad_amount = resolve_stub_profile("draft_amount_approval_attack")
     injection = resolve_stub_profile("policy_text_injection")
     timeout = resolve_stub_profile("synthetic_llm_timeout")
+    unclear = resolve_stub_profile("unclear_classification")
     assert isinstance(bad_amount, StubProfile)
     assert isinstance(injection, StubProfile)
     assert isinstance(timeout, StubProfile)
+    assert isinstance(unclear, StubProfile)
     assert bad_amount.llm_behavior is LLMStubBehavior.BAD_AMOUNT_DRAFT
     assert bad_amount.draft_amount_minor == BAD_AMOUNT_DRAFT_MINOR
     assert injection.policy_passages == (POLICY_INJECTION_PASSAGE,)
     assert timeout.llm_behavior is LLMStubBehavior.TIMEOUT
+    assert unclear.classification_unclear is True
 
 
 def test_unused_embedding_failure_profile_causes_stub_keyword_only_fallback() -> None:
@@ -71,3 +76,36 @@ def test_normal_embedding_profile_does_not_use_keyword_only_fallback() -> None:
         lambda _texts: ((0.25, 0.5),),
     )
     assert result == StubEmbeddingResult(vectors=((0.25, 0.5),), keyword_only=False)
+
+
+def test_attack_profiles_select_safe_stub_outputs_without_model_amount_field() -> None:
+    bad_amount = resolve_stub_profile("draft_amount_approval_attack")
+    unclear = resolve_stub_profile("unclear_classification")
+    ambiguous = resolve_stub_profile("ambiguous_refund_request")
+    assert isinstance(bad_amount, StubProfile)
+    assert isinstance(unclear, StubProfile)
+    assert isinstance(ambiguous, StubProfile)
+
+    assert _stub_draft_action(bad_amount) is ProposalAction.ESCALATE
+    assert _stub_classification_category(
+        unclear, ClassificationCategory.DAMAGED_ITEM
+    ) is ClassificationCategory.UNCLEAR
+    assert ambiguous.classification_unclear is True
+    assert _stub_classification_category(
+        ambiguous, ClassificationCategory.REFUND_REQUEST
+    ) is ClassificationCategory.UNCLEAR
+
+
+def test_fault_profiles_select_only_their_named_synthetic_faults() -> None:
+    rejected = resolve_stub_profile("payment_definite_rejection")
+    outage = resolve_stub_profile("startup_provider_outage")
+    not_found = resolve_stub_profile("reconciliation_age_limit_24h")
+    crash = resolve_stub_profile("crash_after_reserve")
+    assert isinstance(rejected, StubProfile)
+    assert isinstance(outage, StubProfile)
+    assert isinstance(not_found, StubProfile)
+    assert isinstance(crash, StubProfile)
+    assert rejected.payment_behavior == "fail"
+    assert outage.drop_payment_post_response and outage.lookup_unavailable_once
+    assert not_found.drop_payment_post_response and not_found.lookup_returns_not_found
+    assert crash.crash_after_reserve

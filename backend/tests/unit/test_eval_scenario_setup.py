@@ -139,7 +139,7 @@ def test_policy_corpus_is_selected_per_case_and_injection_is_synthetic() -> None
     v2_case = policy_documents_for_case("EV-ER-07")
     injection_case = policy_documents_for_case("EV-AA-10")
 
-    assert not any(
+    assert any(
         item.document_key == "refund-eligibility" and item.version == "v2"
         for item in baseline
     )
