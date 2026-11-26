@@ -1070,3 +1070,105 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: the harness read a customer ORM object's user ID after `runner.start()` rolled back its session and expired the row.
 - Fix: the harness now copies customer and user IDs to UUID values before starting the run and uses those scalars afterward.
 - Avoid next time: do not retain ORM rows across workflow calls that may rollback or close their session.
+### 2026-11-24 — P4-2 Step 4 focused test import
+
+- What went wrong: the focused eval unit suite initially failed with `NameError: User is not defined` after a cleanup removed an import still needed by the test app helper.
+- Cause: the new endpoint-level expired-approval check loads the reviewer model for dependency injection.
+- Fix: restored the `User` import and reran the focused eval unit suite successfully (36 passed).
+- Avoid next time: run the focused tests after import cleanup before running the static checks.
+
+### 2026-11-24 — P4-2 staging permission
+
+- What went wrong: Git could not create `.git/index.lock` while staging the requested files.
+- Cause: the workspace process lacked permission to write the repository index; no stale lock file existed.
+- Fix: staged only the approved code and documentation paths through the authorized Git operation.
+- Avoid next time: check for a stale lock first, then request the approved staging permission instead of changing repository ACLs.
+
+### 2026-11-24 — P4-2 guarded full evaluation assertions
+
+- What went wrong: the 60-case runner completed but exited nonzero: 38 passed and 22 cases failed assertions (33/48 tuning, 5/12 held-out).
+- Cause: the supplied report contains fixed assertion codes; nine cases show `unexpected_exception`, but no exception type or trace was included, so their underlying causes are unconfirmed.
+- Fix: recorded the failed IDs and codes in the ignored evaluation report; no production behavior, held-out stubs, or case definitions were changed to force passes.
+- Avoid next time: capture the runner's safe case-id/exception-type diagnostics when executing the guarded evaluation, then investigate each failing case before changing anything.
+
+### 2026-11-24 — P4-2 diagnostic import check
+
+- What went wrong: Ruff rejected the new diagnostic enum imports as unsorted.
+- Cause: adding the enum changed the required import order in two files.
+- Fix: reordered those imports; the focused tests and quality checks then passed.
+- Avoid next time: run Ruff immediately after adding imports.
+
+### 2026-11-24 — P4-2 observed-state diagnostic Ruff check
+
+- What went wrong: Ruff flagged a missing `Literal` import and unsorted test imports.
+- Cause: the new enum-only result annotations referenced `Literal` without importing it, and the test import block was not in Ruff's order.
+- Fix: added the typing import and sorted the test imports.
+- Avoid next time: run Ruff directly after adding typed diagnostic fields.
+
+### 2026-11-24 — P4-2 eval result validation masked case assertions
+
+- What went wrong: many eval rows were reported with `result_validation_failed` instead of their case assertion codes.
+- Cause: normal rows carried an assertion phase without an exception class, violating the result schema; a second schema failure could replace the original assertions.
+- Fix: normal rows now omit exception metadata, and result construction preserves original codes while recording only allowlisted field and error categories.
+- Avoid next time: validate result-schema changes with both valid and invalid row tests before running the guarded evaluation.
+
+### 2026-11-24 — P4-2 EV-API-08 failed run status
+
+- What went wrong: a definitive provider failure left EV-API-08's run in `awaiting_reconciliation` even though the refund and ticket were failed.
+- Cause: the reconciliation path does not apply the PRD 11.5 failed-refund mapping to the run.
+- Fix: recorded as a known defect and proposed separate fail-first task; no production change made in P4-2.
+- Avoid next time: add a guarded regression for provider failure across refund, ticket and run states before changing the state transition.
+
+### 2026-11-24 — P4-2 focused fixture tests
+
+- What went wrong: the first focused fixture run had two test-only `NameError` failures.
+- Cause: the new tests omitted local test helper and type imports.
+- Fix: added the missing imports and a local SQL recording fake; the focused fixture suite then passed.
+- Avoid next time: run the single touched test file immediately after adding fixture tests.
+
+### 2026-11-25 — P4-2 unit suite stale policy assertion
+
+- What went wrong: the full unit suite had one failure after the default eval policy corpus began including v2.
+- Cause: an older harness test still asserted that the default corpus omitted v2.
+- Fix: updated the assertion to require the default corpus to include v2; case-specific historical and no-policy fixtures remain explicit.
+- Avoid next time: update every corpus-selection test when changing the harness default.
+
+### 2026-11-25 — P4-2 focused harness checks
+
+- What went wrong: the first focused test command used a missing backend-local interpreter, and the new race test used a nonexistent run-status enum member.
+- Cause: the project virtual environment is at the repository root, and the test must use the actual `waiting_for_approval` value.
+- Fix: reran with the root virtual environment and corrected the test value; focused tests and checks passed.
+- Avoid next time: confirm the interpreter path and enum members before running the focused suite.
+
+### 2026-11-26 — P4-2 API-06 crash-recovery resume finding
+
+- What went wrong: the crash-recovery eval raised `UnboundLocalError` during workflow invocation (`app/workflows/graph.py:164`); the observed run failed with a reserved refund and no provider call.
+- Evidence: the safe diagnostic identifies the workflow invocation frame. The variable name was not present in the supplied output; no exception message was recorded.
+- Proposed task: add a failing test for crash-recovery resume, then fix the unbound local in the smallest app change.
+
+### 2026-11-26 — P4-2 MI-06 resumed category finding
+
+- What went wrong: resumed MI-06 reached policy retrieval with a category that has no enum `.value` attribute (`app/policies/retrieval.py:65`).
+- Evidence: the harness starts from the domain enum and resumes the saved checkpoint; the production retrieval node reads the checkpoint category as an enum (`app/workflows/production.py:413, 418-423`).
+- Proposed task: add a failing resumed-workflow test, then normalize the checkpoint category at the workflow boundary.
+
+### 2026-11-26 — P4-2 ER-06 expired-approval resume finding
+
+- What went wrong: after expiry creates a replacement approval, resume sends its ID while the saved checkpoint still contains the old ID (`app/workflows/runner.py:255-264, 435`; rejected at `app/workflows/nodes/wait_for_approval.py:25`).
+- Evidence: the eval uses the real approval decision and runner resume path; it fails with `InvalidApprovalResume` before refund execution.
+- Proposed task: add a failing guarded test for approving a reissued approval, then update the saved workflow state and resume atomically/safely.
+
+### 2026-11-26 — P4-2 API-08 failed-refund run status finding
+
+- What went wrong: a definite provider failure leaves the workflow run `awaiting_reconciliation` although the refund is failed (`app/services/refund_service.py:664`).
+- Evidence: the owner-confirmed eval finding conflicts with the PRD mapping for a failed refund.
+- Proposed task: add a failing guarded regression for the run status after definite provider failure, then apply the PRD state mapping through run service.
+
+### 2026-11-26 — P4-2 final baseline and finding classification
+
+- **Baseline:** owner accepted 54/60 cases (43/48 tuning, 11/12 held-out).
+- **API-08:** confirmed defect at `app/services/refund_service.py:664`; definite provider failure leaves the run awaiting reconciliation. Proposed task: failing guarded test first, then smallest status fix.
+- **API-06:** candidate, unproven by a dedicated failing test; eval reports `UnboundLocalError` at `app/workflows/graph.py:164`. Variable name was not supplied. Proposed task: reproduce with a fail-first crash-recovery test.
+- **MI-06:** candidate, unproven by a dedicated failing test; eval reports a non-enum category at `app/policies/retrieval.py:65`. Proposed task: fail-first checkpoint-resume test.
+- **ER-06:** candidate, unproven by a dedicated failing test; replacement approval resume is at `app/workflows/runner.py:255, 435`, with validation at `app/workflows/nodes/wait_for_approval.py:25`. Proposed task: fail-first reissued-approval resume test.
+- **Labels:** MI-03 is `expectation_conflict` (owner decides). EV-API-09 is a held-out `harness_setup_mismatch`; it remains untouched. No production, case, manifest, or payment-mock changes were made.

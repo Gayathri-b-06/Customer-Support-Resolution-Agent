@@ -39,7 +39,7 @@ Last updated: 2026-11-20
 
 ## Current focus
 
-**P3-13** Safe test app construction with synthetic health checks (REVIEW; owner decides Done).
+**P4-2** Evaluation runner (REVIEW; final owner-run baseline recorded).
 
 ## Inbox (owner adds new requests here)
 
@@ -188,8 +188,8 @@ Done when: there is a report with measured numbers, split by human-assisted and 
 
 | ID   | Task                                                               | Status | Depends on | Done when                                                   |
 | ---- | ------------------------------------------------------------------ | ------ | ---------- | ----------------------------------------------------------- |
-| P4-1 | Eval dataset (about 60 cases, six groups, held-out split)          | Done | P3-11 | Frozen schema, 60 synthetic cases, 12-case pre-run held-out manifest, README and 9 validation tests. Owner reports full backend suite passed; count not supplied. Code commit `f9a2d36`; docs commit pending. |
-| P4-2 | `run_evals.py` harness                                             | IN_PROGRESS | P4-1       | Runs end to end with simulated reviewer decisions           |
+| P4-1 | Eval dataset (about 60 cases, six groups, held-out split)          | DONE | P3-11 | Frozen schema, 60 synthetic cases, 12-case pre-run held-out manifest, README and 9 validation tests. Owner-marked DONE in commit `c21cef7`; owner reports full backend suite passed; count not supplied. |
+| P4-2 | `run_evals.py` harness                                             | REVIEW | P4-1       | Final owner-run baseline: 54/60 (43/48 tuning, 11/12 held-out). Four cases receive report-only `known_defect` labels; MI-03 is `expectation_conflict`; held-out API-09 is `harness_setup_mismatch` and untouched. API-06, MI-06 and ER-06 remain candidates, unproven by dedicated failing tests. Focused eval unit tests: 49 passed; Ruff, strict mypy and all 4 import contracts passed. |
 | P4-3 | Metrics report (prd 16.3)                                          | TODO   | P4-2       | Report generated and reproducible                           |
 | P4-4 | Optional: three-specialist agents and comparison with the baseline | TODO   | P4-3       | Owner approves starting; comparison reported                |
 
@@ -279,3 +279,6 @@ Done when: a fresh clone runs by the documented setup and reproduces the eval nu
 | 2026-11-23 | P3-13 | Routed test app construction through `tests.app_support.build_test_app`, which injects synthetic health by default and only creates a database health probe after validating the guarded test URL. Added an AST scan for direct app-factory calls and tests for early unsafe-URL rejection and zero database connections from synthetic `/health`. Focused: 11 passed; full backend: 1102 passed, 3 existing warnings; Ruff, strict mypy (182 files), all 4 import contracts and diff-check passed. Code commit `c2824a3`; P3-13 is REVIEW. |
 | 2026-11-23 | P4-1 | Added frozen extra-forbid case schema, 60 synthetic cases across six groups, two held-out cases per group, canonical checksum manifest, and README rules for observed resolution mode and stub-mode reporting. Nine validation tests pass; Ruff, strict mypy (185 files), all 4 import contracts and diff-check pass. Owner reports the full backend suite passed (count not supplied). Code commit `f9a2d36`; P4-1 is REVIEW. P4-2 and P4-3 remain TODO; P4-4 untouched. |
 | 2026-11-24 | P4-2 Step 3 pilot | Rebuilt only the guarded test database's `app` schema after checking its live database name, fixing the missing-table reset error. Captured customer IDs before workflow rollback to fix the eligible-case `DetachedInstanceError`. Reset integration: 6 passed; pilot integration: 1 passed; six-case stubbed pilot: 6/6 passed. Per-case reset was 0.80–1.09 s and workflow time 0.47–2.93 s. P4-2 remains IN_PROGRESS; Step 4 has not started. |
+| 2026-11-24 | P4-2 Step 4 | Added all/group/case/pilot CLI selection, guarded report-path handling, reusable synthetic builders, API/restart/fault/clock/concurrency scenarios, and per-case failure reporting. Eval unit tests: 36 passed; Ruff, strict mypy (200 files), and all 4 import contracts passed. Owner ran all 60 guarded cases: 38 passed, 22 failed (33/48 tuning and 5/12 held-out). The full run wrote the report and exited nonzero as designed. P4-2 remains IN_PROGRESS until failures are diagnosed; no production, held-out stub, or case-file changes were made to force passes. |
+| 2026-11-26 | P4-2 findings and report labels | Recorded four app-side findings (API-06, MI-06, ER-06, API-08) as separate fail-first tasks and labeled them `known_defect` in the result writer; MI-03 is `expectation_conflict`. Focused eval unit tests: 48 passed; Ruff, strict mypy (193 files), all 4 import contracts and diff-check passed. No guarded dataset rerun or app change. P4-2 is REVIEW; owner still needs to run the guarded full 60-case command. |
+| 2026-11-26 | P4-2 final baseline clarification | Owner accepted 54/60 (43/48 tuning, 11/12 held-out). API-06, MI-06 and ER-06 are candidates not proven by dedicated failing tests; API-08 is the confirmed product defect. MI-03 is owner-decision expectation conflict; held-out API-09 is a harness setup mismatch and untouched. Result writer labels are report-only. No app, case, manifest, or payment-mock changes. P4-2 is REVIEW. |

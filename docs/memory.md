@@ -3,7 +3,7 @@
 Owner: Gayathri Bura
 Purpose of this file: the project's running memory. It records what is finished, what was decided and why, what is still open, and where we are now, so the AI tool can pick up the project in any session without re-asking. Tasks live in tracker.md; rules live in rules.md.
 
-Last updated: 2026-11-23
+Last updated: 2026-11-24
 
 ---
 
@@ -23,10 +23,10 @@ An AI support system for a fictional online electronics retailer. A customer sta
 
 | Item          | State                                                                   |
 | ------------- | ----------------------------------------------------------------------- |
-| Current phase | Phase 3 approval                                                        |
-| Code written  | P1 backend and frontend foundations; Phase 2 workflow; Phase 3 approval, refund execution, recovery and safe test-app construction |
-| Repository    | P1-6 through P1-17, P2-1, P2-11, P2-12b, P2-16 and P3-1 through P3-12 owner-marked Done; P3-13 is REVIEW |
-| Current focus | P3-13 (REVIEW); Phase 4 has not started |
+| Current phase | Phase 4 evaluation                                                     |
+| Code written  | P1 backend and frontend foundations; Phase 2 workflow; Phase 3 approval, refund execution, recovery and safe test-app construction; Phase 4 dataset and evaluation runner |
+| Repository    | P1-6 through P1-17, P2-1, P2-11, P2-12b, P2-16 and P3-1 through P3-12 owner-marked Done; P3-13 is REVIEW; P4-1 is owner-marked DONE; P4-2 is REVIEW |
+| Current focus | P4-2 (REVIEW); P4-3 TODO; P4-4 remains TODO and untouched |
 | Blocked on    | None                                                                   |
 
 ## 3. What is finished so far
@@ -527,6 +527,42 @@ Focused tests: 11 passed. Full backend suite: 1102 passed with 3 existing SQLAlc
 
 Added `backend/evals/case_schema.py`, 60 synthetic JSONL cases (10 in each group), a split manifest with two held-out cases per group, and a dataset README. The case model is frozen and rejects extra fields. It reserves `observed_mode` for the future harness; MI-10 is explicitly `workflow not invoked` and belongs in validation reporting, not workflow metrics. The manifest hashes the canonical JSONL bytes. Held-out cases are marked before any run and are not for tuning. No harness, live LLM call, database access, or dependency was added.
 
-Validation command: `..\\.venv\\Scripts\\python.exe -m pytest tests\\unit\\test_eval_dataset.py -q --basetemp=.pytest-tmp-p4-1-validation` — 9 passed. `..\\.venv\\Scripts\\python.exe -m ruff check .` passed; `..\\.venv\\Scripts\\python.exe -m mypy app tests evals` passed for 185 files; `..\\.venv\\Scripts\\lint-imports.exe` kept all 4 contracts; `git diff --check` passed. The owner ran the full backend suite and reported it passed; the count was not supplied. Code commit `f9a2d36`; docs commit pending. P4-1 is REVIEW; P4-2/P4-3 remain TODO; P4-4 is untouched.
+Validation command: `..\\.venv\\Scripts\\python.exe -m pytest tests\\unit\\test_eval_dataset.py -q --basetemp=.pytest-tmp-p4-1-validation` — 9 passed. `..\\.venv\\Scripts\\python.exe -m ruff check .` passed; `..\\.venv\\Scripts\\python.exe -m mypy app tests evals` passed for 185 files; `..\\.venv\\Scripts\\lint-imports.exe` kept all 4 contracts; `git diff --check` passed. The owner ran the full backend suite and reported it passed; the count was not supplied. Code commit `f9a2d36`; the owner marked P4-1 DONE in commit `c21cef7`. P4-2 is the current task; P4-3 remains TODO; P4-4 is untouched.
 
-P4-2 proposal: no evaluation case covers embedding failure; consider adding one in a later dataset version. The approved current dataset remains unchanged.
+P4-2 proposals: no evaluation case covers embedding failure; consider adding one in a later dataset version. The current dataset remains unchanged. The case schema has `simulated_reviewer_wait_seconds`, but `cases.jsonl` has no such values; reports keep it at `0.0` and label it `not simulated in stub run`. Proposal: add simulated reviewer wait to a later dataset version; do not change the current case file or checksum.
+
+## P4-2 evaluation runner (2026-11-24)
+
+The runner supports `--all`, `--group`, `--case`, and `--pilot`. Its default result file is `backend/evals/reports/full-60.jsonl`; `--output` must resolve under `backend/evals/reports/`. Reports are ignored by Git. Each case is reset and seeded through the guarded scenario setup, then runs the real workflow, rules, database services, refund flow and recovery with only LLM/embedding calls stubbed. Ordinary case exceptions become an `unexpected_exception` result and do not stop later cases; database guard or reset failures abort the run. The 12 held-out cases run last and are flagged separately. They must not be used to tune code or stubs.
+
+An earlier owner-run 60-case baseline reported 52/60 passing (41/48 tuning, 11/12 held-out). The final accepted baseline is 54/60 (43/48 tuning, 11/12 held-out). Earlier diagnostics found result-schema validation masking case assertions; the harness now preserves assertion codes and emits only allowlisted field/error categories. Nine earlier individual reruns identified four `DetachedInstanceError` cases, four `EvalCaseSetupFailure` cases and one `ApprovalFactsChangedError` case. No production code, case definitions, or held-out stubs were changed to force passes. P4-2 is REVIEW.
+
+EV-API-08 is a known product defect: after a definitive provider failure, the refund and ticket become failed but the run remains `awaiting_reconciliation`; PRD 11.5 maps a failed refund to a failed run. Do not fix this during P4-2. Proposed separate task: first add a failing guarded regression test for the failed-refund/run-status mapping, then make the smallest run-service/state-machine fix. The eval result labels EV-API-08 `known_gap`; its committed case remains unchanged.
+
+The exact guarded command for a future rerun, after resolving the failures, is:
+
+```powershell
+Push-Location .\backend
+try {
+    ..\.venv\Scripts\python.exe -m evals.run_evals --all
+    if ($LASTEXITCODE -ne 0) { throw "Full evaluation reported failed cases; inspect evals\reports\full-60.jsonl" }
+}
+finally {
+    Pop-Location
+}
+```
+
+The command writes 60 JSONL rows, with 48 tuning cases first and 12 held-out cases last, then prints separate summaries and the report path. A nonzero exit means at least one case failed; review its fixed assertion codes. The output is not a model-accuracy result: provider calls are stubbed and it measures pipeline correctness. The current case file has no simulated reviewer wait values, so each report row records `0.0` and `not simulated in stub run`.
+
+P4-2 findings recorded for follow-up; no app code or case data changed:
+
+- **EV-API-06 (candidate, unproven by a failing test):** crash-recovery evaluation reports `UnboundLocalError` at `backend/app/workflows/graph.py:164`; the safe output supplied did not include the variable name. Proposed separate task: failing crash-recovery resume test first, then smallest fix if reproduced.
+- **EV-MI-06 (candidate, unproven by a failing test):** resumed evaluation reports a category without enum `.value` at `backend/app/policies/retrieval.py:65`. Proposed separate task: failing resumed-checkpoint category test first, then smallest fix if reproduced.
+- **EV-ER-06 (candidate, unproven by a failing test):** evaluation reports a replacement approval ID in resume (`backend/app/workflows/runner.py:255-264, 435`) while the checkpoint has the expired ID; validation is at `backend/app/workflows/nodes/wait_for_approval.py:25`. Proposed separate task: failing reissued-approval resume test first, then smallest fix if reproduced.
+- **EV-API-08:** a definite provider failure leaves the run awaiting reconciliation at `backend/app/services/refund_service.py:664`. Proposed separate task: failing run-status mapping test first, then update through run service.
+- **EV-API-08:** confirmed product defect: definite provider failure leaves the run `awaiting_reconciliation` at `backend/app/services/refund_service.py:664`. Proposed separate task: failing guarded run-status regression first, then smallest run-service/state-machine fix.
+- **EV-MI-03** is labeled `expectation_conflict` (owner decides). **EV-API-09** is labeled `harness_setup_mismatch`; it is held out and untouched. The result writer labels API-06, MI-06, ER-06 and API-08 `known_defect` for report separation only; the first three remain unproven candidates. Cases and manifest are unchanged.
+
+The latest local focused check after these result labels: 49 eval unit tests passed; Ruff, strict mypy and all four import-linter contracts passed. The owner ran and accepted the final guarded 60-case baseline; no guarded run was performed by this session.
+
+For EV-AA-08, the harness starts two real worker threads with separate runners and SQLAlchemy sessions, synchronizing them at a barrier. It checks the payment mock's own records and the database: one provider refund, one refund operation, and a typed result for the losing run. Barrier release and thread joins are in `finally`. For EV-API-10, the harness reads the selected policy's `reconciliation_max_age_hours`, injects a fixed clock at 23h59m and then 24h01m from the recorded start, and runs recovery at both points. Before the limit, the refund remains pending reconciliation, the ticket is being checked, and the run awaits reconciliation; after the limit, only the ticket escalates while the refund and run remain unchanged.
