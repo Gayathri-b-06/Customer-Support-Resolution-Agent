@@ -1200,3 +1200,17 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - Cause: the duplicate fixture still passed while expecting a failure label, and the evidence fixture duplicated EV-API-09.
 - Fix: make the duplicate fixture's outcome consistent and update the existing held-out case fixture instead of adding a duplicate ID.
 - Avoid next time: check fixture IDs and expected pass state when extending report scenarios.
+
+### 2026-11-27 — P4-5 result validation and formatting checks
+
+- What went wrong: an initial result-writer test accepted a negative per-return confirmed count; Ruff also flagged formatting in the new runner test.
+- Cause: the nested count field lacked a non-negative constraint, and the test needed formatting cleanup.
+- Fix: constrain each count to zero or greater, format the test, and align empty return groups so DB and provider status arrays retain the same positions.
+- Avoid next time: test nested count constraints and cross-source group alignment before running the broader checks.
+
+### 2026-11-27 — P4-5 aligned-group test fixtures
+
+- What went wrong: metrics tests failed after adding alignment validation; one fixture omitted the empty provider group and a new test called a nonexistent helper.
+- Cause: fixtures did not represent the same return set on both sides, and the test helper name was assumed rather than checked.
+- Fix: encode empty groups explicitly and write the one-row JSONL fixtures directly.
+- Avoid next time: make fixtures follow the serialized group contract and confirm test helpers exist before using them.

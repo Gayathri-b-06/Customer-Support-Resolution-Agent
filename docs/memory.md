@@ -3,7 +3,7 @@
 Owner: Gayathri Bura
 Purpose of this file: the project's running memory. It records what is finished, what was decided and why, what is still open, and where we are now, so the AI tool can pick up the project in any session without re-asking. Tasks live in tracker.md; rules live in rules.md.
 
-Last updated: 2026-11-24
+Last updated: 2026-11-27
 
 ---
 
@@ -25,8 +25,8 @@ An AI support system for a fictional online electronics retailer. A customer sta
 | ------------- | ----------------------------------------------------------------------- |
 | Current phase | Phase 4 evaluation                                                     |
 | Code written  | P1 backend and frontend foundations; Phase 2 workflow; Phase 3 approval, refund execution, recovery and safe test-app construction; Phase 4 dataset and evaluation runner |
-| Repository    | P1-6 through P1-17, P2-1, P2-11, P2-12b, P2-16 and P3-1 through P3-12 owner-marked Done; P3-13 is REVIEW; P4-1 is owner-marked DONE; P4-2 is REVIEW |
-| Current focus | P4-3 (REVIEW); P4-4 remains TODO and untouched |
+| Repository    | P1-6 through P1-17, P2-1, P2-11, P2-12b, P2-16 and P3-1 through P3-12 owner-marked Done; P3-13 is REVIEW; P4-1 and P4-3 are owner-marked DONE; P4-2 is REVIEW; P4-5 is REVIEW |
+| Current focus | P4-5 (REVIEW); P4-4 remains TODO and untouched |
 | Blocked on    | None                                                                   |
 
 ## 3. What is finished so far
@@ -163,6 +163,7 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 | 2026-10-26 | P1-8  | Added auth endpoints, database-loaded role guards, fixed HS256 JWT<br>validation, secure-configurable httpOnly cookie, structured errors, and<br>guarded auth integration tests. PostgreSQL integration suite passed: 84<br>tests. Full suite passed: 515 tests from backend and project root; each<br>reported one Starlette/httpx deprecation warning. Ruff, strict mypy,<br>import-linter, and `git diff --check` passed. Test DB was local<br>`csra_test`; `.env` was not read. P1-8 is in REVIEW, not DONE. |
 | 2026-10-26 | P1-9  | Added shared customer ownership queries/services for orders, tickets,<br>evidence, and messages; a per-request customer-profile dependency; fixed<br>non-disclosing 404s; and eligibility-loader integration through the<br>shared service. Test settings supplied the guarded local PostgreSQL test<br>target without putting its URL in commands or output. Full suite: 535<br>passed from backend and root (1 Starlette/httpx warning each); Ruff<br>`check .`, mypy, import-linter, and `git diff --check` passed. P1-9 is<br>in REVIEW, not DONE. |
 | 2026-10-27 | P1-10 | Added customer-only order and ticket reads, ticket creation with the<br>first customer message in one transaction, fixed-clock timestamps,<br>numeric display-ID allocation and narrow collision retries. Guarded<br>PostgreSQL tests cover ownership, customer-only totals, validation,<br>rollback and retry behavior. Both full suites passed: 549 tests each,<br>with 7 framework warnings each; Ruff, strict mypy, import-linter and<br>diff-check passed. Timestamp-format and test-count corrections are<br>recorded in `docs/system-failures.md`. P1-10 is in REVIEW, not DONE. |
+| 2026-11-27 | P4-5 | Added aligned per-return enum-only refund and provider status groups and confirmed counts. Owner's fresh run passed 54/60 (43/48 tuning, 11/12 held-out); the same six cases failed. EV-IR-08 is now determinable and is not a duplicate (failed+succeeded; rejected+confirmed). Canonical ignored metrics report regenerated. Focused tests: 62 passed (22 writer, 29 runner, 11 metrics); Ruff, strict mypy (194 files), all 4 import-linter contracts passed. No app changes. P4-5 is REVIEW. |
 
 ## 6.2 PRD 7.9 test map and P1-17 walkthrough
 
@@ -570,3 +571,31 @@ The latest local focused check after these result labels: 49 eval unit tests pas
 Added `backend/evals/metrics_report.py`; run it from `backend` with `..\\.venv\\Scripts\\python.exe -m evals.metrics_report`. It reads the saved cases and `reports/full-60.jsonl`, writes ignored `reports/metrics-report.md`, checks IDs/splits and emits a deterministic body with input SHA-256 checksums and no timestamps. The accepted baseline is 54/60 overall; excluding the four `known_defect`, one `expectation_conflict` and one `harness_setup_mismatch` label gives 54/54, shown only as a supplemental figure. EV-IR-08 has aggregate `succeeded`, two refund operations and two provider records, but its saved row has no per-operation states or confirmed-provider statuses; duplicate status is therefore not determinable and it is not counted as a duplicate. Failed refund cases appear as “not evidence” rather than evidence lines. Authorization AA/OS-09 case pass count is 11/11 and explicitly not a full proof. MI-10 is reported under validation and excluded from workflow metrics. Wording accuracy, retrieval quality, grounded quality, LLM-judge wording, cost, retries and real model/provider latency are marked not measured with reasons. Ten fixture tests pass; Ruff, strict mypy (194 files), four import contracts and diff-check pass. P4-3 is REVIEW; no database, `.env`, or provider access was used.
 
 For EV-AA-08, the harness starts two real worker threads with separate runners and SQLAlchemy sessions, synchronizing them at a barrier. It checks the payment mock's own records and the database: one provider refund, one refund operation, and a typed result for the losing run. Barrier release and thread joins are in `finally`. For EV-API-10, the harness reads the selected policy's `reconciliation_max_age_hours`, injects a fixed clock at 23h59m and then 24h01m from the recorded start, and runs recovery at both points. Before the limit, the refund remains pending reconciliation, the ticket is being checked, and the run awaits reconciliation; after the limit, only the ticket escalates while the refund and run remain unchanged.
+
+## P4-5 per-return refund details (2026-11-27)
+
+Eval results now carry per-return refund-operation status groups, payment-mock status groups, and confirmed-provider counts. Both groups use the same deterministic internal return-reference order, including empty groups where a return has rows on only one side. The identifier is used only to group and sort; result JSONL contains enum values and counts, never return IDs or references. Provider status accepts only `accepted`, `pending`, `confirmed`, `rejected`, or `unknown`; an unrecognized mock value is saved as `unknown`. Tests prove stable ordering, aligned empty groups, enum-only serialization, and that old result rows without operation detail are reported as `detail not saved` without inference.
+
+The owner ran the 60 cases with the P4-5 result writer. **54/60 passed** (43/48 tuning, 11/12 held out); the same six failures remain: EV-API-06, EV-API-08, EV-ER-06, EV-MI-03, EV-MI-06, and held-out EV-API-09. EV-IR-08 now records, for its one return, operation states `failed` and `succeeded`, provider statuses `rejected` and `confirmed`, and confirmed-provider count `1`. The duplicate-refund result is **0 and determinable from saved per-operation fields**. The canonical ignored `metrics-report.md` was regenerated from the owner's fresh P4-5 JSONL. Focused tests: `test_eval_result_writer.py` 22 passed, `test_eval_runner.py` 29 passed, and `test_eval_metrics_report.py` 11 passed. Ruff passed; strict mypy passed for 194 source files; all four import-linter contracts passed. No application changes or product fixes were made. To repeat the run and report, set `TEST_DATABASE_URL` in the PowerShell session to the guarded test database, then run:
+
+```powershell
+if ([string]::IsNullOrWhiteSpace($env:TEST_DATABASE_URL)) { throw "Set TEST_DATABASE_URL to the guarded test database first" }
+$runId = [guid]::NewGuid().ToString("N")
+$results = "evals\reports\full-60-p4-5-$runId.jsonl"
+$report = "evals\reports\metrics-p4-5-$runId.md"
+Push-Location .\backend
+try {
+    ..\.venv\Scripts\python.exe -m evals.run_evals --all --output $results
+    $evalExit = $LASTEXITCODE
+    if ($evalExit -notin @(0, 1)) { throw "Evaluation runner or database guard failed" }
+    if (-not (Test-Path -LiteralPath $results)) { throw "No fresh result file was written" }
+    ..\.venv\Scripts\python.exe -m evals.metrics_report --results $results --output $report
+    if ($LASTEXITCODE -ne 0) { throw "Metrics report generation failed" }
+    if ($evalExit -eq 1) { Write-Warning "Some cases failed; inspect $results and $report" }
+}
+finally {
+    Pop-Location
+}
+```
+
+This rerun uses the guarded database and stubbed provider calls; it does not run a live LLM. P4-5 is REVIEW. No product fixes have started.

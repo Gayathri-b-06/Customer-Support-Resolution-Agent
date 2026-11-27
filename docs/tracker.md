@@ -3,7 +3,7 @@
 Owner: Gayathri Bura
 Purpose of this file: the task list. The owner adds and prioritizes tasks. The AI tool reads this file at the start of every session and updates it as it works. Rules for the AI are in rules.md; progress context is in memory.md.
 
-Last updated: 2026-11-20
+Last updated: 2026-11-27
 
 ---
 
@@ -39,7 +39,7 @@ Last updated: 2026-11-20
 
 ## Current focus
 
-**P4-3** Metrics report (REVIEW; deterministic report generated from accepted stub results).
+**P4-5** Save per-operation refund states and provider statuses in eval results.
 
 ## Inbox (owner adds new requests here)
 
@@ -189,9 +189,10 @@ Done when: there is a report with measured numbers, split by human-assisted and 
 | ID   | Task                                                               | Status | Depends on | Done when                                                   |
 | ---- | ------------------------------------------------------------------ | ------ | ---------- | ----------------------------------------------------------- |
 | P4-1 | Eval dataset (about 60 cases, six groups, held-out split)          | DONE | P3-11 | Frozen schema, 60 synthetic cases, 12-case pre-run held-out manifest, README and 9 validation tests. Owner-marked DONE in commit `c21cef7`; owner reports full backend suite passed; count not supplied. |
-| P4-2 | `run_evals.py` harness                                             | REVIEW | P4-1       | Final owner-run baseline: 54/60 (43/48 tuning, 11/12 held-out). Four cases receive report-only `known_defect` labels; MI-03 is `expectation_conflict`; held-out API-09 is `harness_setup_mismatch` and untouched. API-06, MI-06 and ER-06 remain candidates, unproven by dedicated failing tests. Focused eval unit tests: 49 passed; Ruff, strict mypy and all 4 import contracts passed. |
-| P4-3 | Metrics report (prd 16.3)                                          | REVIEW | P4-2       | `backend/evals/reports/metrics-report.md` reproduces 54/60 overall and 54/54 excluding six labeled cases. EV-IR-08 duplicate status is not determinable from aggregate saved counts and is not counted as a duplicate. Failed cases are excluded from evidence lines. Ten fixture tests pass; Ruff, strict mypy (194 files), all 4 import contracts and diff-check pass. |
+| P4-2 | `run_evals.py` harness                                             | Done | P4-1       | Final owner-run baseline: 54/60 (43/48 tuning, 11/12 held-out). Four cases receive report-only `known_defect` labels; MI-03 is `expectation_conflict`; held-out API-09 is `harness_setup_mismatch` and untouched. API-06, MI-06 and ER-06 remain candidates, unproven by dedicated failing tests. Focused eval unit tests: 49 passed; Ruff, strict mypy and all 4 import contracts passed. |
+| P4-3 | Metrics report (prd 16.3)                                          | Done | P4-2       | `backend/evals/reports/metrics-report.md` reproduces 54/60 overall and 54/54 excluding six labeled cases. EV-IR-08 duplicate status is not determinable from aggregate saved counts and is not counted as a duplicate. Failed cases are excluded from evidence lines. Ten fixture tests pass; Ruff, strict mypy (194 files), all 4 import contracts and diff-check pass. |
 | P4-4 | Optional: three-specialist agents and comparison with the baseline | TODO   | P4-3       | Owner approves starting; comparison reported                |
+| P4-5 | Save per-operation refund states and provider statuses in eval results | REVIEW | P4-3 | Added deterministic, aligned per-return operation/provider status groups and confirmed counts using enum values only; unknown provider values become `unknown`. Fresh owner run: 54/60 (43/48 tuning, 11/12 held-out); same six failures. EV-IR-08 is determinable and not a duplicate (failed+succeeded; rejected+confirmed). Focused tests: 62 passed (22 writer, 29 runner, 11 metrics); Ruff, strict mypy (194 files), all 4 import-linter contracts and diff-check pass. Canonical ignored metrics report regenerated. Files: `backend/evals/result_writer.py`, `run_evals.py`, `metrics_report.py`, and three eval unit test files. |
 
 ## Phase 5: Frontend, documentation and demo
 
@@ -283,3 +284,4 @@ Done when: a fresh clone runs by the documented setup and reproduces the eval nu
 | 2026-11-26 | P4-2 findings and report labels | Recorded four app-side findings (API-06, MI-06, ER-06, API-08) as separate fail-first tasks and labeled them `known_defect` in the result writer; MI-03 is `expectation_conflict`. Focused eval unit tests: 48 passed; Ruff, strict mypy (193 files), all 4 import contracts and diff-check passed. No guarded dataset rerun or app change. P4-2 is REVIEW; owner still needs to run the guarded full 60-case command. |
 | 2026-11-26 | P4-2 final baseline clarification | Owner accepted 54/60 (43/48 tuning, 11/12 held-out). API-06, MI-06 and ER-06 are candidates not proven by dedicated failing tests; API-08 is the confirmed product defect. MI-03 is owner-decision expectation conflict; held-out API-09 is a harness setup mismatch and untouched. Result writer labels are report-only. No app, case, manifest, or payment-mock changes. P4-2 is REVIEW. |
 | 2026-11-26 | P4-3 metrics report | Added a deterministic report generator from saved `cases.jsonl` and `full-60.jsonl`. Owner baseline: 54/60 overall and 54/54 after excluding six labeled cases; EV-IR-08 shows 2 refund operations and 2 provider refunds and is listed as a duplicate-count case. Authorization pass count is 11/11 with the stated limitation. MI-10 is separately reported as validation. Fixture tests: 6 passed; Ruff, strict mypy (194 files), all 4 import contracts and diff-check passed. Generated report remains ignored under `backend/evals/reports/`. P4-3 is REVIEW. |
+| 2026-11-27 | P4-5 | Added allowlisted per-return refund-state groups, provider-status groups, and confirmed-provider counts. The groups share a stable internal return-reference order; identifiers are not serialized. Unknown provider statuses map to `unknown`; tests cover stable ordering, aligned empty groups, redaction, and legacy rows labeled `detail not saved`. Owner's fresh run passed 54/60 (43/48 tuning, 11/12 held-out); the same six failures remain. EV-IR-08's failed+succeeded operations and rejected+confirmed provider records make the duplicate metric determinable at zero. Focused tests: 22 writer, 29 runner, 11 metrics passed; Ruff, strict mypy (194 files), all 4 import contracts and diff-check passed. Canonical ignored metrics report regenerated. No app, cases, manifest, payment mock, or spec files changed. |
