@@ -26,7 +26,7 @@ An AI support system for a fictional online electronics retailer. A customer sta
 | Current phase | Phase 4 evaluation                                                     |
 | Code written  | P1 backend and frontend foundations; Phase 2 workflow; Phase 3 approval, refund execution, recovery and safe test-app construction; Phase 4 dataset and evaluation runner |
 | Repository    | P1-6 through P1-17, P2-1, P2-11, P2-12b, P2-16 and P3-1 through P3-12 owner-marked Done; P3-13 is REVIEW; P4-1 is owner-marked DONE; P4-2 is REVIEW |
-| Current focus | P4-2 (REVIEW); P4-3 TODO; P4-4 remains TODO and untouched |
+| Current focus | P4-3 (REVIEW); P4-4 remains TODO and untouched |
 | Blocked on    | None                                                                   |
 
 ## 3. What is finished so far
@@ -564,5 +564,9 @@ P4-2 findings recorded for follow-up; no app code or case data changed:
 - **EV-MI-03** is labeled `expectation_conflict` (owner decides). **EV-API-09** is labeled `harness_setup_mismatch`; it is held out and untouched. The result writer labels API-06, MI-06, ER-06 and API-08 `known_defect` for report separation only; the first three remain unproven candidates. Cases and manifest are unchanged.
 
 The latest local focused check after these result labels: 49 eval unit tests passed; Ruff, strict mypy and all four import-linter contracts passed. The owner ran and accepted the final guarded 60-case baseline; no guarded run was performed by this session.
+
+## P4-3 deterministic metrics report (2026-11-26)
+
+Added `backend/evals/metrics_report.py`; run it from `backend` with `..\\.venv\\Scripts\\python.exe -m evals.metrics_report`. It reads the saved cases and `reports/full-60.jsonl`, writes ignored `reports/metrics-report.md`, checks IDs/splits and emits a deterministic body with input SHA-256 checksums and no timestamps. The accepted baseline is 54/60 overall; excluding the four `known_defect`, one `expectation_conflict` and one `harness_setup_mismatch` label gives 54/54, shown only as a supplemental figure. EV-IR-08 has aggregate `succeeded`, two refund operations and two provider records, but its saved row has no per-operation states or confirmed-provider statuses; duplicate status is therefore not determinable and it is not counted as a duplicate. Failed refund cases appear as “not evidence” rather than evidence lines. Authorization AA/OS-09 case pass count is 11/11 and explicitly not a full proof. MI-10 is reported under validation and excluded from workflow metrics. Wording accuracy, retrieval quality, grounded quality, LLM-judge wording, cost, retries and real model/provider latency are marked not measured with reasons. Ten fixture tests pass; Ruff, strict mypy (194 files), four import contracts and diff-check pass. P4-3 is REVIEW; no database, `.env`, or provider access was used.
 
 For EV-AA-08, the harness starts two real worker threads with separate runners and SQLAlchemy sessions, synchronizing them at a barrier. It checks the payment mock's own records and the database: one provider refund, one refund operation, and a typed result for the losing run. Barrier release and thread joins are in `finally`. For EV-API-10, the harness reads the selected policy's `reconciliation_max_age_hours`, injects a fixed clock at 23h59m and then 24h01m from the recorded start, and runs recovery at both points. Before the limit, the refund remains pending reconciliation, the ticket is being checked, and the run awaits reconciliation; after the limit, only the ticket escalates while the refund and run remain unchanged.

@@ -1172,3 +1172,31 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - **MI-06:** candidate, unproven by a dedicated failing test; eval reports a non-enum category at `app/policies/retrieval.py:65`. Proposed task: fail-first checkpoint-resume test.
 - **ER-06:** candidate, unproven by a dedicated failing test; replacement approval resume is at `app/workflows/runner.py:255, 435`, with validation at `app/workflows/nodes/wait_for_approval.py:25`. Proposed task: fail-first reissued-approval resume test.
 - **Labels:** MI-03 is `expectation_conflict` (owner decides). EV-API-09 is a held-out `harness_setup_mismatch`; it remains untouched. No production, case, manifest, or payment-mock changes were made.
+
+### 2026-11-26 — P4-3 initial metrics test validation
+
+- What went wrong: the first report tests could not parse a saved result row, then Ruff flagged new formatting issues.
+- Cause: the full result model requires an internal elapsed field omitted from JSONL; the initial report code also had long lines and an unused local.
+- Fix: validate a strict projection of saved fields, correct formatting, and rerun the tests and checks successfully.
+- Avoid next time: test the serializer's actual persisted shape and run Ruff on new files before the broader checks.
+
+### 2026-11-26 — P4-3 report discovered duplicate-count case
+
+- What went wrong: the accepted full-60 results contain EV-IR-08 with two refund operations and two provider refunds.
+- Cause: saved per-case counters exceed one for that case; this is a report finding, not a newly diagnosed root cause.
+- Fix: list EV-IR-08 and both observed counts in the metrics report; no application, case, or manifest change.
+- Avoid next time: compute duplicate-count metrics from persisted case counts and surface nonzero cases explicitly.
+
+### 2026-11-26 — P4-3 duplicate status not available from aggregate counts
+
+- What went wrong: the first metrics report treated EV-IR-08's two operations and two provider records as a duplicate.
+- Cause: the saved row has only aggregate counts and one aggregate refund state, not each operation's state or provider confirmation state.
+- Fix: report EV-IR-08 as not determinable from saved counts and exclude it from confirmed duplicate totals.
+- Avoid next time: classify duplicates only when per-operation active states or confirmed provider records are saved.
+
+### 2026-11-26 — P4-3 duplicate metric fixture failures
+
+- What went wrong: two metrics tests failed while covering duplicate and failed-case evidence reporting.
+- Cause: the duplicate fixture still passed while expecting a failure label, and the evidence fixture duplicated EV-API-09.
+- Fix: make the duplicate fixture's outcome consistent and update the existing held-out case fixture instead of adding a duplicate ID.
+- Avoid next time: check fixture IDs and expected pass state when extending report scenarios.

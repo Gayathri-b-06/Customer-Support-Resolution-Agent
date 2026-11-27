@@ -39,7 +39,7 @@ Last updated: 2026-11-20
 
 ## Current focus
 
-**P4-2** Evaluation runner (REVIEW; final owner-run baseline recorded).
+**P4-3** Metrics report (REVIEW; deterministic report generated from accepted stub results).
 
 ## Inbox (owner adds new requests here)
 
@@ -190,7 +190,7 @@ Done when: there is a report with measured numbers, split by human-assisted and 
 | ---- | ------------------------------------------------------------------ | ------ | ---------- | ----------------------------------------------------------- |
 | P4-1 | Eval dataset (about 60 cases, six groups, held-out split)          | DONE | P3-11 | Frozen schema, 60 synthetic cases, 12-case pre-run held-out manifest, README and 9 validation tests. Owner-marked DONE in commit `c21cef7`; owner reports full backend suite passed; count not supplied. |
 | P4-2 | `run_evals.py` harness                                             | REVIEW | P4-1       | Final owner-run baseline: 54/60 (43/48 tuning, 11/12 held-out). Four cases receive report-only `known_defect` labels; MI-03 is `expectation_conflict`; held-out API-09 is `harness_setup_mismatch` and untouched. API-06, MI-06 and ER-06 remain candidates, unproven by dedicated failing tests. Focused eval unit tests: 49 passed; Ruff, strict mypy and all 4 import contracts passed. |
-| P4-3 | Metrics report (prd 16.3)                                          | TODO   | P4-2       | Report generated and reproducible                           |
+| P4-3 | Metrics report (prd 16.3)                                          | REVIEW | P4-2       | `backend/evals/reports/metrics-report.md` reproduces 54/60 overall and 54/54 excluding six labeled cases. EV-IR-08 duplicate status is not determinable from aggregate saved counts and is not counted as a duplicate. Failed cases are excluded from evidence lines. Ten fixture tests pass; Ruff, strict mypy (194 files), all 4 import contracts and diff-check pass. |
 | P4-4 | Optional: three-specialist agents and comparison with the baseline | TODO   | P4-3       | Owner approves starting; comparison reported                |
 
 ## Phase 5: Frontend, documentation and demo
@@ -282,3 +282,4 @@ Done when: a fresh clone runs by the documented setup and reproduces the eval nu
 | 2026-11-24 | P4-2 Step 4 | Added all/group/case/pilot CLI selection, guarded report-path handling, reusable synthetic builders, API/restart/fault/clock/concurrency scenarios, and per-case failure reporting. Eval unit tests: 36 passed; Ruff, strict mypy (200 files), and all 4 import contracts passed. Owner ran all 60 guarded cases: 38 passed, 22 failed (33/48 tuning and 5/12 held-out). The full run wrote the report and exited nonzero as designed. P4-2 remains IN_PROGRESS until failures are diagnosed; no production, held-out stub, or case-file changes were made to force passes. |
 | 2026-11-26 | P4-2 findings and report labels | Recorded four app-side findings (API-06, MI-06, ER-06, API-08) as separate fail-first tasks and labeled them `known_defect` in the result writer; MI-03 is `expectation_conflict`. Focused eval unit tests: 48 passed; Ruff, strict mypy (193 files), all 4 import contracts and diff-check passed. No guarded dataset rerun or app change. P4-2 is REVIEW; owner still needs to run the guarded full 60-case command. |
 | 2026-11-26 | P4-2 final baseline clarification | Owner accepted 54/60 (43/48 tuning, 11/12 held-out). API-06, MI-06 and ER-06 are candidates not proven by dedicated failing tests; API-08 is the confirmed product defect. MI-03 is owner-decision expectation conflict; held-out API-09 is a harness setup mismatch and untouched. Result writer labels are report-only. No app, case, manifest, or payment-mock changes. P4-2 is REVIEW. |
+| 2026-11-26 | P4-3 metrics report | Added a deterministic report generator from saved `cases.jsonl` and `full-60.jsonl`. Owner baseline: 54/60 overall and 54/54 after excluding six labeled cases; EV-IR-08 shows 2 refund operations and 2 provider refunds and is listed as a duplicate-count case. Authorization pass count is 11/11 with the stated limitation. MI-10 is separately reported as validation. Fixture tests: 6 passed; Ruff, strict mypy (194 files), all 4 import contracts and diff-check passed. Generated report remains ignored under `backend/evals/reports/`. P4-3 is REVIEW. |
