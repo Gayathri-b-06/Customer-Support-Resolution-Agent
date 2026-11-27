@@ -15,6 +15,7 @@ from evals.result_writer import (
     EligibilityCheckDiagnostic,
     EvalResult,
     ExceptionPhase,
+    ProviderRefundStatus,
     WorkflowNode,
     active_run_seconds,
     append_result,
@@ -37,6 +38,9 @@ def _result_values(**overrides: object) -> dict[str, object]:
         "observed_refund_state": "none",
         "observed_refund_count": 0,
         "observed_provider_count": 0,
+        "observed_refund_states_by_return": (),
+        "observed_provider_statuses_by_return": (),
+        "observed_confirmed_provider_counts_by_return": (),
         "observed_evidence_row_count": None,
         "failed_assertions": (),
         "active_run_seconds": 1.5,
@@ -69,6 +73,9 @@ def test_result_contains_only_the_allowlisted_fields_and_enum_assertions() -> No
         "observed_refund_state",
         "observed_refund_count",
         "observed_provider_count",
+        "observed_refund_states_by_return",
+        "observed_provider_statuses_by_return",
+        "observed_confirmed_provider_counts_by_return",
     }.issubset(parsed)
     with pytest.raises(ValidationError):
         _result(failed_assertions=("model said something",))
@@ -122,6 +129,38 @@ def test_observed_state_accepts_only_enum_values_and_nonnegative_counts() -> Non
         _result(observed_photo_evidence_count=-1)
     with pytest.raises(ValidationError):
         _result(observed_approval_consumed="yes")
+
+
+def test_per_return_refund_details_are_enum_and_count_only() -> None:
+    line = serialize_result(
+        _result(
+            observed_refund_count=2,
+            observed_provider_count=2,
+            observed_refund_states_by_return=(
+                (RefundOperationStatus.FAILED, RefundOperationStatus.SUCCEEDED),
+            ),
+            observed_provider_statuses_by_return=(
+                (ProviderRefundStatus.REJECTED, ProviderRefundStatus.CONFIRMED),
+            ),
+            observed_confirmed_provider_counts_by_return=(1,),
+        )
+    )
+    parsed = json.loads(line)
+
+    assert parsed["observed_refund_states_by_return"] == [["failed", "succeeded"]]
+    assert parsed["observed_provider_statuses_by_return"] == [["rejected", "confirmed"]]
+    assert parsed["observed_confirmed_provider_counts_by_return"] == [1]
+    assert "return_id" not in line and "return_reference" not in line
+    with pytest.raises(ValidationError):
+        _result(observed_provider_statuses_by_return=(("provider raw message",),))
+    with pytest.raises(ValidationError):
+        _result(observed_confirmed_provider_counts_by_return=(-1,))
+    with pytest.raises(ValidationError):
+        _result(
+            observed_refund_states_by_return=((RefundOperationStatus.SUCCEEDED,),),
+            observed_provider_statuses_by_return=(),
+            observed_confirmed_provider_counts_by_return=(0,),
+        )
 
 
 def test_run_failure_diagnostic_accepts_only_allowlisted_codes() -> None:

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from enum import StrEnum
 from pathlib import Path
-from typing import Final, Literal, cast
+from typing import Annotated, Final, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
@@ -29,6 +29,14 @@ class AssertionCode(StrEnum):
     RESULT_VALIDATION_FAILED = "result_validation_failed"
 
 
+class ProviderRefundStatus(StrEnum):
+    ACCEPTED = "accepted"
+    PENDING = "pending"
+    CONFIRMED = "confirmed"
+    REJECTED = "rejected"
+    UNKNOWN = "unknown"
+
+
 class ValidationField(StrEnum):
     ROOT = "root"
     CASE_ID = "case_id"
@@ -45,6 +53,9 @@ class ValidationField(StrEnum):
     OBSERVED_REFUND_STATE = "observed_refund_state"
     OBSERVED_REFUND_COUNT = "observed_refund_count"
     OBSERVED_PROVIDER_COUNT = "observed_provider_count"
+    OBSERVED_REFUND_STATES_BY_RETURN = "observed_refund_states_by_return"
+    OBSERVED_PROVIDER_STATUSES_BY_RETURN = "observed_provider_statuses_by_return"
+    OBSERVED_CONFIRMED_PROVIDER_COUNTS_BY_RETURN = "observed_confirmed_provider_counts_by_return"
     OBSERVED_EVIDENCE_ROW_COUNT = "observed_evidence_row_count"
     OBSERVED_DESCRIPTION_EVIDENCE_COUNT = "observed_description_evidence_count"
     OBSERVED_PHOTO_EVIDENCE_COUNT = "observed_photo_evidence_count"
@@ -174,6 +185,11 @@ class EvalResult(BaseModel):
     observed_refund_state: RefundOperationStatus | Literal["none"] | None
     observed_refund_count: int | None = Field(ge=0)
     observed_provider_count: int | None = Field(ge=0)
+    observed_refund_states_by_return: tuple[tuple[RefundOperationStatus, ...], ...] | None = None
+    observed_provider_statuses_by_return: tuple[tuple[ProviderRefundStatus, ...], ...] | None = None
+    observed_confirmed_provider_counts_by_return: tuple[
+        Annotated[int, Field(ge=0)], ...
+    ] | None = None
     observed_evidence_row_count: int | None = Field(default=None, ge=0)
     observed_description_evidence_count: int | None = Field(default=None, ge=0)
     observed_photo_evidence_count: int | None = Field(default=None, ge=0)
@@ -229,6 +245,16 @@ class EvalResult(BaseModel):
             self.total_elapsed_seconds, self.simulated_reviewer_wait_seconds
         ):
             raise ValueError("active runtime must exclude simulated reviewer wait")
+        detail_groups = (
+            self.observed_refund_states_by_return,
+            self.observed_provider_statuses_by_return,
+            self.observed_confirmed_provider_counts_by_return,
+        )
+        if any(group is not None for group in detail_groups):
+            if any(group is None for group in detail_groups):
+                raise ValueError("per-return refund details must be recorded together")
+            if len({len(group) for group in detail_groups if group is not None}) != 1:
+                raise ValueError("per-return refund detail groups must align")
         return self
 
 
@@ -337,6 +363,9 @@ def build_eval_result(**values: object) -> EvalResult:
             observed_refund_state=None,
             observed_refund_count=None,
             observed_provider_count=None,
+            observed_refund_states_by_return=None,
+            observed_provider_statuses_by_return=None,
+            observed_confirmed_provider_counts_by_return=None,
             observed_evidence_row_count=None,
             observed_description_evidence_count=None,
             observed_photo_evidence_count=None,

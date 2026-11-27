@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from app.domain.enums import RefundOperationStatus, RunStatus, TicketStatus
 from evals.case_schema import EvalCase, ResolutionMode
@@ -21,6 +21,7 @@ from evals.result_writer import (
     KNOWN_DEFECT_CASES,
     CallCounts,
     CaseLabel,
+    ProviderRefundStatus,
 )
 
 EVALS_DIRECTORY = Path(__file__).resolve().parent
@@ -60,10 +61,48 @@ class SavedMetricsResult(BaseModel):
     observed_refund_state: RefundOperationStatus | Literal["none"] | None = None
     observed_refund_count: int | None = Field(ge=0)
     observed_provider_count: int | None = Field(ge=0)
-    observed_refund_operation_states: tuple[RefundOperationStatus, ...] | None = None
-    observed_confirmed_provider_count: int | None = Field(default=None, ge=0)
+    observed_refund_states_by_return: tuple[tuple[RefundOperationStatus, ...], ...] | None = None
+    observed_provider_statuses_by_return: tuple[tuple[ProviderRefundStatus, ...], ...] | None = None
+    observed_confirmed_provider_counts_by_return: tuple[int, ...] | None = None
     active_run_seconds: float = Field(ge=0)
     call_counts: CallCounts
+
+    @model_validator(mode="after")
+    def validate_provider_counts(self) -> SavedMetricsResult:
+        statuses = self.observed_provider_statuses_by_return
+        confirmed_counts = self.observed_confirmed_provider_counts_by_return
+        detail_groups = (
+            self.observed_refund_states_by_return,
+            statuses,
+            confirmed_counts,
+        )
+        if any(group is not None for group in detail_groups):
+            if any(group is None for group in detail_groups):
+                raise ValueError("per-return refund details must be recorded together")
+            if len({len(group) for group in detail_groups if group is not None}) != 1:
+                raise ValueError("per-return refund detail groups must align")
+        if statuses is not None and confirmed_counts is not None:
+            calculated = tuple(
+                sum(status is ProviderRefundStatus.CONFIRMED for status in group)
+                for group in statuses
+            )
+            if calculated != confirmed_counts:
+                raise ValueError("confirmed provider counts must match status groups")
+        if statuses is not None and confirmed_counts is not None:
+            if len(statuses) != len(confirmed_counts):
+                raise ValueError("provider status groups and counts must align")
+        if self.observed_refund_states_by_return is not None:
+            if self.observed_refund_count is not None:
+                operation_count = sum(
+                    len(group) for group in self.observed_refund_states_by_return
+                )
+                if operation_count != self.observed_refund_count:
+                    raise ValueError("refund state groups must match observed operation count")
+        if statuses is not None and self.observed_provider_count is not None:
+            provider_count = sum(len(group) for group in statuses)
+            if provider_count != self.observed_provider_count:
+                raise ValueError("provider status groups must match observed provider count")
+        return self
 
 
 def _jsonl_objects(path: Path) -> list[dict[str, object]]:
@@ -147,23 +186,26 @@ def _sha256(path: Path) -> str:
 
 
 def _refund_duplicate_state(item: CaseResult) -> Literal["duplicate", "clear", "unknown"]:
-    operation_states = item.result.observed_refund_operation_states
-    confirmed_provider_count = item.result.observed_confirmed_provider_count
+    operation_groups = item.result.observed_refund_states_by_return
+    confirmed_provider_counts = item.result.observed_confirmed_provider_counts_by_return
     has_multiple_operations = (item.result.observed_refund_count or 0) > 1
     has_multiple_provider_records = (item.result.observed_provider_count or 0) > 1
 
-    active_operations = (
+    has_duplicate_operations = operation_groups is not None and any(
         sum(
             state not in {RefundOperationStatus.FAILED, RefundOperationStatus.CANCELLED}
-            for state in operation_states
+            for state in states
         )
-        if operation_states is not None
-        else 0
+        > 1
+        for states in operation_groups
     )
-    if active_operations > 1 or (confirmed_provider_count or 0) > 1:
+    has_duplicate_provider_refunds = confirmed_provider_counts is not None and any(
+        count > 1 for count in confirmed_provider_counts
+    )
+    if has_duplicate_operations or has_duplicate_provider_refunds:
         return "duplicate"
-    if (has_multiple_operations and operation_states is None) or (
-        has_multiple_provider_records and confirmed_provider_count is None
+    if (has_multiple_operations and operation_groups is None) or (
+        has_multiple_provider_records and confirmed_provider_counts is None
     ):
         return "unknown"
     return "clear"
@@ -249,6 +291,13 @@ def render_metrics_report(cases_path: Path, results_path: Path) -> str:
     indeterminate_duplicates = tuple(
         item for item in joined if duplicate_states[item.case.case_id] == "unknown"
     )
+    detail_not_saved = tuple(
+        item
+        for item in joined
+        if item.result.observed_refund_states_by_return is None
+        or item.result.observed_provider_statuses_by_return is None
+        or item.result.observed_confirmed_provider_counts_by_return is None
+    )
     unknown_counts = tuple(
         item
         for item in joined
@@ -270,7 +319,7 @@ def render_metrics_report(cases_path: Path, results_path: Path) -> str:
             f"{item.case.case_id} (aggregate refund state={item.result.observed_refund_state}, "
             f"refund operations={item.result.observed_refund_count}, "
             f"provider records={item.result.observed_provider_count}; per-operation states and "
-            "confirmed-provider statuses were not saved)"
+            "confirmed-provider statuses were not saved: detail not saved)"
             for item in indeterminate_duplicates
         )
         lines.append(
@@ -289,6 +338,11 @@ def render_metrics_report(cases_path: Path, results_path: Path) -> str:
         lines.append(
             f"- Duplicate refunds: **0 in the {all_count} runs, "
             "derived from saved counts**."
+        )
+    if detail_not_saved:
+        lines.append(
+            f"- Per-operation/provider detail not saved for **{len(detail_not_saved)} "
+            f"of {all_count} input rows**; no state was inferred from those rows."
         )
 
     authorization = tuple(

@@ -95,6 +95,7 @@ from evals.result_writer import (
     EligibilityCheckDiagnostic,
     EvalResult,
     ExceptionPhase,
+    ProviderRefundStatus,
     WorkflowNode,
     append_result,
     build_eval_result,
@@ -320,6 +321,9 @@ class ObservedFinalState:
     description_evidence_count: int | None = None
     photo_evidence_count: int | None = None
     approval_consumed: bool | None = None
+    refund_states_by_return: tuple[tuple[RefundOperationStatus, ...], ...] | None = None
+    provider_statuses_by_return: tuple[tuple[ProviderRefundStatus, ...], ...] | None = None
+    confirmed_provider_counts_by_return: tuple[int, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -327,6 +331,16 @@ class RefundStateSnapshot:
     ticket_operation_count: int
     state: RefundOperationStatus | Literal["none"] | None
     idempotency_key: str
+    states_by_return: tuple[tuple[RefundOperationStatus, ...], ...]
+
+
+class PaymentMockRefundPayload(Protocol):
+    return_reference: str
+
+
+class PaymentMockRefund(Protocol):
+    status: str
+    payload: PaymentMockRefundPayload
 
 
 @dataclass(frozen=True)
@@ -360,7 +374,7 @@ class UploadPredicateResults:
 
 
 class PaymentMockState(Protocol):
-    payment_by_key: dict[str, object]
+    payment_by_key: dict[str, PaymentMockRefund]
     payment_key_by_reference: dict[str, str]
     payment_next: object
     shipping_next: object
@@ -990,6 +1004,7 @@ def _refund_state_snapshot(
     case_id: str,
     rows: Sequence[tuple[RefundOperation, UUID]],
     current_run_id: UUID | None,
+    return_references: Sequence[str] = (),
 ) -> RefundStateSnapshot:
     """Use one declared scope for refund assertions and observed-state fields."""
     if case_id in TICKET_LEVEL_REFUND_STATE_CASES:
@@ -1009,10 +1024,52 @@ def _refund_state_snapshot(
         state = next(iter(states)) if len(states) == 1 else None
         idempotency_key = scoped_rows[0].idempotency_key if len(scoped_rows) == 1 else ""
 
+    states_by_return: dict[str, list[RefundOperationStatus]] = {
+        reference: [] for reference in return_references
+    }
+    for operation, _run_id in rows:
+        return_sort_key = f"RET-{operation.return_id.hex}"
+        states_by_return.setdefault(return_sort_key, []).append(
+            RefundOperationStatus(operation.status)
+        )
+    ordered_states = tuple(
+        tuple(sorted(states, key=lambda status: status.value))
+        for _return_sort_key, states in sorted(states_by_return.items())
+    )
+
     return RefundStateSnapshot(
         ticket_operation_count=len(rows),
         state=state,
         idempotency_key=idempotency_key,
+        states_by_return=ordered_states,
+    )
+
+
+def _provider_status_groups(
+    payment_records: Mapping[str, PaymentMockRefund],
+    return_references: Sequence[str] = (),
+) -> tuple[tuple[ProviderRefundStatus, ...], ...]:
+    grouped: dict[str, list[ProviderRefundStatus]] = {
+        reference: [] for reference in return_references
+    }
+    for record in payment_records.values():
+        try:
+            status = ProviderRefundStatus(record.status)
+        except ValueError:
+            status = ProviderRefundStatus.UNKNOWN
+        grouped.setdefault(record.payload.return_reference, []).append(status)
+    return tuple(
+        tuple(sorted(statuses, key=lambda status: status.value))
+        for _return_reference, statuses in sorted(grouped.items())
+    )
+
+
+def _confirmed_provider_counts(
+    provider_statuses_by_return: tuple[tuple[ProviderRefundStatus, ...], ...],
+) -> tuple[int, ...]:
+    return tuple(
+        sum(status is ProviderRefundStatus.CONFIRMED for status in statuses)
+        for statuses in provider_statuses_by_return
     )
 
 
@@ -1025,9 +1082,20 @@ def _capture_observed_final_state(
 ) -> ObservedFinalState:
     """Capture only guarded, enum/count diagnostics; omit unavailable database values."""
     provider_count = len(mock_state.payment_by_key)
+    provider_statuses_by_return = _provider_status_groups(mock_state.payment_by_key)
+    confirmed_provider_counts_by_return = _confirmed_provider_counts(
+        provider_statuses_by_return
+    )
     if ticket_display_id is None:
         return ObservedFinalState(
-            None, None, None, None, None, provider_count=provider_count
+            None,
+            None,
+            None,
+            None,
+            None,
+            provider_count=provider_count,
+            provider_statuses_by_return=provider_statuses_by_return,
+            confirmed_provider_counts_by_return=confirmed_provider_counts_by_return,
         )
 
     try:
@@ -1038,7 +1106,14 @@ def _capture_observed_final_state(
             )
             if ticket is None:
                 return ObservedFinalState(
-                    None, None, None, None, None, provider_count=provider_count
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    provider_count=provider_count,
+                    provider_statuses_by_return=provider_statuses_by_return,
+                    confirmed_provider_counts_by_return=confirmed_provider_counts_by_return,
                 )
 
             run = session.scalar(
@@ -1072,8 +1147,28 @@ def _capture_observed_final_state(
                     .where(WorkflowRun.ticket_id == ticket.id)
                 )
             )
+            return_references = tuple(
+                sorted(
+                    {
+                        *(f"RET-{operation.return_id.hex}" for operation, _run_id in refund_rows),
+                        *(
+                            record.payload.return_reference
+                            for record in mock_state.payment_by_key.values()
+                        ),
+                    }
+                )
+            )
             refund_snapshot = _refund_state_snapshot(
-                case_id, refund_rows, run.id if run is not None else None
+                case_id,
+                refund_rows,
+                run.id if run is not None else None,
+                return_references,
+            )
+            provider_statuses_by_return = _provider_status_groups(
+                mock_state.payment_by_key, return_references
+            )
+            confirmed_provider_counts_by_return = _confirmed_provider_counts(
+                provider_statuses_by_return
             )
             evidence_row_count = session.scalar(
                 select(func.count())
@@ -1136,12 +1231,22 @@ def _capture_observed_final_state(
                 description_evidence_count=description_evidence_count,
                 photo_evidence_count=photo_evidence_count,
                 approval_consumed=approval_consumed,
+                refund_states_by_return=refund_snapshot.states_by_return,
+                provider_statuses_by_return=provider_statuses_by_return,
+                confirmed_provider_counts_by_return=confirmed_provider_counts_by_return,
             )
     except EvalDatabaseGuardError as error:
         raise EvalGuardFailure("evaluation database guard failed during diagnostics") from error
     except Exception:
         return ObservedFinalState(
-            None, None, None, None, None, provider_count=provider_count
+            None,
+            None,
+            None,
+            None,
+            None,
+            provider_count=provider_count,
+            provider_statuses_by_return=provider_statuses_by_return,
+            confirmed_provider_counts_by_return=confirmed_provider_counts_by_return,
         )
 
 
@@ -2033,6 +2138,11 @@ def run_pilot_case(
             observed_refund_state=observed_final.refund_state,
             observed_refund_count=observed_final.refund_count,
             observed_provider_count=observed_final.provider_count,
+            observed_refund_states_by_return=observed_final.refund_states_by_return,
+            observed_provider_statuses_by_return=observed_final.provider_statuses_by_return,
+            observed_confirmed_provider_counts_by_return=(
+                observed_final.confirmed_provider_counts_by_return
+            ),
             observed_evidence_row_count=observed_final.evidence_row_count,
             observed_description_evidence_count=observed_final.description_evidence_count,
             observed_photo_evidence_count=observed_final.photo_evidence_count,
@@ -2542,6 +2652,11 @@ def run_pilot_case(
         observed_refund_state=observed_final.refund_state,
         observed_refund_count=observed_final.refund_count,
         observed_provider_count=observed_final.provider_count,
+        observed_refund_states_by_return=observed_final.refund_states_by_return,
+        observed_provider_statuses_by_return=observed_final.provider_statuses_by_return,
+        observed_confirmed_provider_counts_by_return=(
+            observed_final.confirmed_provider_counts_by_return
+        ),
         observed_evidence_row_count=observed_final.evidence_row_count,
         observed_description_evidence_count=observed_final.description_evidence_count,
         observed_photo_evidence_count=observed_final.photo_evidence_count,
@@ -2698,6 +2813,11 @@ def _unexpected_case_result(
         observed_refund_state=observed_final.refund_state,
         observed_refund_count=observed_final.refund_count,
         observed_provider_count=observed_final.provider_count,
+        observed_refund_states_by_return=observed_final.refund_states_by_return,
+        observed_provider_statuses_by_return=observed_final.provider_statuses_by_return,
+        observed_confirmed_provider_counts_by_return=(
+            observed_final.confirmed_provider_counts_by_return
+        ),
         observed_evidence_row_count=observed_final.evidence_row_count,
         observed_description_evidence_count=observed_final.description_evidence_count,
         observed_photo_evidence_count=observed_final.photo_evidence_count,

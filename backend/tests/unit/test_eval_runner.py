@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import socket
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -34,17 +34,25 @@ from app.services.eligibility_loader import LoadedEligibilityInput
 from app.services.run_service import RunStatusView
 from app.workflows.runner import StartRunResult, WorkflowRunner
 from app.workflows.state import WorkflowState
-from evals.result_writer import AssertionCode, ExceptionPhase, WorkflowNode
+from evals.result_writer import (
+    AssertionCode,
+    ExceptionPhase,
+    ProviderRefundStatus,
+    WorkflowNode,
+)
 from evals.run_evals import (
     PILOT_REVIEW_CASE_IDS,
     DropPaymentPostResponseTransport,
     DropPostResponseControl,
     MI06EligibilityDiagnostic,
     ObservedFinalState,
+    PaymentMockRefund,
     TicketStatusCheckpoints,
     WorkflowFailureCapture,
     _approval_race_matches_persisted_state,
+    _confirmed_provider_counts,
     _install_workflow_node_capture,
+    _provider_status_groups,
     _rebuild_runner_for_expired_approval,
     _record_escalation_reviewer_action,
     _refund_state_snapshot,
@@ -352,6 +360,94 @@ def test_ir08_reports_current_run_refund_and_ticket_operation_total() -> None:
     assert snapshot.ticket_operation_count == 2
     assert snapshot.state is RefundOperationStatus.SUCCEEDED
     assert snapshot.idempotency_key == "current-key"
+    assert snapshot.states_by_return == (
+        (RefundOperationStatus.FAILED, RefundOperationStatus.SUCCEEDED),
+    )
+
+
+def test_runner_refund_detail_capture_is_stable_and_redacted() -> None:
+    return_ids = (UUID(int=1), UUID(int=2))
+    order_id = uuid4()
+    return_two = RefundOperation(
+        id=uuid4(),
+        order_id=order_id,
+        return_id=return_ids[1],
+        proposal_id=uuid4(),
+        amount_minor=100,
+        currency="INR",
+        idempotency_key="synthetic-key-two",
+        status="reserved",
+    )
+    return_one_failed = RefundOperation(
+        id=uuid4(),
+        order_id=order_id,
+        return_id=return_ids[0],
+        proposal_id=uuid4(),
+        amount_minor=100,
+        currency="INR",
+        idempotency_key="synthetic-key-failed",
+        status="failed",
+    )
+    return_one_succeeded = RefundOperation(
+        id=uuid4(),
+        order_id=order_id,
+        return_id=return_ids[0],
+        proposal_id=uuid4(),
+        amount_minor=100,
+        currency="INR",
+        idempotency_key="synthetic-key-succeeded",
+        status="succeeded",
+    )
+    operation_rows = (
+        (return_two, uuid4()),
+        (return_one_succeeded, uuid4()),
+        (return_one_failed, uuid4()),
+    )
+    reference_one = f"RET-{return_ids[0].hex}"
+    reference_two = f"RET-{return_ids[1].hex}"
+    reference_three = f"RET-{UUID(int=3).hex}"
+    return_references = (reference_one, reference_two, reference_three)
+    first_operation_groups = _refund_state_snapshot(
+        "EV-IR-08", operation_rows, None, return_references
+    ).states_by_return
+    second_operation_groups = _refund_state_snapshot(
+        "EV-IR-08", tuple(reversed(operation_rows)), None, return_references
+    ).states_by_return
+    provider_records: dict[str, object] = {
+        "synthetic-provider-key-c": SimpleNamespace(
+            status="confirmed", payload=SimpleNamespace(return_reference=reference_three)
+        ),
+        "synthetic-provider-key-b": SimpleNamespace(
+            status="private unknown value", payload=SimpleNamespace(return_reference=reference_one)
+        ),
+        "synthetic-provider-key-a": SimpleNamespace(
+            status="rejected", payload=SimpleNamespace(return_reference=reference_one)
+        ),
+    }
+    typed_records = cast(Mapping[str, PaymentMockRefund], provider_records)
+    first_provider_groups = _provider_status_groups(typed_records, return_references)
+    second_provider_groups = _provider_status_groups(
+        cast(Mapping[str, PaymentMockRefund], dict(reversed(tuple(provider_records.items())))),
+        return_references,
+    )
+
+    assert first_operation_groups == second_operation_groups
+    assert first_operation_groups == (
+        (RefundOperationStatus.FAILED, RefundOperationStatus.SUCCEEDED),
+        (RefundOperationStatus.RESERVED,),
+        (),
+    )
+    assert first_provider_groups == second_provider_groups
+    assert first_provider_groups == (
+        (ProviderRefundStatus.REJECTED, ProviderRefundStatus.UNKNOWN),
+        (),
+        (ProviderRefundStatus.CONFIRMED,),
+    )
+    assert _confirmed_provider_counts(first_provider_groups) == (0, 0, 1)
+    assert "private unknown value" not in repr(first_provider_groups)
+    assert return_ids[0].hex not in repr(first_operation_groups)
+    assert reference_one not in repr(first_provider_groups)
+    assert reference_three not in repr(first_provider_groups)
 
 
 def test_upload_predicate_results_expose_only_fixed_boolean_fields() -> None:

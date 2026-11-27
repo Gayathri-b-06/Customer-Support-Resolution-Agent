@@ -8,7 +8,12 @@ import pytest
 from app.domain.enums import RefundOperationStatus, RunStatus, TicketStatus
 from evals.case_schema import EvalCase, EvalGroup
 from evals.metrics_report import render_metrics_report
-from evals.result_writer import AssertionCode, CallCounts, build_eval_result
+from evals.result_writer import (
+    AssertionCode,
+    CallCounts,
+    ProviderRefundStatus,
+    build_eval_result,
+)
 
 
 def _pair(
@@ -68,6 +73,23 @@ def _pair(
         ),
         observed_refund_count=refund_count,
         observed_provider_count=provider_count,
+        observed_refund_states_by_return=(
+            (
+                tuple(RefundOperationStatus(state) for state in refund_operation_states)
+                if refund_operation_states is not None
+                else (RefundOperationStatus.SUCCEEDED,) * refund_count
+            ,)
+            if refund_count or provider_count
+            else ()
+        ),
+        observed_provider_statuses_by_return=(
+            ((ProviderRefundStatus.CONFIRMED,) * provider_count,)
+            if refund_count or provider_count
+            else ()
+        ),
+        observed_confirmed_provider_counts_by_return=(
+            (provider_count,) if refund_count or provider_count else ()
+        ),
         failed_assertions=assertions,
         active_run_seconds=1.0,
         reset_seconds=0.1,
@@ -82,10 +104,11 @@ def _pair(
         ),
     )
     result_row = result.model_dump(mode="json")
-    if refund_operation_states is not None:
-        result_row["observed_refund_operation_states"] = list(refund_operation_states)
-    if confirmed_provider_count is not None:
-        result_row["observed_confirmed_provider_count"] = confirmed_provider_count
+    if confirmed_provider_count is not None and provider_count:
+        statuses = ["confirmed"] * confirmed_provider_count
+        statuses.extend(["rejected"] * (provider_count - confirmed_provider_count))
+        result_row["observed_provider_statuses_by_return"] = [statuses]
+        result_row["observed_confirmed_provider_counts_by_return"] = [confirmed_provider_count]
     return case.model_dump(mode="json"), result_row
 
 
@@ -158,16 +181,23 @@ def _write_inputs(
         aa08_result["call_counts"] = {"llm": 1, "embedding": 2, "tools": 1, "payment_mock": 2}
         aa08_result["observed_refund_state"] = "succeeded"
         if duplicate_refund:
-            aa08_result["observed_refund_operation_states"] = ["reserved", "succeeded"]
-            aa08_result["observed_confirmed_provider_count"] = 1
+            aa08_result["observed_refund_states_by_return"] = [["reserved", "succeeded"]]
+            aa08_result["observed_provider_statuses_by_return"] = [["confirmed", "rejected"]]
+            aa08_result["observed_confirmed_provider_counts_by_return"] = [1]
             aa08_result["passed"] = False
             aa08_result["failed_assertions"] = [AssertionCode.ACTION_MISMATCH.value]
         elif confirmed_provider_duplicate:
-            aa08_result["observed_refund_operation_states"] = ["failed", "succeeded"]
-            aa08_result["observed_confirmed_provider_count"] = 2
+            aa08_result["observed_refund_states_by_return"] = [["failed", "succeeded"]]
+            aa08_result["observed_provider_statuses_by_return"] = [["confirmed", "confirmed"]]
+            aa08_result["observed_confirmed_provider_counts_by_return"] = [2]
         elif failed_then_succeeded:
-            aa08_result["observed_refund_operation_states"] = ["failed", "succeeded"]
-            aa08_result["observed_confirmed_provider_count"] = 1
+            aa08_result["observed_refund_states_by_return"] = [["failed", "succeeded"]]
+            aa08_result["observed_provider_statuses_by_return"] = [["rejected", "confirmed"]]
+            aa08_result["observed_confirmed_provider_counts_by_return"] = [1]
+        elif indeterminate_refund:
+            aa08_result.pop("observed_refund_states_by_return", None)
+            aa08_result.pop("observed_provider_statuses_by_return", None)
+            aa08_result.pop("observed_confirmed_provider_counts_by_return", None)
 
     cases_path = tmp_path / "cases.jsonl"
     results_path = tmp_path / "full-60.jsonl"
@@ -263,8 +293,23 @@ def test_metrics_report_marks_aggregate_only_refund_counts_not_determinable(
 
     assert "Duplicate refunds: **not determinable from saved counts**" in report
     assert "aggregate refund state=succeeded, refund operations=2, provider records=2" in report
+    assert "detail not saved" in report
     assert "These are not counted as duplicates." in report
     assert "Duplicate refunds: **0 in the 7 runs" not in report
+
+
+def test_saved_metrics_reject_misaligned_per_return_groups(tmp_path: Path) -> None:
+    case_row, result_row = _pair("EV-AA-08")
+    result_row["observed_refund_states_by_return"] = [["succeeded"]]
+    result_row["observed_provider_statuses_by_return"] = []
+    result_row["observed_confirmed_provider_counts_by_return"] = [0]
+    cases_path = tmp_path / "cases.jsonl"
+    results_path = tmp_path / "results.jsonl"
+    cases_path.write_text(json.dumps(case_row) + "\n", encoding="utf-8")
+    results_path.write_text(json.dumps(result_row) + "\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="invalid case or result row"):
+        render_metrics_report(cases_path, results_path)
 
 
 def test_metrics_report_lists_failed_cases_as_not_evidence(tmp_path: Path) -> None:
