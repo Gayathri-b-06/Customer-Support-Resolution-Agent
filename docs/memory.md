@@ -26,7 +26,7 @@ An AI support system for a fictional online electronics retailer. A customer sta
 | Current phase | Phase 4 evaluation                                                     |
 | Code written  | P1 backend and frontend foundations; Phase 2 workflow; Phase 3 approval, refund execution, recovery and safe test-app construction; Phase 4 dataset and evaluation runner |
 | Repository    | P1-6 through P1-17, P2-1, P2-11, P2-12b, P2-16 and P3-1 through P3-12 owner-marked Done; P3-13 is REVIEW; P4-1 and P4-3 are owner-marked DONE; P4-2 is REVIEW; P4-5 is REVIEW |
-| Current focus | P4-5 (REVIEW); P4-4 remains TODO and untouched |
+| Current focus | P3-14 (IN_PROGRESS); P4-5 remains REVIEW; P4-4 remains TODO and untouched |
 | Blocked on    | None                                                                   |
 
 ## 3. What is finished so far
@@ -599,3 +599,17 @@ finally {
 ```
 
 This rerun uses the guarded database and stubbed provider calls; it does not run a live LLM. P4-5 is REVIEW. No product fixes have started.
+
+## P3-14 definite reconciliation failure (2026-11-27)
+
+Before the fix, the guarded failure test observed a failed refund and failed ticket while the run remained `awaiting_reconciliation`. The refund failure and reservation release commit first. The service then updates run and ticket status in one ordered-lock transaction, so a failure in either status update rolls both back. Focused refund tests: 7 passed; Ruff, strict mypy (194 files), and all 4 import contracts passed. Full backend suite: 1220 passed, 2 failed, 3 warnings; P3-14 remains IN_PROGRESS.
+
+## P4-6 full eval pytest opt-in (2026-11-28)
+
+The full-dataset integration test is marked `eval_full` and excluded by default with pytest's marker filter. To run only that test intentionally, set `TEST_DATABASE_URL` to the guarded test database and run from `backend`:
+
+```powershell
+..\.venv\Scripts\python.exe -m pytest tests\integration\test_eval_runner_full.py -m eval_full -q --basetemp=.pytest-tmp-eval-full
+```
+
+The test expects exactly the five currently known failures (API-06, ER-06, MI-03, MI-06, API-09); a new failure or a known failure starting to pass makes it fail.

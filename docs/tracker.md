@@ -39,7 +39,7 @@ Last updated: 2026-11-27
 
 ## Current focus
 
-**P4-5** Save per-operation refund states and provider statuses in eval results.
+**P4-6** Make the full-dataset eval opt-in for pytest.
 
 ## Inbox (owner adds new requests here)
 
@@ -181,6 +181,7 @@ Done when: a restart or retry never creates a duplicate refund, concurrent execu
 | P3-11 | Phase 3 exit check                                                   | Done | P3-1 to P3-10 | Guarded Demo A/B/C test file; 3 passed, then 5 sequential repetitions (3 each) and full backend suite 1099 passed. Ruff, strict mypy, 4 import contracts and diff-check passed. No app changes. Owner decides Done. |
 | P3-12 | Map reconciliation outcome to durable workflow run status            | Done | P3-11 | Runner now maps awaiting_reconciliation; guarded regression passed. Full backend 1099 passed; Ruff, strict mypy and 4 import contracts passed. Commit `b848121`; owner decides Done. |
 | P3-13 | Safe test app construction and synthetic health checker               | Done | P3-11, P3-12 | Added shared test helper with synthetic health by default, guarded real-health option, and a source scan against direct app factory calls. Full backend: 1102 passed, 3 existing warnings; Ruff, strict mypy (182 files), all 4 import contracts and diff-check passed. Code commit `c2824a3`; owner decides Done. |
+| P3-14 | Map definite reconciliation failure to failed run                     | IN_PROGRESS | P3-5 | Failure-first guarded regression reproduced a failed refund/ticket with run still awaiting reconciliation. Fixed with one ordered-lock transaction for failed run and ticket statuses after the refund/reservation transaction. Focused tests: 7 passed; Ruff, strict mypy (194 files), and 4 import contracts passed. Full backend: 1220 passed, 2 unrelated eval integration tests failed, 3 warnings; remains IN_PROGRESS pending full-suite green. |
 
 ## Phase 4: Evaluation
 
@@ -193,6 +194,7 @@ Done when: there is a report with measured numbers, split by human-assisted and 
 | P4-3 | Metrics report (prd 16.3)                                          | Done | P4-2       | `backend/evals/reports/metrics-report.md` reproduces 54/60 overall and 54/54 excluding six labeled cases. EV-IR-08 duplicate status is not determinable from aggregate saved counts and is not counted as a duplicate. Failed cases are excluded from evidence lines. Ten fixture tests pass; Ruff, strict mypy (194 files), all 4 import contracts and diff-check pass. |
 | P4-4 | Optional: three-specialist agents and comparison with the baseline | TODO   | P4-3       | Owner approves starting; comparison reported                |
 | P4-5 | Save per-operation refund states and provider statuses in eval results | REVIEW | P4-3 | Added deterministic, aligned per-return operation/provider status groups and confirmed counts using enum values only; unknown provider values become `unknown`. Fresh owner run: 54/60 (43/48 tuning, 11/12 held-out); same six failures. EV-IR-08 is determinable and not a duplicate (failed+succeeded; rejected+confirmed). Focused tests: 62 passed (22 writer, 29 runner, 11 metrics); Ruff, strict mypy (194 files), all 4 import-linter contracts and diff-check pass. Canonical ignored metrics report regenerated. Files: `backend/evals/result_writer.py`, `run_evals.py`, `metrics_report.py`, and three eval unit test files. |
+| P4-6 | Make the full-dataset eval opt-in for pytest                   | IN_PROGRESS | P4-2 | Register `eval_full`, exclude it by default, and check the explicit known failure set when opt-in. Document the command. |
 
 ## Phase 5: Frontend, documentation and demo
 
@@ -225,6 +227,7 @@ Done when: a fresh clone runs by the documented setup and reproduces the eval nu
 
 | Date       | Task                          | Entry                                                                    |
 | ---------- | ----------------------------- | ------------------------------------------------------------------------ |
+| 2026-11-27 | P3-14                         | Added the failure-first reconciliation regression and atomic failed run/ticket status update; replay is a no-op, and success, unknown and 24-hour paths retain their expected statuses. Focused guarded tests: 7 passed; Ruff, strict mypy (194 files), 4 import contracts passed. Full backend suite: 1220 passed, 2 eval integration tests failed (policy corpus reset expectation and existing full-eval 60-case assertion), 3 warnings. P3-14 remains IN_PROGRESS. |
 | 2026-11-20 | P3-1                          | Added proposal/approval saving in one transaction, canonical SHA-256 payload hashing, replay and mismatch checks, rule-parameter approval expiry, and the additive immutability trigger for payload, hash, action type, amount, and currency. Ticket status changes only after the approval row is flushed. Full backend: 948 passed, 3 SQLAlchemy deprecation warnings; Ruff, strict mypy, all 4 import-linter contracts, and diff-check passed. Code commit `cb5ede6`; docs recorded separately. P3-1 is REVIEW; owner decides Done. |
 | 2026-11-20 | P3-2                          | Added guarded approval validation, reissued expired approvals once, persisted approve/reject decisions, fixed customer wording, and resumed the same LangGraph thread from the stored approval only. Post-approval execution stops at the P3-4 placeholder; no refund rows are written. Full backend: 961 passed, 3 existing SQLAlchemy warnings; Ruff, strict mypy, all 4 import-linter contracts, and diff-check passed. Code commit `c86cf72`; docs recorded separately. P3-2 is REVIEW; owner decides Done. |
 | 2026-11-21 | P3-3                          | Added reviewer queue tabs, flags, approval and escalation details, saved-decision and note endpoints, with role guards and identical missing/unavailable 404s. Approval resumes the existing workflow thread and stops at the Phase 3 stub; no refund operation is created. Updated the OpenAPI snapshot and generated frontend types. Backend: 971 passed, 3 deprecation warnings; Ruff, strict mypy, all 4 import-linter contracts, diff-check and frontend typecheck passed. Code commit `da118eb`; P3-3 is REVIEW, not DONE. |

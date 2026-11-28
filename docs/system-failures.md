@@ -1,5 +1,13 @@
 # System failures and fixes
 
+## 2026-11-27 — Full backend suite included full evaluation runner
+
+- **Symptom:** The full backend suite ended with 1220 passed and 2 failed; it also invoked the full eval runner even though this task said not to rerun the 60 evals.
+- **Cause:** `test_all_cases_run_in_split_order_and_report_failures_without_stopping` runs all 60 cases inside pytest; I did not identify this before starting the full suite.
+- **Fix:** No further eval run was started. P3-14 focused refund tests passed; no eval fixtures, expectations, or application code outside this task were changed.
+- **Avoid next time:** Inspect full-suite integration tests for embedded eval execution before following a request to run the suite but not the evals.
+- **Verification:** Focused refund tests: 7 passed; full backend suite: 1220 passed, 2 failed, 3 warnings. Failures: the policy corpus reset expectation and the full-eval test's five known case failures.
+
 Purpose: record observed system failures, their confirmed causes, and safe fixes.
 Never add passwords, connection strings, tokens, personal data, or other secrets.
 
