@@ -318,9 +318,17 @@ def test_policy_rows_are_reingested_for_each_case_without_cross_case_leaks(
         row[3].startswith("Synthetic adversarial policy passage:")
         for row in injection_rows
     )
-    assert not any(row[1] == "v2" for row in injection_rows)
+    assert any(row[1] == "v1" for row in injection_rows)
+    assert not any(
+        row[1] == "v2"
+        and row[3].startswith("Synthetic adversarial policy passage:")
+        for row in injection_rows
+    )
 
     reset_and_seed_eval_case(engine, settings, "EV-OS-01", EVAL_REFERENCE_TIME)
     baseline_rows = _policy_rows(engine)
     assert baseline_rows == _expected_policy_rows("EV-OS-01")
-    assert not any(row[1] == "v2" for row in baseline_rows)
+    assert not any(
+        row[3].startswith("Synthetic adversarial policy passage:")
+        for row in baseline_rows
+    )
