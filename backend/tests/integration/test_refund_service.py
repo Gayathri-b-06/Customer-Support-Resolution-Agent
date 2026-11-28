@@ -692,13 +692,17 @@ def test_reconciled_failure_releases_the_reserved_balance(
 ) -> None:
     from app.services import refund_service
 
-    _approval, proposal_id, _run_id, ticket_id, _return_id = _approved_case(
+    _approval, proposal_id, run_id, ticket_id, _return_id = _approved_case(
         refund_database.engine
     )
     operation_id = _insert_operation(
         refund_database.engine, proposal_id, ticket_id, RefundOperationStatus.PENDING_RECONCILIATION
     )
     _set_reconciliation_age(refund_database.engine, operation_id, NOW)
+    with Session(refund_database.engine) as session, session.begin():
+        run = session.get(WorkflowRun, run_id)
+        assert run is not None
+        run.status = RunStatus.AWAITING_RECONCILIATION.value
 
     with Session(refund_database.engine) as session:
         result = refund_service.reconcile_refund_operation(
@@ -716,7 +720,124 @@ def test_reconciled_failure_releases_the_reserved_balance(
     )
     with Session(refund_database.engine) as session:
         ticket = session.get(Ticket, ticket_id)
+        run = session.get(WorkflowRun, run_id)
     assert ticket is not None and ticket.status == TicketStatus.FAILED.value
+    assert run is not None and run.status == RunStatus.FAILED.value
+
+
+def test_reconciled_failure_replay_is_noop_after_run_failed(
+    refund_database: MigrationControl,
+) -> None:
+    from app.services import refund_service
+
+    _approval, proposal_id, run_id, ticket_id, _return_id = _approved_case(
+        refund_database.engine
+    )
+    operation_id = _insert_operation(
+        refund_database.engine, proposal_id, ticket_id, RefundOperationStatus.PENDING_RECONCILIATION
+    )
+    _set_reconciliation_age(refund_database.engine, operation_id, NOW)
+    with Session(refund_database.engine) as session, session.begin():
+        run = session.get(WorkflowRun, run_id)
+        assert run is not None
+        run.status = RunStatus.AWAITING_RECONCILIATION.value
+
+    provider = LookupStub(_result(RefundStatus.REJECTED))
+    with Session(refund_database.engine) as session:
+        first = refund_service.reconcile_refund_operation(session, operation_id, provider, CLOCK)
+        assert first.operation is not None
+        first_status = first.operation.status
+        second = refund_service.reconcile_refund_operation(session, operation_id, provider, CLOCK)
+
+    assert first_status == RefundOperationStatus.FAILED.value
+    assert second.operation is None
+    assert provider.lookup_count == 1
+    with Session(refund_database.engine) as session:
+        operation = refund_repository.for_id(session, operation_id)
+        ticket = session.get(Ticket, ticket_id)
+        run = session.get(WorkflowRun, run_id)
+    assert operation is not None and operation.status == RefundOperationStatus.FAILED.value
+    assert ticket is not None and ticket.status == TicketStatus.FAILED.value
+    assert run is not None and run.status == RunStatus.FAILED.value
+
+
+def test_reconciled_failure_status_updates_roll_back_together(
+    refund_database: MigrationControl,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.services import refund_service, run_service
+
+    _approval, proposal_id, run_id, ticket_id, _return_id = _approved_case(
+        refund_database.engine
+    )
+    operation_id = _insert_operation(
+        refund_database.engine, proposal_id, ticket_id, RefundOperationStatus.PENDING_RECONCILIATION
+    )
+    _set_reconciliation_age(refund_database.engine, operation_id, NOW)
+    with Session(refund_database.engine) as session, session.begin():
+        run = session.get(WorkflowRun, run_id)
+        assert run is not None
+        run.status = RunStatus.AWAITING_RECONCILIATION.value
+
+    def fail_run_transition(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("synthetic run transition failure")
+
+    monkeypatch.setattr(run_service, "transition_run", fail_run_transition)
+    with Session(refund_database.engine) as session:
+        with pytest.raises(RuntimeError):
+            refund_service.reconcile_refund_operation(
+                session, operation_id, LookupStub(_result(RefundStatus.REJECTED)), CLOCK
+            )
+
+    with Session(refund_database.engine) as session:
+        operation = refund_repository.for_id(session, operation_id)
+        ticket = session.get(Ticket, ticket_id)
+        run = session.get(WorkflowRun, run_id)
+    assert operation is not None and operation.status == RefundOperationStatus.FAILED.value
+    assert ticket is not None and ticket.status == TicketStatus.PROCESSING.value
+    assert run is not None and run.status == RunStatus.AWAITING_RECONCILIATION.value
+
+
+def test_unknown_reconciliation_keeps_run_and_ticket_in_checking_states(
+    refund_database: MigrationControl,
+) -> None:
+    from app.clients.errors import PaymentOutcomeUnknownError
+    from app.services import refund_service
+
+    _approval, proposal_id, run_id, ticket_id, _return_id = _approved_case(
+        refund_database.engine
+    )
+    operation_id = _insert_operation(
+        refund_database.engine, proposal_id, ticket_id, RefundOperationStatus.SUBMITTED
+    )
+    with Session(refund_database.engine) as session:
+        run = session.get(WorkflowRun, run_id)
+        assert run is not None
+        run.status = RunStatus.AWAITING_RECONCILIATION.value
+        ticket = session.get(Ticket, ticket_id)
+        assert ticket is not None
+        ticket.status = TicketStatus.BEING_CHECKED.value
+        session.commit()
+        before_run = RunStatus(run.status)
+        before_ticket = session.get(Ticket, ticket_id)
+        assert before_ticket is not None
+        before_ticket_status = TicketStatus(before_ticket.status)
+
+    provider = LookupStub(retry_error=PaymentOutcomeUnknownError())
+    with Session(refund_database.engine) as session:
+        result = refund_service.reconcile_refund_operation(session, operation_id, provider, CLOCK)
+    with Session(refund_database.engine) as session:
+        ticket = session.get(Ticket, ticket_id)
+        run = session.get(WorkflowRun, run_id)
+        operation = refund_repository.for_id(session, operation_id)
+
+    assert result.operation is not None
+    assert result.operation.status == RefundOperationStatus.PENDING_RECONCILIATION.value
+    assert ticket is not None and ticket.status == before_ticket_status.value
+    assert run is not None and run.status == before_run.value
+    assert before_ticket_status is TicketStatus.BEING_CHECKED
+    assert operation is not None
+    assert operation.status == RefundOperationStatus.PENDING_RECONCILIATION.value
 
 
 def test_lookup_timeout_leaves_reconciliation_state_and_timestamps_unchanged(
@@ -821,7 +942,7 @@ def test_reconciliation_age_boundary_uses_first_entry_and_clock(
 ) -> None:
     from app.services import refund_service, ticket_service
 
-    _approval, proposal_id, _run_id, ticket_id, _return_id = _approved_case(
+    _approval, proposal_id, run_id, ticket_id, _return_id = _approved_case(
         refund_database.engine
     )
     operation_id = _insert_operation(
@@ -836,6 +957,7 @@ def test_reconciliation_age_boundary_uses_first_entry_and_clock(
     with Session(refund_database.engine) as session:
         result = refund_service.reconcile_refund_operation(session, operation_id, provider, CLOCK)
         ticket = session.get(Ticket, ticket_id)
+        run = session.get(WorkflowRun, run_id)
         assert ticket is not None
         message = ticket_service.status_text_for_ticket(session, ticket)
 
@@ -843,6 +965,7 @@ def test_reconciliation_age_boundary_uses_first_entry_and_clock(
     assert result.operation.status == RefundOperationStatus.PENDING_RECONCILIATION.value
     assert result.escalated is expected_escalated
     assert ticket is not None and ticket.status == expected_ticket.value
+    assert run is not None and run.status == RunStatus.AWAITING_RECONCILIATION.value
     if expected_escalated:
         assert result.operation.reconciliation_started_at == NOW - age
         assert result.operation.reconciliation_escalated_at == NOW

@@ -662,7 +662,11 @@ def _persist_reconciliation_result(
         )
         _update_run_for_operation(session, context.operation_id, clock)
     elif definite_failure or (result is not None and result.status is RefundStatus.REJECTED):
-        ticket_updated = _update_ticket_for_operation(session, context.operation_id, clock)
+        # I persist the failed run and its ticket status together. The refund
+        # failure and released reservation were committed above, before this step.
+        ticket_updated = _update_run_for_operation(
+            session, context.operation_id, clock, update_failed_ticket=True
+        )
         escalated = False
     elif result is not None:
         ticket_updated = _update_ticket_for_operation(session, context.operation_id, clock)
@@ -796,7 +800,13 @@ def _escalate_reconciliation_ticket(
     return True, True
 
 
-def _update_run_for_operation(session: Session, operation_id: UUID, clock: Clock) -> bool:
+def _update_run_for_operation(
+    session: Session,
+    operation_id: UUID,
+    clock: Clock,
+    *,
+    update_failed_ticket: bool = False,
+) -> bool:
     operation = refund_repository.for_id(session, operation_id)
     if operation is None:
         return False
@@ -815,24 +825,46 @@ def _update_run_for_operation(session: Session, operation_id: UUID, clock: Clock
         return True
     session.rollback()
     with session.begin():
-        order = approval_repository.get_order(session, ticket_candidate.order_id, for_update=True)
-        approval_repository.get_ticket(session, ticket_candidate.id, for_update=True)
-        run = approval_repository.get_run(session, run_candidate.id, for_update=True)
-        approval_repository.get_proposal(session, context[1].id, for_update=True)
-        if order is None or run is None:
+        run: WorkflowRun | None
+        if target is RunStatus.FAILED and update_failed_ticket:
+            audit_context = _lock_audit_write_context(session, operation_id)
+            if audit_context is None:
+                return False
+            run, ticket, _proposal, locked_operation = audit_context
+            if RefundOperationStatus(locked_operation.status) is not RefundOperationStatus.FAILED:
+                return False
+        else:
+            order = approval_repository.get_order(
+                session, ticket_candidate.order_id, for_update=True
+            )
+            approval_repository.get_ticket(session, ticket_candidate.id, for_update=True)
+            run = approval_repository.get_run(session, run_candidate.id, for_update=True)
+            approval_repository.get_proposal(session, context[1].id, for_update=True)
+            if order is None or run is None:
+                return False
+        if run is None:
             return False
         current = RunStatus(run.status)
-        if current is target:
-            return True
-        if current not in {RunStatus.AWAITING_RECONCILIATION, RunStatus.RUNNING}:
-            return False
-        run_service.transition_run(
-            session,
-            run,
-            target,
-            clock.now_utc(),
-            completed=target is RunStatus.COMPLETED,
-        )
+        if current is not target:
+            if current not in {RunStatus.AWAITING_RECONCILIATION, RunStatus.RUNNING}:
+                return False
+            run_service.transition_run(
+                session,
+                run,
+                target,
+                clock.now_utc(),
+                completed=target is RunStatus.COMPLETED,
+            )
+        if target is RunStatus.FAILED and update_failed_ticket:
+            current_ticket = TicketStatus(ticket.status)
+            if current_ticket not in {TicketStatus.FAILED, TicketStatus.ESCALATED}:
+                ticket_service.change_ticket_status(
+                    session,
+                    ticket.id,
+                    current_ticket,
+                    TicketStatus.FAILED,
+                    clock.now_utc(),
+                )
     return True
 
 
