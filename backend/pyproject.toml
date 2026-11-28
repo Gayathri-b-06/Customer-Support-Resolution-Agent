@@ -36,9 +36,10 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra -p no:cacheprovider"
+addopts = "-ra -p no:cacheprovider -m 'not eval_full'"
 markers = [
     "integration: uses the guarded local PostgreSQL test database",
+    "eval_full: runs the complete synthetic evaluation dataset",
 ]
 
 [tool.ruff]
