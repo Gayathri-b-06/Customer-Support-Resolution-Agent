@@ -2,11 +2,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { listApprovals } from "./client";
+import { getRun, listApprovals, listRunEvents } from "./client";
 import {
   POLL_INTERVAL_MS,
+  runPollingInterval,
   ticketPollingInterval,
   useReviewerQueue,
+  useRun,
+  useRunEvents,
   useTicket,
   useTicketStatusTransition,
 } from "./hooks";
@@ -221,5 +224,86 @@ describe("reviewer queue API and query hook", () => {
       announcement: null,
       animationTrigger: 0,
     });
+  });
+});
+
+describe("run API and query hooks", () => {
+  const runId = "5bc2a7fc-8409-4fc0-9acd-76d57bde992a";
+
+  it("requests a run and its paged events with same-origin credentials", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({
+        run_id: runId,
+        status: "running",
+        ticket_display_id: "TKT-102",
+        ticket_status: "investigating",
+      }))
+      .mockResolvedValueOnce(jsonResponse({ items: [], total: 0, limit: 25, offset: 5 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await getRun(runId);
+    await listRunEvents(runId, { limit: 25, offset: 5 });
+
+    expect(fetchMock).toHaveBeenNthCalledWith(1, `/api/runs/${runId}`, expect.objectContaining({ credentials: "same-origin" }));
+    expect(fetchMock).toHaveBeenNthCalledWith(2, `/api/runs/${runId}/events?limit=25&offset=5`, expect.objectContaining({ credentials: "same-origin" }));
+  });
+
+  it("maps a run endpoint 404 to the structured API error", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      error: { code: "NOT_FOUND", message: "Not found" },
+    }), { status: 404, headers: { "Content-Type": "application/json" } })));
+
+    await expect(getRun(runId)).rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
+  });
+
+  it("uses one visible 4-second interval and stops only for terminal run states", () => {
+    expect(POLL_INTERVAL_MS).toBe(4000);
+    expect(runPollingInterval("running", true)).toBe(4000);
+    expect(runPollingInterval("awaiting_reconciliation", true)).toBe(4000);
+    expect(runPollingInterval("waiting_for_approval", true)).toBe(4000);
+    expect(runPollingInterval("waiting_for_customer_info", true)).toBe(4000);
+    expect(runPollingInterval("completed", true)).toBe(false);
+    expect(runPollingInterval("failed", true)).toBe(false);
+    expect(runPollingInterval("escalated", true)).toBe(false);
+    expect(runPollingInterval("running", false)).toBe(false);
+  });
+
+  it("loads run status and events through their typed query hooks", async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      if (String(input).includes("/events")) {
+        return Promise.resolve(jsonResponse({ items: [], total: 0, limit: 100, offset: 0 }));
+      }
+      return Promise.resolve(jsonResponse({
+        run_id: runId,
+        status: "running",
+        ticket_display_id: "TKT-102",
+        ticket_status: "investigating",
+      }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const queryClient = makeQueryClient();
+    const wrapper = makeWrapper(queryClient);
+    const result = renderHook(() => {
+      const run = useRun(runId);
+      const events = useRunEvents(runId, run.data?.status);
+      return { run, events };
+    }, { wrapper });
+    await waitFor(() => {
+      expect(result.result.current.run.data?.status).toBe("running");
+      expect(result.result.current.events.data?.total).toBe(0);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    result.unmount();
+  });
+
+  it("does not issue run requests when disabled for a missing run id", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const { result } = renderHook(() => useRun("", false), {
+      wrapper: makeWrapper(makeQueryClient()),
+    });
+    await flushQueryUpdates();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(result.current.fetchStatus).toBe("idle");
   });
 });

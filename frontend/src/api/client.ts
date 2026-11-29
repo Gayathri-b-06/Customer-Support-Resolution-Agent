@@ -6,12 +6,14 @@ import type {
   ErrorResponse,
   EvidenceListResponse,
   GetOrderData,
+  GetRunData,
   GetTicketData,
   HealthResponse2,
   ListApprovalsData,
   ListEvidenceData,
   ListMessagesData,
   ListOrdersData,
+  ListRunEventsData,
   ListTicketsData,
   LoginData,
   MessageListResponse,
@@ -23,6 +25,8 @@ import type {
   TicketListResponse,
   UploadEvidenceData,
   ReviewerQueueResponse,
+  RunEventsResponse,
+  RunStatusResponse,
 } from "./generated";
 
 type RequestOptions = {
@@ -210,6 +214,26 @@ export function getTicket(
   return requestJson(`/tickets/${encodeURIComponent(ticketId)}`, {
     signal: options.signal,
   });
+}
+
+export function getRun(
+  runId: GetRunData["path"]["run_id"],
+  options: RequestOptions = {},
+): Promise<RunStatusResponse> {
+  return requestJson(`/runs/${encodeURIComponent(runId)}`, {
+    signal: options.signal,
+  });
+}
+
+export function listRunEvents(
+  runId: ListRunEventsData["path"]["run_id"],
+  query: NonNullable<ListRunEventsData["query"]> = {},
+  options: RequestOptions = {},
+): Promise<RunEventsResponse> {
+  return requestJson(
+    `/runs/${encodeURIComponent(runId)}/events${queryString(query)}`,
+    { signal: options.signal },
+  );
 }
 
 export function listMessages(

@@ -10,11 +10,13 @@ import {
   downloadEvidence,
   getHealth,
   getOrder,
+  getRun,
   getTicket,
   listMessages,
   listEvidence,
   listApprovals,
   listOrders,
+  listRunEvents,
   listTickets,
   login,
   logout,
@@ -28,10 +30,12 @@ import type {
   ListEvidenceData,
   ListApprovalsData,
   ListOrdersData,
+  ListRunEventsData,
   ListTicketsData,
   LoginData,
   UploadEvidenceData,
   ReviewerQueueResponse,
+  RunStatus,
   TicketStatus,
 } from "./generated";
 
@@ -56,7 +60,15 @@ export const queryKeys = {
   evidence: (ticketId: string) => ["tickets", ticketId, "evidence"] as const,
   reviewerQueue: (tab: ReviewerQueueTab, query: Omit<NonNullable<ListApprovalsData["query"]>, "tab">) => ["approvals", tab, query] as const,
   ticketStatusTransition: (ticketId: string) => ["ticket-status-transition", ticketId] as const,
+  run: (runId: string) => ["runs", runId] as const,
+  runEvents: (runId: string, query: NonNullable<ListRunEventsData["query"]>) => ["runs", runId, "events", query] as const,
 };
+
+const TERMINAL_RUN_STATUSES: ReadonlySet<RunStatus> = new Set([
+  "completed",
+  "failed",
+  "escalated",
+]);
 
 export type ReviewerQueueTab = ReviewerQueueResponse["tab"];
 
@@ -94,6 +106,14 @@ export function ticketPollingInterval(
   visible: boolean,
 ): number | false {
   if (!visible || (status && TERMINAL_TICKET_STATUSES.has(status))) return false;
+  return POLL_INTERVAL_MS;
+}
+
+export function runPollingInterval(
+  status: RunStatus | undefined,
+  visible: boolean,
+): number | false {
+  if (!visible || (status && TERMINAL_RUN_STATUSES.has(status))) return false;
   return POLL_INTERVAL_MS;
 }
 
@@ -194,6 +214,33 @@ export function useTicket(ticketId: string) {
     queryFn: ({ signal }) => getTicket(ticketId, { signal }),
     enabled: ticketId.length > 0,
     refetchInterval: (query) => ticketPollingInterval(query.state.data?.status, visible),
+    refetchIntervalInBackground: false,
+  });
+}
+
+export function useRun(runId: string, enabled = true) {
+  const visible = useDocumentVisible();
+  return useQuery({
+    queryKey: queryKeys.run(runId),
+    queryFn: ({ signal }) => getRun(runId, { signal }),
+    enabled: enabled && runId.length > 0,
+    refetchInterval: (query) => runPollingInterval(query.state.data?.status, visible),
+    refetchIntervalInBackground: false,
+  });
+}
+
+export function useRunEvents(
+  runId: string,
+  runStatus: RunStatus | undefined,
+  query: NonNullable<ListRunEventsData["query"]> = {},
+  enabled = true,
+) {
+  const visible = useDocumentVisible();
+  return useQuery({
+    queryKey: queryKeys.runEvents(runId, query),
+    queryFn: ({ signal }) => listRunEvents(runId, query, { signal }),
+    enabled: enabled && runId.length > 0,
+    refetchInterval: runPollingInterval(runStatus, visible),
     refetchIntervalInBackground: false,
   });
 }
