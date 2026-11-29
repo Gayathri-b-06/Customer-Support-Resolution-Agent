@@ -202,7 +202,7 @@ Done when: a fresh clone runs by the documented setup and reproduces the eval nu
 
 | ID    | Task                                                              | Status | Depends on | Done when                                        |
 | ----- | ----------------------------------------------------------------- | ------ | ---------- | ------------------------------------------------ |
-| P5-1  | Frontend scaffold, tokens, app shell, routes, role guards         | TODO   | P1-8       | Customer and reviewer layouts render after login |
+| P5-1  | Frontend scaffold, tokens, app shell, routes, role guards         | REVIEW | P1-8       | Audit fixes implemented: separate role layouts, documented typography/motion tokens, identity-chip assertions, and neutral 403/404 record handling. Frontend tests, lint, and typecheck pass. |
 | P5-2  | Generated API types and query hooks with polling                  | TODO   | P1-16      | Types generated from the schema                  |
 | P5-3  | Shared components (StatusChip, MoneyText, Timeline, Stepper, Chat<br>pieces, Decision panel, states) | TODO   | P5-1       | Component tests pass                             |
 | P5-4  | Customer screens 1 to 10                                          | TODO   | P5-3, P2-9 | Screens match design.md with all states          |
