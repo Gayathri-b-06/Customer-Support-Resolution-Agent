@@ -171,6 +171,11 @@ describe("customer screens", () => {
     expect(screen.getByText("42")).toBeInTheDocument();
     expect(screen.getByText("23")).toBeInTheDocument();
     expect(screen.getByText("6")).toBeInTheDocument();
+    const openLabel = screen.getByText("Open complaints");
+    const openIcon = openLabel.querySelector("svg");
+    expect(openIcon).toHaveAttribute("aria-hidden", "true");
+    expect(openIcon).toHaveClass("customer-stat-icon-neutral");
+    expect(openIcon).not.toHaveClass(/danger|error|warning/u);
   });
 
   it("requests each complaint tab with its approved server-side filter", () => {
@@ -181,6 +186,24 @@ describe("customer screens", () => {
     expect(filters).toContainEqual(["awaiting_review"]);
     expect(filters).toContainEqual(["resolved"]);
     expect(screen.getByRole("tab", { name: "Open, 8" })).toBeInTheDocument();
+  });
+
+  it("opens saved conversation history as a read-only thread from the complaints list", () => {
+    renderPage("/complaints", <ComplaintsPage />);
+    expect(screen.getByRole("link", { name: "View saved conversation for TKT-102" })).toHaveAttribute(
+      "href",
+      "/complaints/TKT-102?view=history",
+    );
+  });
+
+  it("loads saved history from the messages API without an input bar", () => {
+    renderPage("/complaints/TKT-102?view=history", <TicketDetailPage />);
+    expect(screen.getByRole("tab", { name: "Chat, 2" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("Older message")).toBeInTheDocument();
+    expect(useMessages).toHaveBeenCalledWith("TKT-102", { limit: 500, offset: 0 });
+    expect(screen.queryByLabelText("Your message")).not.toBeInTheDocument();
+    expect(screen.queryByText("There is no agent reply in this phase.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Send message" })).not.toBeInTheDocument();
   });
 
   it.each([
@@ -209,6 +232,13 @@ describe("customer screens", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Evidence, 0" }));
     expect(screen.getByText("0 photos saved on this ticket.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "No photos yet" })).toBeInTheDocument();
+  });
+
+  it("populates the complaint order picker only from the signed-in customer's orders query", () => {
+    renderPage("/complaints/new", <CreateComplaintPage />);
+    const orderPicker = screen.getByLabelText("Order") as HTMLSelectElement;
+    expect([...orderPicker.options].map((option) => option.value)).toEqual(["", "ORD102"]);
+    expect(useOrders).toHaveBeenCalledWith({ limit: 100, offset: 0 });
   });
 
   it("shows order details with amounts and shipment fields straight from the API", () => {

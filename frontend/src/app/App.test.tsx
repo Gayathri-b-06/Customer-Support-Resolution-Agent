@@ -225,13 +225,16 @@ describe("login screen", () => {
     expect(window.sessionStorage.length).toBe(0);
   });
 
-  it("shows the server's invalid-credentials message without changing its wording", async () => {
-    vi.mocked(useLogin).mockReturnValue({ isPending: false, mutateAsync: vi.fn().mockRejectedValue(new ApiError("UNAUTHORIZED", "Invalid email or password", 401)) } as unknown as ReturnType<typeof useLogin>);
+  it.each(["Invalid email or password", "Account is not recognized"])("shows one generic message for a 401 with server detail %s", async (serverMessage) => {
+    vi.mocked(useLogin).mockReturnValue({ isPending: false, mutateAsync: vi.fn().mockRejectedValue(new ApiError("UNAUTHORIZED", serverMessage, 401)) } as unknown as ReturnType<typeof useLogin>);
     renderAt("/login", null);
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "person@example.test" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "bad-password" } });
     fireEvent.submit(screen.getByRole("button", { name: "Sign in" }).closest("form")!);
     expect(await screen.findByRole("alert")).toHaveTextContent("Invalid email or password");
+    if (serverMessage !== "Invalid email or password") {
+      expect(screen.queryByText(serverMessage, { exact: true })).not.toBeInTheDocument();
+    }
   });
 
   it("uses a friendly message for network failures", async () => {

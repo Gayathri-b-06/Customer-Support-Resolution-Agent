@@ -50,8 +50,8 @@ export function LoginPage() {
       setPassword("");
       navigate(from && targetForRole(from, user.role) ? from : homeForRole(user.role), { replace: true });
     } catch (cause) {
-      if (cause instanceof ApiError && cause.message === "Invalid email or password") {
-        setError(cause.message);
+      if (cause instanceof ApiError && cause.status === 401) {
+        setError("Invalid email or password");
       } else {
         setError("We couldn’t sign you in right now. Please try again.");
       }

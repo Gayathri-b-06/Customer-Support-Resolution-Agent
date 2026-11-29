@@ -6,6 +6,8 @@
 .customer-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .customer-stat { display: grid; gap: .4rem; }
 .customer-stat-label { color: var(--color-text-secondary); }
+.customer-stat-label--with-icon { display: inline-flex; align-items: center; gap: .5rem; }
+.customer-stat-icon-neutral { width: 1rem; height: 1rem; color: var(--color-text-secondary); }
 .customer-stat-value { color: var(--color-text); font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .customer-section-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
 .customer-section-heading h2 { margin: 0; font-family: var(--font-heading); }

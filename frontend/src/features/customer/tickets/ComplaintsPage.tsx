@@ -37,7 +37,7 @@ export function ComplaintsPage() {
   if (!activeQuery.data) return null;
 
   const columns: readonly DataColumn<ComplaintRow>[] = [
-    { key: "ticket", header: "Ticket ID", render: (ticket) => <Link className="customer-row-link" to={`/complaints/${encodeURIComponent(ticket.display_id)}`}>{ticket.display_id}</Link> },
+    { key: "ticket", header: "Ticket ID", render: (ticket) => <Link className="customer-row-link" aria-label={`View saved conversation for ${ticket.display_id}`} to={`/complaints/${encodeURIComponent(ticket.display_id)}?view=history`}>{ticket.display_id}</Link> },
     { key: "category", header: "Category", render: (ticket) => CATEGORY_LABELS[ticket.category] },
     { key: "order", header: "Order ID", render: (ticket) => ticket.order_id },
     { key: "date", header: "Date", render: (ticket) => <DateText value={ticket.created_at} /> },

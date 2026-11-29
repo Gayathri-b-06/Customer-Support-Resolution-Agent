@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { MessageCircle } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { DataColumn } from "../../../components/DataTable";
 import { Card } from "../../../components/Card";
@@ -43,7 +44,7 @@ export function DashboardPage() {
     <p className="customer-page-subtitle">Here’s an overview of your orders and support requests.</p>
     <div className="customer-grid customer-stats" aria-label="Account summary">
       <Card><div className="customer-stat"><span className="customer-stat-label">Total orders</span><span className="customer-stat-value">{orders.data.total}</span></div></Card>
-      <Card><div className="customer-stat"><span className="customer-stat-label">Open complaints</span><span className="customer-stat-value">{openCount.data.total}</span></div></Card>
+      <Card><div className="customer-stat"><span className="customer-stat-label customer-stat-label--with-icon"><MessageCircle aria-hidden="true" className="customer-stat-icon-neutral" />Open complaints</span><span className="customer-stat-value">{openCount.data.total}</span></div></Card>
       <Card><div className="customer-stat"><span className="customer-stat-label">Resolved</span><span className="customer-stat-value">{resolvedCount.data.total}</span></div></Card>
     </div>
     <Card>

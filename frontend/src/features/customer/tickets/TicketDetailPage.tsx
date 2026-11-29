@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import type { EvidenceListItem } from "../../../api/generated";
 import { ApiError } from "../../../api/client";
 import { createEvidenceObjectUrl } from "../../../api/evidenceDownload";
@@ -20,6 +20,9 @@ const MAX_MESSAGE_LENGTH = 4000;
 
 export function TicketDetailPage() {
   const { id: ticketId } = useParams();
+  const [searchParams] = useSearchParams();
+  const readOnlyHistory = searchParams.get("view") === "history";
+  const [selectedTab, setSelectedTab] = useState<string>();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const messageRef = useRef<HTMLTextAreaElement>(null);
   const evidenceListRef = useRef<HTMLDivElement>(null);
@@ -105,14 +108,14 @@ export function TicketDetailPage() {
     { id: "overview", label: "Overview", content: <OverviewPanel ticket={ticket.data} order={order.data} /> },
     { id: "chat", label: "Chat", count: messages.data.total, content: <section className="customer-page" aria-label="Conversation">
       {conversation}
-      <p className="customer-field-hint">There is no agent reply in this phase.</p>
-      <form className="customer-form" onSubmit={(event) => { void sendMessage(event); }}>
+      {!readOnlyHistory && <p className="customer-field-hint">There is no agent reply in this phase.</p>}
+      {!readOnlyHistory && <form className="customer-form" onSubmit={(event) => { void sendMessage(event); }}>
         <div className="customer-field"><label htmlFor="ticket-message">Your message</label><textarea ref={messageRef} id="ticket-message" value={draft} maxLength={MAX_MESSAGE_LENGTH} onChange={(event) => setDraft(event.currentTarget.value)} aria-describedby="ticket-message-count" /></div>
         <p id="ticket-message-count" className="customer-field-hint">{draft.length} / {MAX_MESSAGE_LENGTH} characters</p>
         {messageError && <p role="alert" className="customer-form-error">{messageError}</p>}
         <Button type="submit" disabled={createMessage.isPending}>{createMessage.isPending ? "Sending…" : "Send message"}</Button>
         <p role="status" aria-live="polite" className="visually-hidden">{sentAnnouncement}</p>
-      </form>
+      </form>}
     </section> },
     { id: "evidence", label: "Evidence", count: photoCount, content: <section className="customer-page" aria-label="Evidence">
       <Card title="Photos"><p>{photoCount} photo{photoCount === 1 ? "" : "s"} saved on this ticket.</p>
@@ -137,7 +140,7 @@ export function TicketDetailPage() {
 
   return <div className="customer-page">
     <div className="customer-section-heading"><FocusableHeading headingRef={headingRef}>{ticket.data.display_id} · {CATEGORY_LABELS[ticket.data.category]}</FocusableHeading><StatusChip status={ticketStatus} /></div>
-    <Tabs tabs={tabs} label="Ticket details" />
+    <Tabs tabs={tabs} label="Ticket details" selectedId={selectedTab ?? (readOnlyHistory ? "chat" : undefined)} onSelect={setSelectedTab} />
   </div>;
 }
 
