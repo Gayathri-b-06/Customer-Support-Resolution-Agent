@@ -616,4 +616,12 @@ The test expects exactly the five currently known failures (API-06, ER-06, MI-03
 
 ## P5-1 frontend audit follow-up (2026-11-28)
 
-Added customer and reviewer layout wrappers around the shared shell, completed the documented typography and motion tokens, strengthened role navigation and signed-in identity tests, and rendered customer record 403/404 responses as the same neutral not-found screen. Frontend tests (103 passed), lint, and typecheck passed. P5-1 is in REVIEW; owner decides Done.
+Added customer and reviewer layout wrappers around the shared shell, completed the documented typography and motion tokens, strengthened role navigation and signed-in identity tests, and rendered customer record 403/404 responses as the same neutral not-found screen. Frontend tests (103 passed), lint, and typecheck passed. The owner marked P5-1 Done on 2026-11-29.
+
+## P5-2 generated API types and query polling (2026-11-29)
+
+The committed schema snapshot is `backend/tests/snapshots/openapi.json` (P1-16). Verify it with `..\.venv\Scripts\python.exe -m pytest backend\tests\unit\test_openapi_snapshot.py -q --basetemp=backend/.pytest-tmp-p5-2-snapshot`. Regenerate frontend types from `frontend/` with `npm run gen:api`; the approved generator is pinned at `@hey-api/openapi-ts` 0.99.0 and the generated files remain under `frontend/src/api/generated/`. Generation produced two files and no generated diff.
+
+The API layer now has a typed reviewer-queue request and `useReviewerQueue(tab)`; its response `total` remains the server value, with no browser recount. `POLL_INTERVAL_MS` is 4000. Ticket and reviewer-queue polling pauses while the tab is hidden; ticket polling stops for terminal statuses, and queue polling is tied to active hook observers. `useTicketStatusTransition` exposes the API-provided announcement text and one animation trigger per newly observed status; a QueryClient marker prevents duplicate triggers after component remount and is cleared with the auth cache.
+
+Verification: `npm run test` — 113 passed across 7 files; `npm run lint`, `npm run typecheck`, and `npm run build` passed. The production bundle check confirmed the development gallery is absent. An initial test run timed out in the existing `react/no-danger` lint-probe test; the file passed alone (3/3), and the final full suite passed. P5-2 is REVIEW; owner decides Done.
