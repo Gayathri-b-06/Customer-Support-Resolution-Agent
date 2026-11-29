@@ -60,6 +60,18 @@ describe("transition hook status chip", () => {
 });
 
 describe("shared ticket components", () => {
+  it("keeps the evidence dialog and metadata usable at a 360px viewport", () => {
+    const css = readFileSync(resolve(process.cwd(), "src/app/app.css"), "utf8");
+    expect(css).toContain(".dialog-backdrop { position: fixed; z-index: 40; inset: 0; display: grid; place-items: center; padding: 1rem;");
+    expect(css).toContain(".confirm-dialog { width: min(100%, 30rem); max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto;");
+    expect(css).toContain(".dialog-close { position: sticky; bottom: 0; display: flex;");
+    expect(css).toContain(".evidence-metadata { display: flex; min-width: 0; flex-wrap: wrap;");
+    expect(css).toContain(".evidence-preview-content img { max-width: 100%; max-height: 60vh; object-fit: contain; }");
+    expect(css).toContain(".field-input { width: 100%; min-height: 2.5rem;");
+    expect(css).toContain(".photo-upload-button { justify-self: start; }");
+    expect(css).toContain(".button { display: inline-flex; min-height: 2.5rem;");
+  });
+
   it("renders timeline labels from API events and date values", () => {
     const events: RunEventItem[] = [{ id: "evt-1", label: "API supplied label", created_at: "2026-10-19T19:00:00Z", payload: {} }];
     render(<Timeline events={events} />);
@@ -75,10 +87,22 @@ describe("shared ticket components", () => {
   it("escapes message and filename strings and passes API status text through", () => {
     const untrusted = '<img onerror="alert(1)">';
     const message: ReviewMessage = { body: untrusted, card_payload: null, card_type: null, created_at: "2026-10-19T19:00:00Z", sender_role: "customer" };
-    render(<><ChatBubble message={message} /><ChatCard cardType="status" payload={{ title: "Status", status_text: "API supplied wording." }} /></>);
+    render(<><ChatBubble message={message} /><ChatCard cardType="status_card" payload={{ title: "Status", status_text: "API supplied wording." }} /></>);
     expect(screen.getByText(untrusted)).toBeInTheDocument();
     expect(screen.getByText("API supplied wording.")).toBeInTheDocument();
     expect(document.querySelector("img")).not.toBeInTheDocument();
+  });
+
+  it("renders unknown saved card types as a safe fallback", () => {
+    render(<ChatCard cardType="unrecognized_card" payload={{ status_text: "Do not trust this field." }} />);
+    expect(screen.getByRole("region", { name: "Additional message details" })).toHaveTextContent("Additional details are unavailable.");
+    expect(screen.queryByText("Do not trust this field.")).not.toBeInTheDocument();
+  });
+
+  it("renders a saved proposal amount through MoneyText without recalculating it", () => {
+    render(<ChatCard cardType="refund_proposal" payload={{ amount_minor: 249900, currency: "INR", ticket_status: "investigating", status_text: "Checking your order and our return policy." }} />);
+    expect(screen.getByText("₹2,499")).toBeInTheDocument();
+    expect(screen.getByText("Checking your order and our return policy.")).toBeInTheDocument();
   });
 
   it("renders a customer filename as text and uses the safe preview URL helper", async () => {
@@ -86,9 +110,13 @@ describe("shared ticket components", () => {
     const onDownload = vi.fn(async () => new Blob(["image"], { type: "image/png" }));
     const { unmount } = render(<EvidenceGrid items={[item]} ticketId="TKT-1" onDownload={onDownload} />);
     expect(screen.getByText(item.original_name)).toBeInTheDocument();
+    expect(screen.getByText("image/png")).toBeInTheDocument();
+    expect(screen.getByText("<0.1 KB")).toBeInTheDocument();
+    expect(screen.getByText("Oct 20, 2026, 12:30 AM")).toBeInTheDocument();
     expect(document.querySelector("img")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Preview photo" }));
     expect(await screen.findByRole("dialog", { name: "Evidence preview" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Download photo" })).toHaveClass("button--secondary");
     expect(onDownload).toHaveBeenCalledWith(item);
     unmount();
   });

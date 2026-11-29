@@ -3,6 +3,7 @@ import type { EvidenceListItem } from "../api/generated";
 import { createEvidenceObjectUrl } from "../api/evidenceDownload";
 import { DateText } from "./DateText";
 import { Dialog } from "./Dialog";
+import { formatEvidenceSize } from "./evidenceFormat";
 
 type Preview = { id: string; name: string; url: string };
 export function EvidenceGrid({ items, ticketId, onDownload }: {
@@ -30,14 +31,17 @@ export function EvidenceGrid({ items, ticketId, onDownload }: {
   return <section className="evidence-grid" aria-label="Ticket evidence">
     {error && <p role="alert">{error}</p>}
     {items.map((item) => <article className="evidence-item" key={item.id}>
-      <p>{item.original_name}</p><p>{item.content_type} · {item.size_bytes} bytes</p><DateText value={item.created_at} />
+      <p>{item.original_name}</p>
+      <div className="evidence-metadata" aria-label="Photo details">
+        <span>{item.content_type}</span><span>{formatEvidenceSize(item.size_bytes)}</span><DateText value={item.created_at} />
+      </div>
       <button type="button" onClick={() => void openPreview(item)}>Preview photo</button>
     </article>)}
     <Dialog open={preview !== null} title="Evidence preview" onClose={() => setPreview(null)}>
       {preview && <div className="evidence-preview-content">
         <img src={preview.url} alt={`${preview.name} for ticket ${ticketId}`} />
         <p>{preview.name}</p>
-        <a href={preview.url} download="evidence">Download photo</a>
+        <a className="button button--secondary" href={preview.url} download="evidence">Download photo</a>
       </div>}
     </Dialog>
   </section>;

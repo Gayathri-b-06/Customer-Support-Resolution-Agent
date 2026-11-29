@@ -9,6 +9,7 @@ import {
   login,
   listEvidence,
   listTickets,
+  uploadEvidence,
 } from "./client";
 import { queryKeys, useLogin, useLogout, useUploadEvidence } from "./hooks";
 
@@ -21,6 +22,27 @@ function jsonResponse(body: unknown, status = 200): Response {
     status,
     headers: { "Content-Type": "application/json" },
   });
+}
+
+function stubXhr(body: unknown, status = 201, progressLoaded?: number) {
+  class MockXhr {
+    static instance: MockXhr;
+    upload: { onprogress: ((event: ProgressEvent) => void) | null } = { onprogress: null };
+    withCredentials = false;
+    status = status;
+    responseText = JSON.stringify(body);
+    onload: ((event: ProgressEvent) => void) | null = null;
+    onerror: ((event: ProgressEvent) => void) | null = null;
+    open = vi.fn();
+    send = vi.fn(() => {
+      if (progressLoaded !== undefined) this.upload.onprogress?.({ lengthComputable: true, loaded: progressLoaded, total: 100 } as ProgressEvent);
+      this.onload?.(new ProgressEvent("load"));
+    });
+    getResponseHeader = vi.fn(() => "application/json");
+    constructor() { MockXhr.instance = this; }
+  }
+  vi.stubGlobal("XMLHttpRequest", MockXhr as unknown as typeof XMLHttpRequest);
+  return MockXhr;
 }
 
 describe("typed API client", () => {
@@ -189,14 +211,14 @@ describe("authentication query cache", () => {
     const queryClient = new QueryClient();
     const queryKey = [...queryKeys.evidence("TKT-102"), { limit: 100, offset: 0 }];
     queryClient.setQueryData(queryKey, { items: [], total: 0, limit: 100, offset: 0 });
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({
+    stubXhr({
       id: "evidence-1",
       kind: "photo",
       original_name: "photo.png",
       content_type: "image/png",
       size_bytes: 10,
       created_at: "2026-10-20T10:24:00+05:30",
-    }, 201)));
+    });
     const { result } = renderHook(() => useUploadEvidence("TKT-102"), { wrapper: makeWrapper(queryClient) });
 
     await act(async () => {
@@ -204,5 +226,22 @@ describe("authentication query cache", () => {
     });
 
     expect(queryClient.getQueryState(queryKey)?.isInvalidated).toBe(true);
+  });
+
+  it("uploads through the typed client and reports real determinate byte progress", async () => {
+    const xhr = stubXhr({ id: "evidence-1", kind: "photo", original_name: "photo.png", content_type: "image/png", size_bytes: 10, created_at: "2026-10-20T10:24:00+05:30" }, 201, 37);
+    const progress = vi.fn();
+    await uploadEvidence("TKT 102", { file: new File(["photo"], "photo.png", { type: "image/png" }), kind: "photo" }, { onProgress: progress });
+    expect(xhr.instance.open).toHaveBeenCalledWith("POST", "/api/tickets/TKT%20102/evidence");
+    expect(xhr.instance.withCredentials).toBe(true);
+    expect(progress).toHaveBeenCalledWith(37);
+  });
+
+  it("preserves structured upload error codes for friendly UI mapping", async () => {
+    stubXhr({ error: { code: "INVALID_EVIDENCE", message: "server detail" } }, 400);
+    await expect(uploadEvidence("TKT-102", { file: new File(["photo"], "bad.jpg", { type: "image/png" }) })).rejects.toMatchObject({
+      code: "INVALID_EVIDENCE",
+      status: 400,
+    });
   });
 });

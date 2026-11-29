@@ -7,6 +7,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { DataTable } from "./DataTable";
 import { DateText } from "./DateText";
 import { formatKolkataDate } from "./dateTextUtils";
+import { formatEvidenceSize } from "./evidenceFormat";
 import { MoneyText } from "./MoneyText";
 import { Pagination } from "./Pagination";
 import { ShipmentChip } from "./ShipmentChip";
@@ -94,6 +95,22 @@ describe("DateText", () => {
   it("keeps the exact Kolkata time in the title when a relative label is shown", () => {
     render(<DateText value="2026-10-19T19:00:00Z" relativeLabel="Yesterday" />);
     expect(screen.getByText("Yesterday")).toHaveAttribute("title", "Oct 20, 2026, 12:30 AM");
+  });
+});
+
+describe("evidence display formatting", () => {
+  it.each([
+    [0, "0 KB"],
+    [1, "<0.1 KB"],
+    [1024, "1 KB"],
+    [1536, "1.5 KB"],
+    [5 * 1024 * 1024, "5 MB"],
+  ])("formats %s bytes as %s", (bytes, expected) => {
+    expect(formatEvidenceSize(bytes)).toBe(expected);
+  });
+
+  it("formats evidence timestamps in the design date format", () => {
+    expect(formatKolkataDate("2026-10-20T10:24:00+05:30")).toBe("Oct 20, 2026, 10:24 AM");
   });
 });
 

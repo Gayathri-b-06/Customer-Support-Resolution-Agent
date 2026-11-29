@@ -385,6 +385,50 @@ describe("customer screens", () => {
     expect(mutateAsync).not.toHaveBeenCalled();
   });
 
+  it("keeps upload disabled until a supported file is selected", () => {
+    const mutateAsync = vi.fn();
+    vi.mocked(useUploadEvidence).mockReturnValue({ isPending: false, error: null, mutateAsync } as unknown as ReturnType<typeof useUploadEvidence>);
+    renderPage("/complaints/TKT-102", <TicketDetailPage />);
+    fireEvent.click(screen.getByRole("tab", { name: "Evidence, 1" }));
+    const button = screen.getByRole("button", { name: "Upload photo" });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it("clears the selection after success so another click cannot upload it again", async () => {
+    const mutateAsync = vi.fn().mockResolvedValue(evidence);
+    vi.mocked(useUploadEvidence).mockReturnValue({ isPending: false, error: null, mutateAsync } as unknown as ReturnType<typeof useUploadEvidence>);
+    renderPage("/complaints/TKT-102", <TicketDetailPage />);
+    fireEvent.click(screen.getByRole("tab", { name: "Evidence, 1" }));
+    const input = screen.getByLabelText("Photo", { exact: true }) as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File(["photo"], "photo.png", { type: "image/png" })] } });
+    const button = screen.getByRole("button", { name: "Upload photo" });
+    fireEvent.click(button);
+    expect(button).toHaveClass("button--primary", "photo-upload-button");
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledOnce());
+    await waitFor(() => expect(input.value).toBe(""));
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(mutateAsync).toHaveBeenCalledOnce();
+  });
+
+  it("sends one request when upload is double-clicked while pending", async () => {
+    let finishUpload: (() => void) | undefined;
+    const mutateAsync = vi.fn(() => new Promise((resolve) => { finishUpload = () => resolve(evidence); }));
+    vi.mocked(useUploadEvidence).mockReturnValue({ isPending: false, error: null, mutateAsync } as unknown as ReturnType<typeof useUploadEvidence>);
+    renderPage("/complaints/TKT-102", <TicketDetailPage />);
+    fireEvent.click(screen.getByRole("tab", { name: "Evidence, 1" }));
+    fireEvent.change(screen.getByLabelText("Photo", { exact: true }), { target: { files: [new File(["photo"], "photo.png", { type: "image/png" })] } });
+    const button = screen.getByRole("button", { name: "Upload photo" });
+    fireEvent.click(button);
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(mutateAsync).toHaveBeenCalledOnce();
+    await act(async () => { finishUpload?.(); });
+    await waitFor(() => expect(button).toBeDisabled());
+  });
+
   it("lists saved photos after refresh and revokes safe previews on unmount", async () => {
     const hostileName = '<img onerror="alert(1)">.png';
     vi.mocked(useEvidence).mockReturnValue(queryState({
@@ -396,12 +440,95 @@ describe("customer screens", () => {
     const view = renderPage("/complaints/TKT-102", <TicketDetailPage />);
     fireEvent.click(screen.getByRole("tab", { name: "Evidence, 1" }));
     expect(await screen.findByText(hostileName)).toBeInTheDocument();
-    expect(await screen.findByRole("img", { name: `Photo: ${hostileName}` })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Preview photo" }));
+    expect(await screen.findByRole("img", { name: `${hostileName} for ticket TKT-102` })).toBeInTheDocument();
     expect(document.querySelector("img[onerror]")).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Download photo" })).toHaveAttribute("download", "evidence-photo");
-    expect(createUrl).toHaveBeenCalledWith(expect.any(Blob));
+    expect(screen.getByRole("link", { name: "Download photo" })).toHaveAttribute("download", "evidence");
+    expect(useDownloadEvidence).toHaveBeenCalledWith("TKT-102");
     view.unmount();
+    expect(createUrl).toHaveBeenCalledWith(expect.any(Blob));
     expect(revokeUrl).toHaveBeenCalledWith("blob:saved-photo");
+  });
+
+  it("revokes the evidence preview URL when the preview dialog closes", async () => {
+    const createUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:close-photo");
+    const revokeUrl = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    renderPage("/complaints/TKT-102", <TicketDetailPage />);
+    fireEvent.click(screen.getByRole("tab", { name: "Evidence, 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preview photo" }));
+    expect(await screen.findByRole("dialog", { name: "Evidence preview" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(revokeUrl).toHaveBeenCalledWith("blob:close-photo"));
+    expect(createUrl).toHaveBeenCalledWith(expect.any(Blob));
+  });
+
+  it("renders saved chat cards and proposal amounts from message fields", () => {
+    vi.mocked(useMessages).mockReturnValue(queryState({
+      ...messageList,
+      items: [{ ...messageList.items[0]!, card_type: "refund_proposal", card_payload: { amount_minor: 249900, currency: "INR", ticket_status: "investigating", status_text: "Checking your order and our return policy." } }],
+    }) as unknown as ReturnType<typeof useMessages>);
+    renderPage("/complaints/TKT-102", <TicketDetailPage />);
+    fireEvent.click(screen.getByRole("tab", { name: "Chat, 2" }));
+    expect(screen.getByText("₹2,499")).toBeInTheDocument();
+    expect(screen.getByText("Checking your order and our return policy.")).toBeInTheDocument();
+  });
+
+  it("shows the saved in-transit shipment card with the Info tone", () => {
+    vi.mocked(useMessages).mockReturnValue(queryState({
+      ...messageList,
+      items: [{ ...messageList.items[0]!, card_type: "order_card", card_payload: { amount_minor: 249900, currency: "INR", order_id: "ORD102", product_name: "Wireless headphones", shipment_status: "in_transit", ticket_status: "investigating", status_text: "Shipment status supplied by the API." } }],
+    }) as unknown as ReturnType<typeof useMessages>);
+    renderPage("/complaints/TKT-102", <TicketDetailPage />);
+    fireEvent.click(screen.getByRole("tab", { name: "Chat, 2" }));
+    const shipment = screen.getByText("In transit").closest(".status-chip");
+    expect(shipment).toHaveClass("status-chip--info");
+    expect(shipment).not.toHaveClass("status-chip--danger");
+  });
+
+  it("shows determinate upload progress and treats the 5 MB limit as advisory", async () => {
+    vi.mocked(useMessages).mockReturnValue(queryState({
+      ...messageList,
+      items: [{ ...messageList.items[0]!, card_type: "upload_request", card_payload: { required_kind: "photo", max_size_bytes: 5242880, allowed_types: ["image/jpeg", "image/png"], ticket_status: "needs_information", status_text: "Please add a photo." } }],
+    }) as unknown as ReturnType<typeof useMessages>);
+    let finishUpload: (() => void) | undefined;
+    const mutateAsync = vi.fn((input: { onProgress?: (percent: number) => void }) => new Promise((resolve) => {
+      input.onProgress?.(37);
+      finishUpload = () => resolve(evidence);
+    }));
+    vi.mocked(useUploadEvidence).mockReturnValue({ isPending: false, error: null, mutateAsync } as unknown as ReturnType<typeof useUploadEvidence>);
+    renderPage("/complaints/TKT-102", <TicketDetailPage />);
+    fireEvent.click(screen.getByRole("tab", { name: "Chat, 2" }));
+    const largePhoto = new File([new Uint8Array(5 * 1024 * 1024 + 1)], "large.png", { type: "image/png" });
+    fireEvent.change(screen.getByLabelText("Photo", { exact: true }), { target: { files: [largePhoto] } });
+    expect(screen.getByText(/over the 5 MB guide/u)).toBeInTheDocument();
+    fireEvent.submit(screen.getByRole("button", { name: "Upload photo" }).closest("form")!);
+    await waitFor(() => expect(screen.getByLabelText("Uploading photo")).toHaveAttribute("value", "37"));
+    expect(mutateAsync).toHaveBeenCalled();
+    await act(async () => { finishUpload?.(); });
+  });
+
+  it("maps evidence server error codes to fixed friendly text", async () => {
+    const mutateAsync = vi.fn().mockRejectedValue(new ApiError("INVALID_EVIDENCE", "raw server detail", 400));
+    vi.mocked(useUploadEvidence).mockReturnValue({ isPending: false, error: null, mutateAsync } as unknown as ReturnType<typeof useUploadEvidence>);
+    renderPage("/complaints/TKT-102", <TicketDetailPage />);
+    fireEvent.click(screen.getByRole("tab", { name: "Evidence, 1" }));
+    const file = new File(["photo"], "photo.png", { type: "image/png" });
+    fireEvent.change(screen.getByLabelText("Photo", { exact: true }), { target: { files: [file] } });
+    fireEvent.submit(screen.getByRole("button", { name: "Upload photo" }).closest("form")!);
+    expect(await screen.findByRole("alert")).toHaveTextContent("This photo did not meet the upload requirements.");
+    expect(screen.queryByText("raw server detail")).not.toBeInTheDocument();
+  });
+
+  it("does not display unrecognized server upload error text", async () => {
+    const mutateAsync = vi.fn().mockRejectedValue(new ApiError("UNEXPECTED_UPLOAD_ERROR", "sensitive backend details", 422));
+    vi.mocked(useUploadEvidence).mockReturnValue({ isPending: false, error: null, mutateAsync } as unknown as ReturnType<typeof useUploadEvidence>);
+    renderPage("/complaints/TKT-102", <TicketDetailPage />);
+    fireEvent.click(screen.getByRole("tab", { name: "Evidence, 1" }));
+    const file = new File(["photo"], "photo.png", { type: "image/png" });
+    fireEvent.change(screen.getByLabelText("Photo", { exact: true }), { target: { files: [file] } });
+    fireEvent.submit(screen.getByRole("button", { name: "Upload photo" }).closest("form")!);
+    expect(await screen.findByRole("alert")).toHaveTextContent("The server could not accept this photo.");
+    expect(screen.queryByText("sensitive backend details")).not.toBeInTheDocument();
   });
 
   it("shows Timeline as an honest empty state", () => {

@@ -24,7 +24,7 @@ export function Dialog({ open, title, children, onClose }: { open: boolean; titl
   return createPortal(<div className="dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <section ref={panel} className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="content-dialog-title" tabIndex={-1}>
       <h2 id="content-dialog-title">{title}</h2>{children}
-      <button type="button" onClick={onClose}>Close</button>
+      <button className="button button--secondary dialog-close" type="button" onClick={onClose}>Close</button>
     </section>
   </div>, document.body);
 }

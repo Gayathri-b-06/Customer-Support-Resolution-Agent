@@ -31,6 +31,7 @@
 .customer-field-hint { margin: 0; color: var(--color-text-secondary); font-size: .875rem; }
 .customer-form-error { margin: 0; color: var(--color-status-danger-text); }
 .customer-message-list { display: grid; gap: .85rem; margin: 0; padding: 0; list-style: none; }
+.customer-message-entry { display: grid; gap: .5rem; }
 .customer-message { max-width: min(90%, 48rem); padding: .8rem 1rem; border: 1px solid var(--color-border); border-radius: 1rem; background: var(--color-surface); white-space: pre-wrap; overflow-wrap: anywhere; }
 .customer-message--customer { justify-self: end; border-color: var(--color-primary-100); background: var(--color-primary-100); }
 .customer-message--system { justify-self: center; color: var(--color-text-secondary); font-size: .875rem; }
@@ -46,6 +47,7 @@
 .customer-status-note { padding: 1rem; border-left: 3px solid var(--color-primary-500); background: var(--color-primary-50); }
 .customer-file-info { display: grid; gap: .4rem; }
 .customer-photo-list { display: grid; gap: 1rem; margin: 0; padding: 0; list-style: none; }
+progress { accent-color: var(--color-primary-600); }
 @media (max-width: 767px) {
   .customer-stats, .customer-choice-grid { grid-template-columns: 1fr; }
   .customer-detail-list { grid-template-columns: 1fr; }

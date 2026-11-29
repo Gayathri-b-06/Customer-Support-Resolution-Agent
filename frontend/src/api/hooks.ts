@@ -261,7 +261,10 @@ export function useCreateMessage(ticketId: string) {
 export function useUploadEvidence(ticketId: string) {
   const cache = useQueryClient();
   return useMutation({
-    mutationFn: (body: UploadEvidenceData["body"]) => uploadEvidence(ticketId, body),
+    mutationFn: (input: UploadEvidenceData["body"] & { onProgress?: (percent: number) => void }) => {
+      const { onProgress, ...body } = input;
+      return uploadEvidence(ticketId, body, { onProgress });
+    },
     onSuccess: async () => {
       await Promise.all([
         cache.invalidateQueries({ queryKey: queryKeys.ticket(ticketId) }),
@@ -271,12 +274,11 @@ export function useUploadEvidence(ticketId: string) {
   });
 }
 
-export function useDownloadEvidence(ticketId: string, evidenceId: string) {
+export function useDownloadEvidence(ticketId: string) {
   return useMutation({
-    mutationFn: (options?: { signal?: AbortSignal }) =>
+    mutationFn: (evidenceId: string) =>
       downloadEvidence(
         { ticket_id: ticketId, evidence_id: evidenceId },
-        options,
       ),
   });
 }

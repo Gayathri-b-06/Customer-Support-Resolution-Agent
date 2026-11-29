@@ -111,6 +111,18 @@ async function requestJson<T>(
   return (await response.json()) as T;
 }
 
+function apiErrorFromResponse(status: number, contentType: string, responseText: string): ApiError {
+  let body: unknown;
+  if (contentType.includes("application/json")) {
+    try { body = JSON.parse(responseText) as unknown; } catch { body = undefined; }
+  }
+  if (isStructuredError(body)) return new ApiError(body.error.code, body.error.message, status);
+  if (status === 502 || status === 503 || status === 504) {
+    return new ApiError("SERVICE_UNAVAILABLE", "The service is temporarily unavailable.", status);
+  }
+  return new ApiError("HTTP_ERROR", "The request could not be completed.", status);
+}
+
 type QueryValue = string | number | readonly string[] | null | undefined;
 
 function queryString(query: Record<string, QueryValue>): string {
@@ -236,13 +248,33 @@ export function createMessage(
 export function uploadEvidence(
   ticketId: UploadEvidenceData["path"]["ticket_id"],
   body: UploadEvidenceData["body"],
+  options: { onProgress?: (percent: number) => void } = {},
 ): Promise<import("./generated").EvidenceResponse> {
   const form = new FormData();
   form.append("file", body.file);
   if (body.kind !== undefined) form.append("kind", body.kind);
-  return requestJson(`/tickets/${encodeURIComponent(ticketId)}/evidence`, {
-    method: "POST",
-    body: form,
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("POST", `/api/tickets/${encodeURIComponent(ticketId)}/evidence`);
+    request.withCredentials = true;
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        options.onProgress?.(Math.min(100, Math.round((event.loaded / event.total) * 100)));
+      }
+    };
+    request.onerror = () => reject(new ApiError("NETWORK_ERROR", "The network request failed.", 0));
+    request.onload = () => {
+      if (request.status < 200 || request.status >= 300) {
+        reject(apiErrorFromResponse(request.status, request.getResponseHeader("content-type") ?? "", request.responseText));
+        return;
+      }
+      try {
+        resolve(JSON.parse(request.responseText) as import("./generated").EvidenceResponse);
+      } catch {
+        reject(new ApiError("INVALID_RESPONSE", "The service returned an invalid response.", request.status));
+      }
+    };
+    request.send(form);
   });
 }
 

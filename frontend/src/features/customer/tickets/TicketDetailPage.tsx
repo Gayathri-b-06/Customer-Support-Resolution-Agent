@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
-import type { EvidenceListItem } from "../../../api/generated";
 import { ApiError } from "../../../api/client";
-import { createEvidenceObjectUrl } from "../../../api/evidenceDownload";
 import { useCreateMessage, useDownloadEvidence, useEvidence, useMessages, useOrder, useTicket, useUploadEvidence } from "../../../api/hooks";
 import { Button } from "../../../components/Button";
 import { Card } from "../../../components/Card";
+import { ChatBubble } from "../../../components/ChatBubble";
+import { ChatCard } from "../../../components/ChatCard";
 import { DateText } from "../../../components/DateText";
+import { EvidenceGrid } from "../../../components/EvidenceGrid";
 import { EmptyState } from "../../../components/EmptyState";
 import { MoneyText } from "../../../components/MoneyText";
 import { ShipmentChip } from "../../../components/ShipmentChip";
@@ -26,6 +27,7 @@ export function TicketDetailPage() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const messageRef = useRef<HTMLTextAreaElement>(null);
   const evidenceListRef = useRef<HTMLDivElement>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
   const messageLock = useRef(false);
   const uploadLock = useRef(false);
   const toast = useToast();
@@ -36,10 +38,14 @@ export function TicketDetailPage() {
   const showSkeleton = useDelayedSkeleton(ticket.isPending || order.isPending || messages.isPending || evidence.isPending);
   const createMessage = useCreateMessage(ticketId ?? "");
   const uploadEvidence = useUploadEvidence(ticketId ?? "");
+  const evidenceDownload = useDownloadEvidence(ticketId ?? "");
   const [draft, setDraft] = useState("");
   const [messageError, setMessageError] = useState("");
   const [sentAnnouncement, setSentAnnouncement] = useState("");
   const [uploadError, setUploadError] = useState("");
+  const [uploadSizeWarning, setUploadSizeWarning] = useState("");
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadPending, setUploadPending] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
   useEffect(() => { if (ticket.data) headingRef.current?.focus(); }, [ticket.data]);
@@ -78,36 +84,55 @@ export function TicketDetailPage() {
   }
 
   async function submitPhoto(file: File | undefined) {
-    if (!file || uploadEvidence.isPending || uploadLock.current) return;
+    if (!file || uploadEvidence.isPending || uploadPending || uploadLock.current) return;
     setUploadError("");
     if (file.type !== "image/jpeg" && file.type !== "image/png") {
       setUploadError("Choose a JPEG or PNG photo.");
       return;
     }
     uploadLock.current = true;
+    setUploadPending(true);
+    setUploadProgress(0);
     try {
-      await uploadEvidence.mutateAsync({ file, kind: "photo" });
+      await uploadEvidence.mutateAsync({ file, kind: "photo", onProgress: setUploadProgress });
+      setUploadProgress(100);
+      setSelectedFile(null);
+      setUploadSizeWarning("");
+      if (photoInputRef.current) photoInputRef.current.value = "";
       toast.showToast("Photo uploaded.");
       evidenceListRef.current?.focus();
     } catch (error) {
-      setUploadError(friendlyError(error, "The photo could not be uploaded. Try again."));
+      setUploadProgress(0);
+      setUploadError(uploadFriendlyError(error));
     } finally {
       uploadLock.current = false;
+      setUploadPending(false);
+      setUploadProgress(0);
     }
   }
 
   const conversation = messages.data.items.length === 0 ? (
     <EmptyState title="No messages yet" detail="Messages you send are saved here. An agent reply is not available yet." />
   ) : <ol className="customer-message-list">
-    {messages.data.items.map((message) => <li className={`customer-message customer-message--${message.sender_role}`} key={message.id}>
-      <span>{message.body}</span>
-      <span className="customer-message-meta"><DateText value={message.created_at} /> · {message.sender_role}</span>
+    {messages.data.items.map((message) => <li className="customer-message-entry" key={message.id}>
+      <ChatBubble message={message} />
+      {message.card_type !== null && message.card_payload !== null && <ChatCard cardType={message.card_type} payload={message.card_payload} />}
     </li>)}
   </ol>;
+  const hasUploadRequest = messages.data.items.some((message) => message.card_type === "upload_request" && message.card_payload !== null);
+  const photoUploadForm = <Card title="Upload a photo"><form className="customer-form" onSubmit={(event) => { event.preventDefault(); void submitPhoto(selectedFile ?? undefined); }}>
+    <div className="customer-field"><label htmlFor="photo-evidence">Photo</label><input ref={photoInputRef} className="field-input" id="photo-evidence" name="photo" type="file" accept="image/jpeg,image/png" disabled={uploadEvidence.isPending || uploadPending} onChange={(event) => { const file = event.currentTarget.files?.[0] ?? null; setSelectedFile(file); setUploadError(file && file.type !== "image/jpeg" && file.type !== "image/png" ? "Choose a JPEG or PNG photo." : ""); setUploadSizeWarning(file && file.size > ADVISORY_MAX_PHOTO_BYTES ? "This photo is over the 5 MB guide. The server applies the active upload limit." : ""); }} /></div>
+    <p className="customer-field-hint">JPEG or PNG. The 5 MB browser check is advisory; the server applies the active upload limit.</p>
+    {uploadSizeWarning && <p role="status" className="customer-field-hint">{uploadSizeWarning}</p>}
+    {uploadError && <p className="customer-form-error" role="alert">{uploadError}</p>}
+    {(uploadEvidence.isPending || uploadProgress > 0) && <div role="status" aria-live="polite"><label htmlFor="photo-upload-progress">Uploading photo</label><progress id="photo-upload-progress" max={100} value={uploadProgress} /> <span>{uploadProgress}%</span></div>}
+    <Button className="photo-upload-button" type="submit" disabled={uploadEvidence.isPending || uploadPending || selectedFile === null}>Upload photo</Button>
+  </form></Card>;
   const tabs = [
     { id: "overview", label: "Overview", content: <OverviewPanel ticket={ticket.data} order={order.data} /> },
     { id: "chat", label: "Chat", count: messages.data.total, content: <section className="customer-page" aria-label="Conversation">
       {conversation}
+      {hasUploadRequest && photoUploadForm}
       {!readOnlyHistory && <p className="customer-field-hint">There is no agent reply in this phase.</p>}
       {!readOnlyHistory && <form className="customer-form" onSubmit={(event) => { void sendMessage(event); }}>
         <div className="customer-field"><label htmlFor="ticket-message">Your message</label><textarea ref={messageRef} id="ticket-message" value={draft} maxLength={MAX_MESSAGE_LENGTH} onChange={(event) => setDraft(event.currentTarget.value)} aria-describedby="ticket-message-count" /></div>
@@ -120,19 +145,10 @@ export function TicketDetailPage() {
     { id: "evidence", label: "Evidence", count: photoCount, content: <section className="customer-page" aria-label="Evidence">
       <Card title="Photos"><p>{photoCount} photo{photoCount === 1 ? "" : "s"} saved on this ticket.</p>
         <div ref={evidenceListRef} tabIndex={-1} aria-label="Saved photos">
-          {photoRows.length === 0 ? <EmptyState title="No photos yet" detail="Uploaded photos will appear here." /> : <ul className="customer-photo-list">
-            {photoRows.map((item) => <li key={item.id}><EvidencePhoto ticketId={ticketId ?? ""} evidence={item} /></li>)}
-          </ul>}
+          {photoRows.length === 0 ? <EmptyState title="No photos yet" detail="Uploaded photos will appear here." /> : <EvidenceGrid items={photoRows} ticketId={ticketId ?? ""} onDownload={(item) => evidenceDownload.mutateAsync(item.id)} />}
         </div>
       </Card>
-      <Card title="Upload a photo"><form className="customer-form" onSubmit={(event) => { event.preventDefault(); void submitPhoto(selectedFile ?? undefined); }}>
-        <div className="customer-field"><label htmlFor="photo-evidence">Photo</label><input id="photo-evidence" name="photo" type="file" accept="image/jpeg,image/png" onChange={(event) => { const file = event.currentTarget.files?.[0] ?? null; setSelectedFile(file); setUploadError(file && file.type !== "image/jpeg" && file.type !== "image/png" ? "Choose a JPEG or PNG photo." : ""); }} /></div>
-        <p className="customer-field-hint">JPEG or PNG. The active policy’s file-size limit is checked by the server.</p>
-        {uploadError && <p className="customer-form-error" role="alert">{uploadError}</p>}
-        {uploadEvidence.error instanceof ApiError && uploadEvidence.error.status === 400 && !uploadError && <p className="customer-form-error" role="alert">{uploadEvidence.error.message}</p>}
-        {uploadEvidence.isPending && <p role="status" aria-live="polite">Uploading photo…</p>}
-        <Button type="submit" disabled={uploadEvidence.isPending}>Upload photo</Button>
-      </form></Card>
+      {photoUploadForm}
       {descriptionCount > 0 && <p className="customer-field-hint">A damage description is saved on this ticket.</p>}
     </section> },
     { id: "timeline", label: "Timeline", content: <EmptyState title="Activity will appear here as your request progresses" detail="There are no activity events to show yet." /> },
@@ -142,39 +158,6 @@ export function TicketDetailPage() {
     <div className="customer-section-heading"><FocusableHeading headingRef={headingRef}>{ticket.data.display_id} · {CATEGORY_LABELS[ticket.data.category]}</FocusableHeading><StatusChip status={ticketStatus} /></div>
     <Tabs tabs={tabs} label="Ticket details" selectedId={selectedTab ?? (readOnlyHistory ? "chat" : undefined)} onSelect={setSelectedTab} />
   </div>;
-}
-
-function EvidencePhoto({ ticketId, evidence }: { ticketId: string; evidence: EvidenceListItem }) {
-  const { mutateAsync } = useDownloadEvidence(ticketId, evidence.id);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [previewError, setPreviewError] = useState("");
-
-  useEffect(() => {
-    const controller = new AbortController();
-    let active = true;
-    let objectUrl: string | undefined;
-    void mutateAsync({ signal: controller.signal }).then((blob) => {
-      if (!active) return;
-      objectUrl = createEvidenceObjectUrl(blob);
-      setPreviewUrl(objectUrl);
-    }).catch((error: unknown) => {
-      if (active && !controller.signal.aborted) {
-        setPreviewError(friendlyError(error, "This photo could not be displayed."));
-      }
-    });
-    return () => {
-      active = false;
-      controller.abort();
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [mutateAsync]);
-
-  return <article className="customer-file-info">
-    <strong>{evidence.original_name}</strong>
-    <span>{evidence.content_type} · {evidence.size_bytes} bytes · <DateText value={evidence.created_at} /></span>
-    {previewUrl ? <><img className="customer-evidence-preview" src={previewUrl} alt={`Photo: ${evidence.original_name}`} /><a href={previewUrl} download="evidence-photo">Download photo</a></> : !previewError ? <p role="status">Loading photo preview…</p> : null}
-    {previewError && <p role="alert">{previewError}</p>}
-  </article>;
 }
 
 function OverviewPanel({ ticket, order }: { ticket: NonNullable<ReturnType<typeof useTicket>["data"]>; order: NonNullable<ReturnType<typeof useOrder>["data"]> }) {
@@ -199,3 +182,15 @@ const CATEGORY_LABELS: Record<NonNullable<ReturnType<typeof useTicket>["data"]>[
   refund_request: "Refund request",
   damaged_item: "Damaged item",
 };
+
+const ADVISORY_MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+
+function uploadFriendlyError(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.code === "INVALID_EVIDENCE") return "This photo did not meet the upload requirements. Choose a JPEG or PNG and check the size guidance.";
+    if (error.code === "EVIDENCE_UNAVAILABLE") return "Photo upload is temporarily unavailable. Try again later.";
+    if (error.status === 400 || error.status === 413 || error.status === 422) return "The server could not accept this photo. Check its format and size guidance.";
+    return "The photo could not be uploaded. Try again.";
+  }
+  return "The photo could not be uploaded. Try again.";
+}
