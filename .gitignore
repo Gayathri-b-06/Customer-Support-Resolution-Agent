@@ -31,3 +31,5 @@ coverage/
 
 *.log
 logs/
+
+*.dump
