@@ -34,6 +34,15 @@ describe("StatusChip", () => {
       unmount();
     }
   });
+
+  it("uses the documented static loader icon for Processing and pulses only on a transition", () => {
+    const { rerender } = render(<StatusChip status="processing" />);
+    expect(screen.getByText("Processing").parentElement?.querySelector("svg"))
+      .toHaveClass("lucide-loader-circle");
+    expect(screen.getByText("Processing").parentElement).not.toHaveClass("status-chip--pulse");
+    rerender(<StatusChip status="processing" animationTrigger={1} />);
+    expect(screen.getByText("Processing").parentElement).toHaveClass("status-chip--pulse");
+  });
 });
 
 describe("ShipmentChip", () => {
@@ -45,6 +54,11 @@ describe("ShipmentChip", () => {
   ])("renders %s with %s token tone", (status, label, tone) => {
     render(<ShipmentChip status={status} />);
     expect(screen.getByText(label).parentElement).toHaveClass(`status-chip--${tone}`);
+  });
+
+  it("uses a neutral fallback for inherited object property names", () => {
+    render(<ShipmentChip status="toString" />);
+    expect(screen.getByText("toString").parentElement).toHaveClass("status-chip--neutral");
   });
 });
 
@@ -150,7 +164,26 @@ describe("Toast", () => {
     expect(screen.getByText("Saved successfully")).toBeInTheDocument();
     fireEvent.mouseLeave(toast);
     act(() => { vi.advanceTimersByTime(4000); });
+    expect(screen.getByText("Saved successfully")).toHaveClass("toast--leaving");
+    act(() => { vi.advanceTimersByTime(120); });
     expect(screen.queryByText("Saved successfully")).not.toBeInTheDocument();
+  });
+
+  it("restarts the four-second timer when a different toast replaces the current one", () => {
+    vi.useFakeTimers();
+    function ReplaceToast() {
+      const { showToast } = useToast();
+      return <button onClick={() => showToast("Second update")}>Replace toast</button>;
+    }
+    render(<ToastProvider><ReplaceToast /></ToastProvider>);
+    act(() => { screen.getByRole("button", { name: "Replace toast" }).click(); });
+    act(() => { vi.advanceTimersByTime(3999); });
+    expect(screen.getByText("Second update")).toBeInTheDocument();
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(screen.getByText("Second update")).toHaveClass("toast--leaving");
+    act(() => { screen.getByRole("button", { name: "Replace toast" }).click(); });
+    act(() => { vi.advanceTimersByTime(120); });
+    expect(screen.getByText("Second update")).not.toHaveClass("toast--leaving");
   });
 });
 

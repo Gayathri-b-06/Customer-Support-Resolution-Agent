@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { ToastContext } from "./toastContext";
 
-type ToastMessage = { id: number; message: string };
+type ToastMessage = { id: number; message: string; leaving: boolean };
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [paused, setPaused] = useState(false);
@@ -11,7 +11,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const timerStartedAt = useRef(0);
   const showToast = useCallback((message: string) => {
     nextId.current += 1;
-    setToast({ id: nextId.current, message });
+    setToast({ id: nextId.current, message, leaving: false });
     setPaused(false);
   }, []);
   useEffect(() => {
@@ -20,7 +20,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!toast || paused) return;
     timerStartedAt.current = Date.now();
-    const timer = window.setTimeout(() => setToast(null), remainingMs.current);
+    const toastId = toast.id;
+    const timer = window.setTimeout(() => {
+      setToast((current) => current?.id === toastId ? { ...current, leaving: true } : current);
+      window.setTimeout(() => setToast((current) => current?.id === toastId ? null : current), 120);
+    }, remainingMs.current);
     return () => window.clearTimeout(timer);
   }, [paused, toast]);
   const pause = () => {
@@ -31,7 +35,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return <ToastContext.Provider value={{ showToast }}>
     {children}
     <div className="toast-region" aria-live="polite" aria-atomic="true">
-      {toast && <div className="toast" onMouseEnter={pause} onMouseLeave={resume}>{toast.message}</div>}
+      {toast && <div className={`toast${toast.leaving ? " toast--leaving" : ""}`} onMouseEnter={pause} onMouseLeave={resume}>{toast.message}</div>}
     </div>
   </ToastContext.Provider>;
 }

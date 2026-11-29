@@ -1,0 +1,44 @@
+import { useEffect, useState } from "react";
+import type { EvidenceListItem } from "../api/generated";
+import { createEvidenceObjectUrl } from "../api/evidenceDownload";
+import { DateText } from "./DateText";
+import { Dialog } from "./Dialog";
+
+type Preview = { id: string; name: string; url: string };
+export function EvidenceGrid({ items, ticketId, onDownload }: {
+  items: EvidenceListItem[];
+  ticketId: string;
+  onDownload: (item: EvidenceListItem) => Promise<Blob>;
+}) {
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview.url); }, [preview]);
+
+  async function openPreview(item: EvidenceListItem) {
+    setError(null);
+    try {
+      const url = createEvidenceObjectUrl(await onDownload(item));
+      setPreview((current) => {
+        if (current) URL.revokeObjectURL(current.url);
+        return { id: item.id, name: item.original_name, url };
+      });
+    } catch {
+      setError("This photo could not be opened.");
+    }
+  }
+
+  return <section className="evidence-grid" aria-label="Ticket evidence">
+    {error && <p role="alert">{error}</p>}
+    {items.map((item) => <article className="evidence-item" key={item.id}>
+      <p>{item.original_name}</p><p>{item.content_type} · {item.size_bytes} bytes</p><DateText value={item.created_at} />
+      <button type="button" onClick={() => void openPreview(item)}>Preview photo</button>
+    </article>)}
+    <Dialog open={preview !== null} title="Evidence preview" onClose={() => setPreview(null)}>
+      {preview && <div className="evidence-preview-content">
+        <img src={preview.url} alt={`${preview.name} for ticket ${ticketId}`} />
+        <p>{preview.name}</p>
+        <a href={preview.url} download="evidence">Download photo</a>
+      </div>}
+    </Dialog>
+  </section>;
+}

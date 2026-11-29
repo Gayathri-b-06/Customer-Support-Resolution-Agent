@@ -8,7 +8,9 @@ const SHIPMENT_STYLE: Record<ShipmentState, { label: string; tone: string; icon:
 };
 
 export function ShipmentChip({ status }: { status: string }) {
-  const known = status in SHIPMENT_STYLE ? SHIPMENT_STYLE[status as ShipmentState] : undefined;
+  const known = Object.hasOwn(SHIPMENT_STYLE, status)
+    ? SHIPMENT_STYLE[status as ShipmentState]
+    : undefined;
   const style = known ?? { label: status || "Unknown", tone: "neutral", icon: Package };
   const Icon = style.icon;
   return <span className={`status-chip status-chip--${style.tone}`}>

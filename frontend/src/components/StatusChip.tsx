@@ -4,6 +4,7 @@ import {
   Clock3,
   Info,
   Inbox,
+  LoaderCircle,
   MessageCircle,
   Search,
   Users,
@@ -24,7 +25,7 @@ const STATUS_STYLE = {
   investigating: { label: "Investigating", tone: "info", icon: Search },
   needs_information: { label: "Needs information", tone: "warning", icon: MessageCircle },
   awaiting_review: { label: "Awaiting review", tone: "warning", icon: Clock3 },
-  processing: { label: "Processing", tone: "info", icon: Info },
+  processing: { label: "Processing", tone: "info", icon: LoaderCircle },
   being_checked: { label: "Being checked", tone: "warning", icon: Clock3 },
   resolved: { label: "Resolved", tone: "success", icon: Check },
   not_approved: { label: "Not approved", tone: "danger", icon: X },
@@ -34,10 +35,10 @@ const STATUS_STYLE = {
   failed: { label: "Needs follow-up", tone: "danger", icon: AlertTriangle },
 } satisfies Record<TicketStatus, StatusStyle>;
 
-export function StatusChip({ status }: { status: TicketStatus }) {
+export function StatusChip({ status, animationTrigger = 0 }: { status: TicketStatus; animationTrigger?: number }) {
   const { label, tone, icon: Icon } = STATUS_STYLE[status];
-  return <span className={`status-chip status-chip--${tone}`}>
+  return <span className={`status-chip status-chip--${tone}${animationTrigger > 0 ? " status-chip--pulse" : ""}`}>
     <Icon size={14} aria-hidden="true" />
-    <span>{label}</span>
+    <span key={animationTrigger}>{label}</span>
   </span>;
 }
