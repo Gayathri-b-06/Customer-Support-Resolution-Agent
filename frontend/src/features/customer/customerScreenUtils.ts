@@ -16,8 +16,8 @@ export function useDelayedSkeleton(pending: boolean): boolean {
   return pending && visible;
 }
 
-export function isNotFound(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 404;
+export function isNeutralRecordDenial(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 403 || error.status === 404);
 }
 
 export function friendlyError(error: unknown, fallback: string): string {

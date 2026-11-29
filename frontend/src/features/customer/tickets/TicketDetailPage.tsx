@@ -14,7 +14,7 @@ import { StatusChip } from "../../../components/StatusChip";
 import { Tabs } from "../../../components/Tabs";
 import { useToast } from "../../../components/useToast";
 import { CustomerError, CustomerNotFound, CustomerSkeleton, FocusableHeading } from "../customerScreenSupport";
-import { friendlyError, isNotFound, useDelayedSkeleton } from "../customerScreenUtils";
+import { friendlyError, isNeutralRecordDenial, useDelayedSkeleton } from "../customerScreenUtils";
 
 const MAX_MESSAGE_LENGTH = 4000;
 
@@ -42,10 +42,10 @@ export function TicketDetailPage() {
   useEffect(() => { if (ticket.data) headingRef.current?.focus(); }, [ticket.data]);
 
   if (showSkeleton) return <CustomerSkeleton label="Loading complaint details" />;
-  if (ticket.isError) return isNotFound(ticket.error) ? <CustomerNotFound /> : <CustomerError retry={() => { void ticket.refetch(); }} />;
-  if (evidence.isError) return isNotFound(evidence.error) ? <CustomerNotFound /> : <CustomerError retry={() => { void evidence.refetch(); }} />;
+  if (ticket.isError) return isNeutralRecordDenial(ticket.error) ? <CustomerNotFound /> : <CustomerError retry={() => { void ticket.refetch(); }} />;
+  if (evidence.isError) return isNeutralRecordDenial(evidence.error) ? <CustomerNotFound /> : <CustomerError retry={() => { void evidence.refetch(); }} />;
   if (!ticket.data || !messages.data || !order.data || !evidence.data) return null;
-  if (order.isError) return isNotFound(order.error) ? <CustomerNotFound /> : <CustomerError retry={() => { void order.refetch(); }} />;
+  if (order.isError) return isNeutralRecordDenial(order.error) ? <CustomerNotFound /> : <CustomerError retry={() => { void order.refetch(); }} />;
   if (messages.isError) return <CustomerError retry={() => { void messages.refetch(); }} />;
 
   const ticketStatus = ticket.data.status;

@@ -65,7 +65,7 @@ describe("authenticated app shell and route guards", () => {
     expect(screen.getByRole("navigation", { name: "Customer navigation" })).toBeInTheDocument();
     expect(screen.getByRole("main")).toHaveAttribute("id", "main-content");
     expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("button", { name: /Ananya Rao/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ananya Rao" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Conversation History" })).toHaveAttribute("title", "Same view as My Complaints in V1");
   });
 
@@ -109,14 +109,30 @@ describe("authenticated app shell and route guards", () => {
 
   it("shows role-specific navigation and the disabled reviewer links", () => {
     const customerView = renderAt("/", customer);
-    expect(screen.getByRole("link", { name: "My Complaints" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Review Queue" })).not.toBeInTheDocument();
+    const customerNav = screen.getByRole("navigation", { name: "Customer navigation" });
+    for (const label of ["Home", "My Orders", "My Complaints", "Create Complaint", "Conversation History"]) {
+      expect(within(customerNav).getByRole("link", { name: label })).toBeInTheDocument();
+    }
+    expect(within(customerNav).getByRole("button", { name: "Log Out" })).toBeInTheDocument();
+    for (const label of ["Review Queue", "All Tickets", "Policies"]) {
+      expect(within(customerNav).queryByText(label)).not.toBeInTheDocument();
+    }
     customerView.unmount();
     renderAt("/reviewer", reviewer);
-    expect(screen.getByRole("link", { name: "Review Queue" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /All Tickets/ })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /Policies/ })).toBeDisabled();
+    const reviewerNav = screen.getByRole("navigation", { name: "Reviewer navigation" });
+    expect(within(reviewerNav).getByRole("link", { name: "Review Queue" })).toBeInTheDocument();
+    for (const label of ["All Tickets", "Policies"]) {
+      const disabledItem = within(reviewerNav).getByRole("button", { name: new RegExp(label) });
+      expect(disabledItem).toBeDisabled();
+      expect(disabledItem).toHaveClass("disabled-nav");
+      expect(within(reviewerNav).queryByRole("link", { name: label })).not.toBeInTheDocument();
+    }
+    expect(within(reviewerNav).getByRole("button", { name: "Log Out" })).toBeInTheDocument();
+    for (const label of ["Home", "My Orders", "My Complaints", "Create Complaint", "Conversation History"]) {
+      expect(within(reviewerNav).queryByText(label)).not.toBeInTheDocument();
+    }
     expect(screen.getByText("Reviewer Portal")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reena Rao (Reviewer)" })).toBeInTheDocument();
   });
 
   it("signs out, clears the session through the logout hook, and returns to login", async () => {

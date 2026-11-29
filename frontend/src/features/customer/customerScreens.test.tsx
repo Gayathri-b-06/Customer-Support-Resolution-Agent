@@ -219,14 +219,20 @@ describe("customer screens", () => {
     expect(screen.getAllByText("Delivered")).toHaveLength(2);
   });
 
-  it("uses the same neutral not-found page for missing and foreign orders or tickets", () => {
-    vi.mocked(useOrder).mockReturnValue(queryState(undefined, { data: undefined, error: new ApiError("not_found", "We couldn't find that.", 404), isError: true }) as unknown as ReturnType<typeof useOrder>);
-    const orderView = renderPage("/orders/ORD999", <OrderDetailPage />);
+  it.each([403, 404])("uses the neutral record page for HTTP %i without leaking error detail", (status) => {
+    const errorCode = status === 403 ? "FORBIDDEN" : "not_found";
+    vi.mocked(useOrder).mockReturnValue(queryState(undefined, { data: undefined, error: new ApiError(errorCode, "private server detail", status), isError: true }) as unknown as ReturnType<typeof useOrder>);
+    renderPage("/orders/ORD999", <OrderDetailPage />);
     expect(screen.getByRole("heading", { name: "We couldn’t find that." })).toBeInTheDocument();
-    orderView.unmount();
-    vi.mocked(useTicket).mockReturnValue(queryState(undefined, { data: undefined, error: new ApiError("not_found", "We couldn't find that.", 404), isError: true }) as unknown as ReturnType<typeof useTicket>);
+    expect(screen.getByText("This page may not exist or may not be available to your account.")).toBeInTheDocument();
+    expect(screen.queryByText("private server detail")).not.toBeInTheDocument();
+  });
+
+  it("uses the same neutral page for a missing or foreign ticket", () => {
+    vi.mocked(useTicket).mockReturnValue(queryState(undefined, { data: undefined, error: new ApiError("not_found", "private server detail", 404), isError: true }) as unknown as ReturnType<typeof useTicket>);
     renderPage("/complaints/TKT-999", <TicketDetailPage />);
     expect(screen.getByRole("heading", { name: "We couldn’t find that." })).toBeInTheDocument();
+    expect(screen.queryByText("private server detail")).not.toBeInTheDocument();
   });
 
   it("shows a retry panel when an order list request fails", () => {

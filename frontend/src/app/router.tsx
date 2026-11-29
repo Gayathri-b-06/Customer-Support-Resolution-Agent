@@ -4,7 +4,6 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-
 import { ApiError } from "../api/client";
 import { useMe, useLogout } from "../api/hooks";
 import { PagePlaceholder } from "../components/PagePlaceholder";
-import { AppShell } from "../components/AppShell";
 import { EmptyState } from "../components/EmptyState";
 import { ErrorPanel } from "../components/ErrorPanel";
 import { LoginPage } from "../features/auth/LoginPage";
@@ -16,6 +15,8 @@ import { OrdersPage } from "../features/customer/dashboard/OrdersPage";
 import { ComplaintsPage } from "../features/customer/tickets/ComplaintsPage";
 import { CreateComplaintPage } from "../features/customer/tickets/CreateComplaintPage";
 import { TicketDetailPage } from "../features/customer/tickets/TicketDetailPage";
+import { CustomerLayout } from "../features/customer/CustomerLayout";
+import { ReviewerLayout } from "../features/reviewer/ReviewerLayout";
 import { PLACEHOLDER_ROUTES } from "./routes";
 
 const LocalComponentsGallery = import.meta.env.DEV
@@ -87,10 +88,7 @@ function SessionGate() {
   const customerRoute = location.pathname === "/" || location.pathname === "/orders" || location.pathname.startsWith("/orders/") || location.pathname === "/complaints" || location.pathname.startsWith("/complaints/");
   if ((reviewerRoute && role !== "reviewer") || (customerRoute && role !== "customer")) return <Navigate to={homeForRole(role)} replace />;
 
-  return (
-    <AppShell user={user} onSignOut={() => {
-      void logout.mutateAsync().catch(() => undefined).finally(() => navigate("/login", { replace: true }));
-    }}>
+  const content = (
       <Routes>
         {import.meta.env.DEV && LocalComponentsGallery && <Route path="/dev/components" element={<Suspense fallback={<p>Loading gallery…</p>}><LocalComponentsGallery /></Suspense>} />}
         <Route path="/" element={<DashboardPage />} />
@@ -104,8 +102,14 @@ function SessionGate() {
         ))}
         <Route path="*" element={<EmptyState title="Page not found" detail="That page is not available." />} />
       </Routes>
-    </AppShell>
   );
+  const onSignOut = () => {
+    void logout.mutateAsync().catch(() => undefined).finally(() => navigate("/login", { replace: true }));
+  };
+  if (user.role === "customer") {
+    return <CustomerLayout user={user} onSignOut={onSignOut}>{content}</CustomerLayout>;
+  }
+  return <ReviewerLayout user={user} onSignOut={onSignOut}>{content}</ReviewerLayout>;
 }
 
 export function AppRoutes() {

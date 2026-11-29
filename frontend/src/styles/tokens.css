@@ -30,4 +30,10 @@
   --color-status-plum-text: #6A3A7D;
   --font-heading: "Source Serif 4", Georgia, serif;
   --font-body: Inter, system-ui, sans-serif;
+  --font-mono: ui-monospace;
+  --motion-fast: 120ms;
+  --motion-base: 200ms;
+  --motion-slow: 320ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
 }

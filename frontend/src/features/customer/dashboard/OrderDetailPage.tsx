@@ -6,7 +6,7 @@ import { MoneyText } from "../../../components/MoneyText";
 import { ShipmentChip } from "../../../components/ShipmentChip";
 import { useOrder } from "../../../api/hooks";
 import { CustomerError, CustomerNotFound, CustomerSkeleton, FocusableHeading } from "../customerScreenSupport";
-import { isNotFound, useDelayedSkeleton } from "../customerScreenUtils";
+import { isNeutralRecordDenial, useDelayedSkeleton } from "../customerScreenUtils";
 
 export function OrderDetailPage() {
   const { orderId } = useParams();
@@ -16,7 +16,7 @@ export function OrderDetailPage() {
   useEffect(() => { if (order.data) headingRef.current?.focus(); }, [order.data]);
 
   if (showSkeleton) return <CustomerSkeleton label="Loading order details" />;
-  if (order.isError) return isNotFound(order.error) ? <CustomerNotFound /> : <CustomerError retry={() => { void order.refetch(); }} />;
+  if (order.isError) return isNeutralRecordDenial(order.error) ? <CustomerNotFound /> : <CustomerError retry={() => { void order.refetch(); }} />;
   if (!order.data) return null;
 
   return <div className="customer-page">
