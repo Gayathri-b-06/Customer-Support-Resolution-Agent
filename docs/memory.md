@@ -641,3 +641,17 @@ Customer `GET /tickets/{ticket_id}` now includes optional, nullable `run_id` (de
 `EvidenceSummary` currently contains only `kind` and `count`; it has no evidence ID, display name, or size. PRD §14 defines the evidence summary on ticket detail and upload/download by evidence ID, but does not define `GET /tickets/{ticket_id}/evidence`. P5-4b is proposed (not started): approve and document the metadata-list contract, then use it for refreshed evidence details; P5-4a does not add or consume that endpoint.
 
 Verification: the schema test was first observed failing because `TicketDetailResponse` had no `run_id`; after implementation it passed (1). Guarded `tests/integration/test_orders_tickets.py` passed 21 tests, including equal-`started_at` tie-breaking and identical foreign/missing 404s. `tests/unit/test_openapi_snapshot.py` passed 21 tests. Ruff passed, strict mypy passed for 195 files, all 4 import-linter contracts passed, and `git diff --check` passed. Generated types were not hand-edited. P5-4a is REVIEW; customer screens have not started.
+
+## P5-4b pending PRD patch (2026-11-29)
+
+Owner-approved wording to propose for PRD section 14; the spec itself is unchanged:
+
+> `GET /tickets/{ticket_id}/evidence` | List the signed-in customer's evidence metadata, oldest first. Accepts `limit` (default 50, maximum 100) and `offset` (default 0); returns `items` and `total`. Each item contains `id`, `kind`, `original_name`, `content_type`, `size_bytes`, and `created_at`. Foreign and missing tickets return the same 404.
+
+The implemented route is owner-scoped, but the PRD does not currently list it. This is a pending documentation patch, not approval to edit `prd.md`.
+
+## P5-4 Step A customer screens (2026-11-29)
+
+Implemented screens 1 (login), 2 (dashboard), 3 (start complaint), and 8 (read-only saved conversation history). A 401 always displays the same generic credential error. Dashboard numbers come from API totals, and the Open complaints icon uses a neutral token color. The complaint order picker uses the signed-in customer's orders query; pending submission blocks repeated clicks. The complaints list opens the saved message thread through /complaints/{id}?view=history; that view reads GET /tickets/{id}/messages and has no composer.
+
+Verification: focused history tests passed 2/2; full frontend suite passed 141/141 across 8 files; `npm run lint`, `npm run typecheck`, and `npm run build` passed. The build's production-gallery exclusion check passed. P5-4 is REVIEW for Step A only; steps B and C remain unstarted.
