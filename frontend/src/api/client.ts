@@ -8,6 +8,7 @@ import type {
   GetOrderData,
   GetTicketData,
   HealthResponse2,
+  ListApprovalsData,
   ListEvidenceData,
   ListMessagesData,
   ListOrdersData,
@@ -21,6 +22,7 @@ import type {
   TicketDetailResponse,
   TicketListResponse,
   UploadEvidenceData,
+  ReviewerQueueResponse,
 } from "./generated";
 
 type RequestOptions = {
@@ -165,6 +167,20 @@ export function listTickets(
   options: RequestOptions = {},
 ): Promise<TicketListResponse> {
   return requestJson(`/tickets${queryString(query)}`, { signal: options.signal });
+}
+
+type ReviewerQueueListQuery = Omit<
+  NonNullable<ListApprovalsData["query"]>,
+  "tab"
+> & { tab: ReviewerQueueResponse["tab"] };
+
+export function listApprovals(
+  query: ReviewerQueueListQuery,
+  options: RequestOptions = {},
+): Promise<ReviewerQueueResponse> {
+  return requestJson(`/approvals${queryString(query)}`, {
+    signal: options.signal,
+  });
 }
 
 export function createTicket(body: CreateTicketData["body"]): Promise<TicketCreateResponse> {

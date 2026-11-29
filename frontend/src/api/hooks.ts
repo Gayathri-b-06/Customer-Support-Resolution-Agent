@@ -3,6 +3,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
 import {
   createMessage,
   createTicket,
@@ -12,6 +13,7 @@ import {
   getTicket,
   listMessages,
   listEvidence,
+  listApprovals,
   listOrders,
   listTickets,
   login,
@@ -24,11 +26,24 @@ import type {
   CreateTicketData,
   ListMessagesData,
   ListEvidenceData,
+  ListApprovalsData,
   ListOrdersData,
   ListTicketsData,
   LoginData,
   UploadEvidenceData,
+  ReviewerQueueResponse,
+  TicketStatus,
 } from "./generated";
+
+export const POLL_INTERVAL_MS = 4000;
+
+const TERMINAL_TICKET_STATUSES: ReadonlySet<TicketStatus> = new Set([
+  "resolved",
+  "not_approved",
+  "not_eligible",
+  "escalated",
+  "failed",
+]);
 
 export const queryKeys = {
   me: ["auth", "me"] as const,
@@ -39,7 +54,102 @@ export const queryKeys = {
   ticket: (ticketId: string) => ["tickets", ticketId] as const,
   messages: (ticketId: string) => ["tickets", ticketId, "messages"] as const,
   evidence: (ticketId: string) => ["tickets", ticketId, "evidence"] as const,
+  reviewerQueue: (tab: ReviewerQueueTab, query: Omit<NonNullable<ListApprovalsData["query"]>, "tab">) => ["approvals", tab, query] as const,
+  ticketStatusTransition: (ticketId: string) => ["ticket-status-transition", ticketId] as const,
 };
+
+export type ReviewerQueueTab = ReviewerQueueResponse["tab"];
+
+export function useReviewerQueue(
+  tab: ReviewerQueueTab,
+  query: Omit<NonNullable<ListApprovalsData["query"]>, "tab"> = {},
+) {
+  const visible = useDocumentVisible();
+  return useQuery({
+    queryKey: queryKeys.reviewerQueue(tab, query),
+    queryFn: ({ signal }) => listApprovals({ ...query, tab }, { signal }),
+    refetchInterval: visible ? POLL_INTERVAL_MS : false,
+    refetchIntervalInBackground: false,
+  });
+}
+
+function useDocumentVisible(): boolean {
+  const [visible, setVisible] = useState(
+    () => typeof document === "undefined" || document.visibilityState === "visible",
+  );
+
+  useEffect(() => {
+    const updateVisibility = () => {
+      setVisible(document.visibilityState === "visible");
+    };
+    document.addEventListener("visibilitychange", updateVisibility);
+    return () => document.removeEventListener("visibilitychange", updateVisibility);
+  }, []);
+
+  return visible;
+}
+
+export function ticketPollingInterval(
+  status: TicketStatus | undefined,
+  visible: boolean,
+): number | false {
+  if (!visible || (status && TERMINAL_TICKET_STATUSES.has(status))) return false;
+  return POLL_INTERVAL_MS;
+}
+
+export type TicketStatusTransition = {
+  announcement: string | null;
+  animationTrigger: number;
+};
+
+type TicketStatusMarker = {
+  status: TicketStatus;
+  animationTrigger: number;
+};
+
+/** I keep the last announced status in the shared query cache so remounts do not replay it. */
+export function useTicketStatusTransition(
+  ticketId: string,
+  status: TicketStatus | undefined,
+  statusText: string | null | undefined,
+): TicketStatusTransition {
+  const queryClient = useQueryClient();
+  const markerKey = useMemo(() => queryKeys.ticketStatusTransition(ticketId), [ticketId]);
+  const [transition, setTransition] = useState<TicketStatusTransition>({
+    announcement: null,
+    animationTrigger: 0,
+  });
+
+  useQuery<TicketStatusMarker>({
+    queryKey: markerKey,
+    queryFn: async () => ({ status: status ?? "received", animationTrigger: 0 }),
+    enabled: false,
+    gcTime: Infinity,
+  });
+
+  useEffect(() => {
+    if (!ticketId || !status) return;
+
+    const previous = queryClient.getQueryData<TicketStatusMarker>(markerKey);
+    if (!previous) {
+      queryClient.setQueryData(markerKey, { status, animationTrigger: 0 });
+      return;
+    }
+    if (previous.status === status) return;
+
+    const next: TicketStatusMarker = {
+      status,
+      animationTrigger: previous.animationTrigger + 1,
+    };
+    queryClient.setQueryData(markerKey, next);
+    setTransition({
+      announcement: statusText ?? null,
+      animationTrigger: next.animationTrigger,
+    });
+  }, [markerKey, queryClient, status, statusText, ticketId]);
+
+  return transition;
+}
 
 export function useMe() {
   return useQuery({
@@ -78,9 +188,13 @@ export function useTickets(query: NonNullable<ListTicketsData["query"]> = {}) {
 }
 
 export function useTicket(ticketId: string) {
+  const visible = useDocumentVisible();
   return useQuery({
     queryKey: queryKeys.ticket(ticketId),
     queryFn: ({ signal }) => getTicket(ticketId, { signal }),
+    enabled: ticketId.length > 0,
+    refetchInterval: (query) => ticketPollingInterval(query.state.data?.status, visible),
+    refetchIntervalInBackground: false,
   });
 }
 
