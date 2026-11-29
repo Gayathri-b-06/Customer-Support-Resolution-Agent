@@ -102,7 +102,7 @@ def build_tickets_router() -> APIRouter:
             )
             run_id = started.run.run_id
             run_status = started.run.status
-            ticket, _order_display_id, _counts = ticket_service.get_ticket(
+            ticket, _order_display_id, _counts, _run_id = ticket_service.get_ticket(
                 session, customer_id, ticket.display_id
             )
         return TicketCreateResponse(
@@ -129,7 +129,7 @@ def build_tickets_router() -> APIRouter:
         session: Session = Depends(get_db_session),
         customer_id: UUID = Depends(get_signed_in_customer_id),
     ) -> TicketDetailResponse:
-        ticket, order_display_id, counts = ticket_service.get_ticket(
+        ticket, order_display_id, counts, run_id = ticket_service.get_ticket(
             session, customer_id, ticket_id
         )
         base = _ticket_list_item(session, ticket, order_display_id)
@@ -139,6 +139,7 @@ def build_tickets_router() -> APIRouter:
                 EvidenceSummary(kind=EvidenceKind(kind), count=count)
                 for kind, count in sorted(counts.items())
             ],
+            run_id=run_id,
         )
 
     return router

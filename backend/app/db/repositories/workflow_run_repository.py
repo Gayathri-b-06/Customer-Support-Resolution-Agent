@@ -93,6 +93,16 @@ def get_by_id(session: Session, run_id: UUID, *, for_update: bool = False) -> Wo
     return session.scalar(statement)
 
 
+def latest_for_ticket(session: Session, ticket_id: UUID) -> WorkflowRun | None:
+    """Return the latest started run, with a stable ID tie-breaker."""
+    return session.scalar(
+        select(WorkflowRun)
+        .where(WorkflowRun.ticket_id == ticket_id)
+        .order_by(WorkflowRun.started_at.desc().nulls_last(), WorkflowRun.id.desc())
+        .limit(1)
+    )
+
+
 def recoverable_ids(session: Session, limit: int) -> tuple[UUID, ...]:
     rows = session.scalars(
         select(WorkflowRun.id)

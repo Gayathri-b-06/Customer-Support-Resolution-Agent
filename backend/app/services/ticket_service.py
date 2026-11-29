@@ -18,6 +18,7 @@ from app.db.repositories import (
     message_repository,
     order_repository,
     ticket_repository,
+    workflow_run_repository,
 )
 from app.domain.clock import Clock
 from app.domain.enums import (
@@ -103,13 +104,14 @@ def list_tickets(
 
 def get_ticket(
     session: Session, customer_id: UUID, display_id: str
-) -> tuple[Ticket, str, dict[str, int]]:
+) -> tuple[Ticket, str, dict[str, int], UUID | None]:
     ticket = ticket_for_customer(session, customer_id, display_id)
     order = order_repository.get_for_ticket_and_customer(session, ticket.order_id, customer_id)
     if order is None:
         raise NotFoundError
     evidence_counts = ticket_repository.evidence_counts_for_ticket(session, ticket.id)
-    return ticket, order.display_id, evidence_counts
+    latest_run = workflow_run_repository.latest_for_ticket(session, ticket.id)
+    return ticket, order.display_id, evidence_counts, latest_run.id if latest_run else None
 
 
 def create_ticket(

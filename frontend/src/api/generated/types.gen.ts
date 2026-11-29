@@ -866,6 +866,10 @@ export type TicketDetailResponse = {
      * Order Id
      */
     order_id: string;
+    /**
+     * Run Id
+     */
+    run_id?: string | null;
     status: TicketStatus;
     /**
      * Status Text

@@ -7,6 +7,7 @@ from collections.abc import Generator, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -18,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_app_settings, get_clock, get_db_session
 from app.config import Settings
-from app.db.models.models import Message, Order, Ticket
+from app.db.models.models import Message, Order, Ticket, WorkflowRun
 from app.db.repositories import ticket_repository
 from app.domain.clock import FixedClock
 from app.domain.enums import TicketStatus
@@ -125,6 +126,55 @@ def test_order_and_ticket_detail_are_owned_and_missing_uses_generic_404(
     assert orders_client.get("/tickets/TKT-117").content == orders_client.get(
         "/tickets/TKT-999"
     ).content
+
+
+def test_ticket_detail_returns_latest_owned_run_and_null_when_absent(
+    orders_client: TestClient, seeded_orders_engine: Engine
+) -> None:
+    with Session(seeded_orders_engine) as session, session.begin():
+        owned_ticket = session.scalar(select(Ticket).where(Ticket.display_id == "TKT-102"))
+        foreign_ticket = session.scalar(select(Ticket).where(Ticket.display_id == "TKT-117"))
+        assert owned_ticket is not None
+        assert foreign_ticket is not None
+
+        started_at = datetime(2026, 10, 25, 18, 20, tzinfo=UTC)
+        earlier = WorkflowRun(
+            id=UUID(int=100),
+            ticket_id=owned_ticket.id,
+            thread_id=f"p5-4a-earlier-{uuid4()}",
+            status="accepted",
+            started_at=started_at,
+            metrics={},
+        )
+        later = WorkflowRun(
+            id=UUID(int=200),
+            ticket_id=owned_ticket.id,
+            thread_id=f"p5-4a-later-{uuid4()}",
+            status="running",
+            started_at=started_at,
+            metrics={},
+        )
+        foreign_run = WorkflowRun(
+            ticket_id=foreign_ticket.id,
+            thread_id=f"p5-4a-foreign-{uuid4()}",
+            status="accepted",
+            started_at=datetime(2026, 10, 25, 19, 20, tzinfo=UTC),
+            metrics={},
+        )
+        session.add_all([earlier, later, foreign_run])
+        session.flush()
+        latest_run_id = later.id
+
+    assert _login(orders_client, CUSTOMER_A_EMAIL, CUSTOMER_A_PASSWORD).status_code == 200
+    owned_response = orders_client.get("/tickets/TKT-102")
+    assert owned_response.status_code == 200
+    assert owned_response.json()["run_id"] == str(latest_run_id)
+    assert orders_client.get("/tickets/TKT-103").json()["run_id"] is None
+
+    foreign_response = orders_client.get("/tickets/TKT-117")
+    missing_response = orders_client.get("/tickets/TKT-999")
+    assert foreign_response.status_code == missing_response.status_code == 404
+    assert foreign_response.content == missing_response.content
 
 
 def test_ticket_status_filter_rejects_unknown_values(orders_client: TestClient) -> None:

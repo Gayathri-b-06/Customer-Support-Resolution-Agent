@@ -55,6 +55,7 @@ class EvidenceSummary(BaseModel):
 
 class TicketDetailResponse(TicketListItem):
     evidence: list[EvidenceSummary]
+    run_id: UUID | None = None
 
 
 class TicketStatusFilter(BaseModel):
