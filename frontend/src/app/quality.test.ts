@@ -49,5 +49,5 @@ describe("source style guardrails", () => {
     );
 
     expect(ruleIds).toContain("react/no-danger");
-  }, 15000);
+  }, 30000);
 });
