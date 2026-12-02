@@ -5,6 +5,7 @@ import type {
   ApprovalReviewResponse,
   EscalationReviewResponse,
   ReviewerNoteResponse,
+  ReviewerNoteKind,
 } from "../../api/generated";
 import { ApiError } from "../../api/client";
 import {
@@ -26,6 +27,7 @@ import { Skeleton } from "../../components/Skeleton";
 import "./reviewerScreens.css";
 
 const NOTE_LIMIT = 4000;
+export const HANDLED_NOTE_KIND = "handled_manually" satisfies ReviewerNoteKind;
 
 function isRecordNotFound(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404;
@@ -38,7 +40,7 @@ function isTicketDisplayId(value: string): boolean {
 function NoteList({ notes }: { notes: ReviewerNoteResponse[] }) {
   const kindLabel: Record<ReviewerNoteResponse["kind"], string> = {
     note: "Reviewer note",
-    handled_manually: "Handled manually",
+    [HANDLED_NOTE_KIND]: "Handled manually",
     system_refund_confirmed: "System refund confirmation",
   };
   return notes.length === 0
@@ -110,7 +112,7 @@ export function ReviewerDetailPage() {
   const approvalDetail = escalationMode ? undefined : detail as ApprovalReviewResponse;
   const escalationDetail = escalationMode ? detail as EscalationReviewResponse : undefined;
   const photos = detail.evidence.filter((item) => item.kind === "photo");
-  const handled = escalationDetail?.notes.some((note) => note.kind === "handled_manually") ?? false;
+  const handled = escalationDetail?.notes.some((note) => note.kind === HANDLED_NOTE_KIND) ?? false;
   const expired = approvalDetail !== undefined && (
     approvalDetail.approval_status === "expired" || approvalDetail.flags.some((flag) => flag.code === "Expired")
   );
@@ -145,9 +147,9 @@ export function ReviewerDetailPage() {
     }
   }
 
-  async function submitNote(kind: "note" | "handled_manually") {
+  async function submitNote(kind: "note" | typeof HANDLED_NOTE_KIND) {
     if (noteLock.current || addNote.isPending || !escalationMode) return;
-    const body = kind === "handled_manually" ? "Marked handled manually." : noteBody.trim();
+    const body = kind === HANDLED_NOTE_KIND ? "Marked handled manually." : noteBody.trim();
     if (!body.trim()) {
       setFormError("Add a note before saving.");
       return;
@@ -245,6 +247,7 @@ export function ReviewerDetailPage() {
                     <Button type="button" disabled={decision.isPending} onClick={() => setConfirmAction("approve")}>Approve</Button>
                     <Button type="button" variant="secondary" disabled={decision.isPending} onClick={() => {
                       if (!reason.trim()) { setFormError("Add a reason before rejecting."); return; }
+                      if (reason.length > NOTE_LIMIT) { setFormError("The reason must be no longer than 4,000 characters."); return; }
                       setConfirmAction("reject");
                     }}>Reject</Button>
                   </div>
@@ -258,7 +261,7 @@ export function ReviewerDetailPage() {
             <textarea id="reviewer-note" value={noteBody} maxLength={NOTE_LIMIT} onChange={(event) => { setNoteBody(event.target.value); setFormError(""); }} aria-invalid={Boolean(formError)} aria-describedby={formError ? "reviewer-form-error" : undefined} />
             <div className="reviewer-detail-actions">
               <Button type="submit" disabled={addNote.isPending}>Add note</Button>
-              <Button type="button" variant="secondary" disabled={addNote.isPending || handled} onClick={() => void submitNote("handled_manually")}>Mark handled</Button>
+              <Button type="button" variant="secondary" disabled={addNote.isPending || handled} onClick={() => void submitNote(HANDLED_NOTE_KIND)}>Mark handled</Button>
             </div>
           </form>
           {handled && <p role="status">Handled manually</p>}

@@ -13,6 +13,7 @@ import type {
 } from "../../api/generated";
 import { ApiError } from "../../api/client";
 import { AppRoutes } from "../../app/router";
+import { HANDLED_NOTE_KIND } from "./ReviewerDetailPage";
 import { reviewerActionError } from "./reviewerError";
 
 type ReviewerOnlyFields = "notes" | "decided_by_name" | "decided_at";
@@ -132,7 +133,7 @@ function renderReviewerApp(options: HarnessOptions = {}) {
       if (options.noteError) {
         return jsonResponse({ error: { code: options.noteError.code, message: "Private API detail" } }, options.noteError.status);
       }
-      const body = JSON.parse(String(init?.body)) as { kind?: "note" | "handled_manually"; body: string };
+      const body = JSON.parse(String(init?.body)) as { kind?: "note" | typeof HANDLED_NOTE_KIND; body: string };
       const note = {
         id: `note-${escalation.notes.length + 1}`,
         kind: body.kind ?? "note",
@@ -221,6 +222,52 @@ describe("reviewer detail screen", () => {
     expect(await screen.findByRole("heading", { name: "Approved" })).toBeInTheDocument();
   });
 
+  it("sends a reject request with a reason of exactly 4,000 characters", async () => {
+    const app = renderReviewerApp();
+    await screen.findByRole("heading", { name: "Review TKT-102" });
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "x".repeat(4000) } });
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm rejection" }));
+
+    await waitFor(() => expect(app.fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/decision"))).toHaveLength(1));
+    const request = app.fetchMock.mock.calls.find(([url]) => String(url).endsWith("/decision"));
+    expect(JSON.parse(String(request?.[1]?.body))).toEqual({ decision: "reject", reason: "x".repeat(4000) });
+  });
+
+  it("refuses a 4,001-character rejection reason without sending a request", async () => {
+    const app = renderReviewerApp();
+    await screen.findByRole("heading", { name: "Review TKT-102" });
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "x".repeat(4001) } });
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("4,000 characters");
+    expect(app.fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/decision"))).toHaveLength(0);
+  });
+
+  it("refuses a whitespace-only rejection reason without sending a request", async () => {
+    const app = renderReviewerApp();
+    await screen.findByRole("heading", { name: "Review TKT-102" });
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "  \n\t  " } });
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Add a reason before rejecting.");
+    expect(app.fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/decision"))).toHaveLength(0);
+  });
+
+  it("sends only one request when rejection confirmation is clicked twice while pending", async () => {
+    const app = renderReviewerApp({ deferDecision: true });
+    await screen.findByRole("heading", { name: "Review TKT-102" });
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Synthetic rejection reason" } });
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    const confirm = await screen.findByRole("button", { name: "Confirm rejection" });
+    fireEvent.click(confirm);
+    await waitFor(() => expect(app.fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/decision"))).toHaveLength(1));
+    fireEvent.click(confirm);
+    expect(app.fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/decision"))).toHaveLength(1);
+    await act(async () => { app.completeDecision(); });
+    expect(await screen.findByRole("heading", { name: "Rejected" })).toBeInTheDocument();
+  });
+
   it("uses fixed error-code text and refetches after an expired decision response", async () => {
     const app = renderReviewerApp({ decisionError: { status: 409, code: "APPROVAL_EXPIRED" } });
     await screen.findByRole("heading", { name: "Review TKT-102" });
@@ -277,7 +324,7 @@ describe("reviewer detail screen", () => {
     expect(screen.queryByText("Synthetic private follow-up")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Mark handled" }));
-    await waitFor(() => expect(app.getEscalation().notes.some((note) => note.kind === "handled_manually")).toBe(true));
+    await waitFor(() => expect(app.getEscalation().notes.some((note) => note.kind === HANDLED_NOTE_KIND)).toBe(true));
     expect(await screen.findByRole("status")).toHaveTextContent("Handled manually");
     expect(screen.getByRole("button", { name: "Mark handled" })).toBeDisabled();
     expect(app.getEscalation().ticket_status).toBe("escalated");
