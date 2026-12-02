@@ -17,6 +17,7 @@
 .side-navigation--reviewer { border-right-color: var(--color-border-strong); }
 .side-navigation ul { display: flex; min-height: calc(100vh - 5.75rem); flex-direction: column; gap: .35rem; margin: 0; padding: 0; list-style: none; }
 .side-navigation a, .side-navigation li > button { display: flex; width: 100%; min-height: 2.75rem; align-items: center; gap: .7rem; padding: .55rem .7rem; border: 0; border-radius: .5rem; background: transparent; color: var(--color-text-secondary); text-align: left; text-decoration: none; cursor: pointer; }
+.side-navigation a { transition: background-color var(--motion-base) var(--ease-in-out), color var(--motion-base) var(--ease-in-out); }
 .side-navigation a:hover, .side-navigation li > button:not(:disabled):hover { background: var(--color-primary-50); }
 .side-navigation a[aria-current="page"] { background: var(--color-nav-active); color: var(--color-text-on-nav-active); font-weight: 600; }
 .side-navigation svg { width: 1.15rem; height: 1.15rem; flex: 0 0 auto; }
@@ -26,6 +27,8 @@
 main { min-width: 0; padding: 2rem; }
 .page-placeholder { max-width: 48rem; margin: 0 auto; padding: 1.5rem; border: 1px solid var(--color-border); border-radius: .75rem; background: var(--color-surface); }
 .page-placeholder h1 { margin-top: 0; }
+.route-content { min-width: 0; animation: route-content-enter var(--motion-base) var(--ease-out) both; }
+@keyframes route-content-enter { from { opacity: .75; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 .button { display: inline-flex; min-height: 2.5rem; align-items: center; justify-content: center; gap: .5rem; padding: .55rem 1rem; border: 1px solid transparent; border-radius: .5rem; font-weight: 600; cursor: pointer; transition: transform 120ms ease-out, background-color 120ms ease-out; }
 .button:active:not(:disabled) { transform: scale(.98); }
 .button:disabled { cursor: wait; opacity: .72; }
@@ -110,6 +113,7 @@ main { min-width: 0; padding: 2rem; }
 @keyframes toast-leave { to { opacity: 0; } }
 .dialog-backdrop { position: fixed; z-index: 40; inset: 0; display: grid; place-items: center; padding: 1rem; background: rgb(43 32 36 / 35%); }
 .confirm-dialog { width: min(100%, 30rem); max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto; overscroll-behavior: contain; padding: 1.5rem; border: 1px solid var(--color-border); border-radius: .75rem; background: var(--color-surface); box-shadow: 0 8px 24px rgb(43 32 36 / 12%); }
+.confirm-dialog *, .confirm-dialog *::before, .confirm-dialog *::after { animation: none; transition: none; }
 .confirm-dialog h2 { margin-top: 0; }
 .dialog-close { position: sticky; bottom: 0; display: flex; width: fit-content; margin: .75rem 0 0 auto; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: .65rem; margin-top: 1.5rem; }
@@ -119,6 +123,8 @@ main { min-width: 0; padding: 2rem; }
 .timeline-item--arriving { animation: timeline-enter var(--motion-base) var(--ease-out) both; }
 .timeline-item:not(:last-child)::before { position: absolute; top: 1.1rem; bottom: 0; left: .48rem; width: 2px; background: var(--color-border-strong); content: ""; }
 .timeline-dot { z-index: 1; width: 1rem; height: 1rem; margin-top: .15rem; border: 2px solid var(--color-primary-700); border-radius: 50%; background: var(--color-surface); }
+.timeline-dot--active { position: relative; }
+.timeline-dot--active::after { position: absolute; inset: -.3rem; border: 1px solid var(--color-primary-500); border-radius: 50%; content: ""; animation: timeline-active-ring 1.4s var(--ease-in-out) infinite; }
 .timeline-item--current .timeline-dot { box-shadow: 0 0 0 .2rem var(--color-primary-100); }
 .timeline-item p { margin: 0 0 .25rem; }
 .ticket-stepper { display: flex; justify-content: space-between; gap: .5rem; margin: 0; padding: 0; list-style: none; }
@@ -139,6 +145,9 @@ main { min-width: 0; padding: 2rem; }
 .chat-card-id { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .evidence-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 1rem; }
 .evidence-item { display: grid; min-width: 0; align-content: start; gap: .4rem; padding: .85rem; border: 1px solid var(--color-border); border-radius: .65rem; background: var(--color-surface); }
+.evidence-thumbnail { max-width: 100%; max-height: 8rem; object-fit: contain; border-radius: .4rem; }
+.evidence-thumbnail--arriving { animation: evidence-thumbnail-enter var(--motion-base) var(--ease-out) both; }
+@keyframes evidence-thumbnail-enter { from { opacity: 0; } to { opacity: 1; } }
 .evidence-item p { margin: 0; overflow-wrap: anywhere; }
 .evidence-metadata { display: flex; min-width: 0; flex-wrap: wrap; align-items: baseline; gap: .25rem .5rem; color: var(--color-text-secondary); overflow-wrap: anywhere; }
 .evidence-preview-content { display: grid; min-width: 0; justify-items: center; gap: .75rem; }
@@ -158,6 +167,7 @@ main { min-width: 0; padding: 2rem; }
 @keyframes timeline-enter { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: translateX(0); } }
 @keyframes chat-enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes chat-card-expand { from { opacity: 0; transform: scale(.98); } to { opacity: 1; transform: scale(1); } }
+@keyframes timeline-active-ring { from { opacity: .8; transform: scale(.8); } to { opacity: 0; transform: scale(1.5); } }
 .components-gallery { display: grid; max-width: 70rem; gap: 1rem; margin-inline: auto; }
 .components-gallery > h1 { margin: 0; }
 
@@ -193,11 +203,12 @@ main { min-width: 0; padding: 2rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .status-chip--pulse > span, .toast, .toast--leaving, .timeline-item--arriving, .chat-bubble--arriving, .chat-card--arriving,
-  .content-skeleton span { animation: none; }
+  .timeline-dot--active::after, .route-content, .evidence-thumbnail--arriving, .content-skeleton span { animation: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .session-skeleton span { animation: none; }
   .status-chip--pulse > span { animation: none; }
   .toast, .toast--leaving { animation: none; }
+  .side-navigation a { transition: none; }
   .side-navigation, .button { transition: none; }
 }

@@ -20,6 +20,7 @@ import { ReviewerLayout } from "../features/reviewer/ReviewerLayout";
 import { ReviewerQueuePage } from "../features/reviewer/ReviewerQueuePage";
 import { ReviewerDetailPage } from "../features/reviewer/ReviewerDetailPage";
 import { PLACEHOLDER_ROUTES } from "./routes";
+import { RouteContent } from "./RouteContent";
 
 const LocalComponentsGallery = import.meta.env.DEV
   ? lazy(() => import("../components/ComponentsGallery.local"))
@@ -91,6 +92,7 @@ function SessionGate() {
   if ((reviewerRoute && role !== "reviewer") || (customerRoute && role !== "customer")) return <Navigate to={homeForRole(role)} replace />;
 
   const content = (
+    <RouteContent>
       <Routes>
         {import.meta.env.DEV && LocalComponentsGallery && <Route path="/dev/components" element={<Suspense fallback={<p>Loading gallery…</p>}><LocalComponentsGallery /></Suspense>} />}
         <Route path="/" element={<DashboardPage />} />
@@ -106,6 +108,7 @@ function SessionGate() {
         ))}
         <Route path="*" element={<EmptyState title="Page not found" detail="That page is not available." />} />
       </Routes>
+    </RouteContent>
   );
   const onSignOut = () => {
     void logout.mutateAsync().catch(() => undefined).finally(() => navigate("/login", { replace: true }));

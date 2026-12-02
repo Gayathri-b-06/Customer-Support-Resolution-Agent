@@ -465,6 +465,24 @@ describe("customer screens", () => {
     await waitFor(() => expect(button).toBeDisabled());
   });
 
+  it("fades in a local thumbnail only after the server confirms an upload", async () => {
+    const createUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:uploaded-photo");
+    const revokeUrl = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const mutateAsync = vi.fn().mockResolvedValue(evidence);
+    vi.mocked(useUploadEvidence).mockReturnValue({ isPending: false, error: null, mutateAsync } as unknown as ReturnType<typeof useUploadEvidence>);
+    const view = renderPage("/complaints/TKT-102", <TicketDetailPage />);
+    fireEvent.click(screen.getByRole("tab", { name: "Evidence, 1" }));
+    expect(view.container.querySelector(".evidence-thumbnail")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Photo", { exact: true }), { target: { files: [new File(["photo"], "photo.png", { type: "image/png" })] } });
+    fireEvent.submit(screen.getByRole("button", { name: "Upload photo" }).closest("form")!);
+    const thumbnail = await screen.findByTestId("uploaded-photo-thumbnail");
+    expect(thumbnail).toHaveAttribute("src", "blob:uploaded-photo");
+    expect(thumbnail).toHaveClass("evidence-thumbnail--arriving");
+    expect(createUrl).toHaveBeenCalledOnce();
+    view.unmount();
+    expect(revokeUrl).toHaveBeenCalledWith("blob:uploaded-photo");
+  });
+
   it("lists saved photos after refresh and revokes safe previews on unmount", async () => {
     const hostileName = '<img onerror="alert(1)">.png';
     vi.mocked(useEvidence).mockReturnValue(queryState({
@@ -648,6 +666,7 @@ describe("customer screens", () => {
     expect(screen.getAllByText("Ticket status from the API.")).toHaveLength(1);
     expect(view.container.querySelectorAll(".status-chip--pulse")).toHaveLength(1);
     expect(view.container.querySelectorAll(".timeline-item--arriving")).toHaveLength(1);
+    expect(view.container.querySelectorAll(".timeline-dot--active")).toHaveLength(1);
     expect(useTicketStatusTransition).toHaveBeenCalledWith("TKT-102", "investigating", "Ticket status from the API.");
   });
 
@@ -662,8 +681,50 @@ describe("customer screens", () => {
     }) as unknown as ReturnType<typeof useRunEvents>);
     vi.mocked(useDocumentVisible).mockReturnValue(visible);
     vi.mocked(useTicketStatusTransition).mockReturnValue({ announcement: null, animationTrigger: 1 });
-    renderPage("/complaints/TKT-102?view=timeline", <TicketDetailPage />);
+    const view = renderPage("/complaints/TKT-102?view=timeline", <TicketDetailPage />);
     expect(screen.getByText("Server activity label").closest("li")).not.toHaveClass("timeline-item--arriving");
+    expect(view.container.querySelectorAll(".timeline-dot--active")).toHaveLength(0);
+  });
+
+  it("keeps the timeline ring absent while another ticket tab is selected", () => {
+    vi.mocked(useTicket).mockReturnValue(queryState({ ...ticket, run_id: "run-102", status: "investigating" }) as unknown as ReturnType<typeof useTicket>);
+    vi.mocked(useRunEvents).mockReturnValue(queryState({
+      ...runEvents,
+      items: [{ id: "evt-1", label: "Server activity label", created_at: "2026-10-19T19:00:00Z", payload: {} }],
+    }) as unknown as ReturnType<typeof useRunEvents>);
+    const view = renderPage("/complaints/TKT-102?view=overview", <TicketDetailPage />);
+    expect(screen.queryByText("Server activity label")).not.toBeInTheDocument();
+    expect(view.container.querySelectorAll(".timeline-dot--active")).toHaveLength(0);
+  });
+
+  it("never overlaps the ticket loading skeleton loop with the active timeline ring", () => {
+    const countLoopingGroups = (container: HTMLElement) =>
+      Number(Boolean(container.querySelector(".customer-skeleton"))) + container.querySelectorAll(".timeline-dot--active").length;
+    vi.useFakeTimers();
+    const pending = queryState(undefined, { data: undefined, isPending: true });
+    vi.mocked(useTicket).mockReturnValue(pending as unknown as ReturnType<typeof useTicket>);
+    vi.mocked(useOrder).mockReturnValue(pending as unknown as ReturnType<typeof useOrder>);
+    vi.mocked(useMessages).mockReturnValue(pending as unknown as ReturnType<typeof useMessages>);
+    vi.mocked(useEvidence).mockReturnValue(pending as unknown as ReturnType<typeof useEvidence>);
+    const loading = renderPage("/complaints/TKT-102?view=timeline", <TicketDetailPage />);
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(loading.container.querySelector(".customer-skeleton")).toBeInTheDocument();
+    expect(loading.container.querySelectorAll(".timeline-dot--active")).toHaveLength(0);
+    expect(countLoopingGroups(loading.container)).toBeLessThanOrEqual(1);
+    loading.unmount();
+    vi.useRealTimers();
+
+    setSuccessDefaults();
+    vi.mocked(useTicket).mockReturnValue(queryState({ ...ticket, run_id: "run-102", status: "investigating" }) as unknown as ReturnType<typeof useTicket>);
+    vi.mocked(useRunEvents).mockReturnValue(queryState({
+      ...runEvents,
+      items: [{ id: "evt-1", label: "Current activity", created_at: "2026-10-19T19:00:00Z", payload: {} }],
+    }) as unknown as ReturnType<typeof useRunEvents>);
+    const loaded = renderPage("/complaints/TKT-102?view=timeline", <TicketDetailPage />);
+    expect(loaded.container.querySelector(".customer-skeleton")).not.toBeInTheDocument();
+    expect(loaded.container.querySelectorAll(".timeline-dot--active")).toHaveLength(1);
+    expect(loaded.container.querySelectorAll(".timeline-item--arriving")).toHaveLength(0);
+    expect(countLoopingGroups(loaded.container)).toBeLessThanOrEqual(1);
   });
 
   it("keeps ticket details tabs and progress readable at 360px using responsive rules", () => {

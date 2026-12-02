@@ -209,6 +209,25 @@ describe("reviewer detail screen", () => {
     expect(screen.getByText("Oct 20, 2026, 4:30 PM")).toBeInTheDocument();
   });
 
+  it("fades the refetched decision banner in once while its text is immediately present", async () => {
+    const app = renderReviewerApp();
+    await screen.findByRole("heading", { name: "Review TKT-102" });
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm approval" }));
+    const heading = await screen.findByRole("heading", { name: "Approved" });
+    const banner = heading.closest(".reviewer-decision-banner");
+    expect(banner).toHaveTextContent("Reena Iyer");
+    expect(banner).toHaveTextContent("Oct 20, 2026, 4:30 PM");
+    expect(banner).toHaveClass("reviewer-decision-banner");
+    await app.queryClient.refetchQueries({ queryKey: ["approval-detail", "approval-1"] });
+    expect(screen.getByRole("heading", { name: "Approved" }).closest(".reviewer-decision-banner")).toBe(banner);
+
+    const css = readFileSync(resolve(process.cwd(), "src/features/reviewer/reviewerScreens.css"), "utf8");
+    expect(css).toContain(".reviewer-decision-banner { animation: reviewer-decision-enter var(--motion-slow) var(--ease-in-out) both; }");
+    expect(css).toContain(".reviewer-decision-banner { animation: none; }");
+    expect(css).toContain("from { opacity: .75; transform: translateY(4px); }");
+  });
+
   it("ignores a second confirmation while the first decision request is pending", async () => {
     const app = renderReviewerApp({ deferDecision: true });
     await screen.findByRole("heading", { name: "Review TKT-102" });

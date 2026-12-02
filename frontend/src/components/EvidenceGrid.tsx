@@ -6,10 +6,11 @@ import { Dialog } from "./Dialog";
 import { formatEvidenceSize } from "./evidenceFormat";
 
 type Preview = { id: string; name: string; url: string };
-export function EvidenceGrid({ items, ticketId, onDownload }: {
+export function EvidenceGrid({ items, ticketId, onDownload, newlyUploaded }: {
   items: EvidenceListItem[];
   ticketId: string;
   onDownload: (item: EvidenceListItem) => Promise<Blob>;
+  newlyUploaded?: { evidenceId: string; url: string } | null;
 }) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -31,6 +32,7 @@ export function EvidenceGrid({ items, ticketId, onDownload }: {
   return <section className="evidence-grid" aria-label="Ticket evidence">
     {error && <p role="alert">{error}</p>}
     {items.map((item) => <article className="evidence-item" key={item.id}>
+      {newlyUploaded?.evidenceId === item.id && <img data-testid="uploaded-photo-thumbnail" className="evidence-thumbnail evidence-thumbnail--arriving" src={newlyUploaded.url} alt="" />}
       <p>{item.original_name}</p>
       <div className="evidence-metadata" aria-label="Photo details">
         <span>{item.content_type}</span><span>{formatEvidenceSize(item.size_bytes)}</span><DateText value={item.created_at} />

@@ -60,6 +60,13 @@ describe("transition hook status chip", () => {
 });
 
 describe("shared ticket components", () => {
+  it("cross-fades the active sidebar link using motion tokens without sliding it", () => {
+    const css = readFileSync(resolve(process.cwd(), "src/app/app.css"), "utf8");
+    expect(css).toContain(".side-navigation a { transition: background-color var(--motion-base) var(--ease-in-out), color var(--motion-base) var(--ease-in-out); }");
+    expect(css).toContain(".side-navigation a[aria-current=\"page\"] { background: var(--color-nav-active);");
+    expect(css).not.toContain(".side-navigation a[aria-current=\"page\"] { transform:");
+  });
+
   it("keeps the evidence dialog and metadata usable at a 360px viewport", () => {
     const css = readFileSync(resolve(process.cwd(), "src/app/app.css"), "utf8");
     expect(css).toContain(".dialog-backdrop { position: fixed; z-index: 40; inset: 0; display: grid; place-items: center; padding: 1rem;");
@@ -91,6 +98,16 @@ describe("shared ticket components", () => {
     expect(screen.getByText("Oct 20, 2026, 1:30 AM")).toBeInTheDocument();
     expect(screen.getByText("Oct 20, 2026, 2:30 AM")).toBeInTheDocument();
     expect(screen.queryByText(/must not render/)).not.toBeInTheDocument();
+  });
+
+  it("adds the active timeline ring only when the loaded ticket is active and visible", () => {
+    const events: RunEventItem[] = [
+      { id: "evt-1", label: "Current server event", created_at: "2026-10-19T19:00:00Z", payload: {} },
+    ];
+    const view = render(<Timeline events={events} activeRing />);
+    expect(screen.getByText("Current server event").closest("li")?.querySelector(".timeline-dot")).toHaveClass("timeline-dot--active");
+    view.rerender(<Timeline events={events} activeRing={false} />);
+    expect(screen.getByText("Current server event").closest("li")?.querySelector(".timeline-dot")).not.toHaveClass("timeline-dot--active");
   });
 
   it.each([

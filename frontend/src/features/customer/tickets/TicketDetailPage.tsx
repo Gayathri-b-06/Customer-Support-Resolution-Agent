@@ -62,8 +62,13 @@ export function TicketDetailPage() {
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadPending, setUploadPending] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [uploadedThumbnail, setUploadedThumbnail] = useState<{ evidenceId: string; url: string } | null>(null);
 
   useEffect(() => { if (ticket.data) headingRef.current?.focus(); }, [ticket.data]);
+  useEffect(() => {
+    const url = uploadedThumbnail?.url;
+    return () => { if (url) URL.revokeObjectURL(url); };
+  }, [uploadedThumbnail]);
   useEffect(() => {
     if (activeTab !== "timeline") setAnimatedEventId(undefined);
   }, [activeTab]);
@@ -136,7 +141,8 @@ export function TicketDetailPage() {
     setUploadPending(true);
     setUploadProgress(0);
     try {
-      await uploadEvidence.mutateAsync({ file, kind: "photo", onProgress: setUploadProgress });
+      const savedEvidence = await uploadEvidence.mutateAsync({ file, kind: "photo", onProgress: setUploadProgress });
+      setUploadedThumbnail({ evidenceId: savedEvidence.id, url: URL.createObjectURL(file) });
       setUploadProgress(100);
       setSelectedFile(null);
       setUploadSizeWarning("");
@@ -187,7 +193,7 @@ export function TicketDetailPage() {
     { id: "evidence", label: "Evidence", count: photoCount, content: <section className="customer-page" aria-label="Evidence">
       <Card title="Photos"><p>{photoCount} photo{photoCount === 1 ? "" : "s"} saved on this ticket.</p>
         <div ref={evidenceListRef} tabIndex={-1} aria-label="Saved photos">
-          {photoRows.length === 0 ? <EmptyState title="No photos yet" detail="Uploaded photos will appear here." /> : <EvidenceGrid items={photoRows} ticketId={ticketId ?? ""} onDownload={(item) => evidenceDownload.mutateAsync(item.id)} />}
+          {photoRows.length === 0 ? <EmptyState title="No photos yet" detail="Uploaded photos will appear here." /> : <EvidenceGrid items={photoRows} ticketId={ticketId ?? ""} onDownload={(item) => evidenceDownload.mutateAsync(item.id)} newlyUploaded={uploadedThumbnail} />}
         </div>
       </Card>
       {photoUploadForm}
@@ -204,7 +210,11 @@ export function TicketDetailPage() {
               : runEvents.data
                 ? runEvents.data.items.length === 0
                   ? <EmptyState title="Activity will appear here as your request progresses" detail="There are no activity events to show yet." />
-                  : <Timeline events={runEvents.data.items} animateEventId={animatedEventId} />
+                  : <Timeline
+                    events={runEvents.data.items}
+                    animateEventId={animatedEventId}
+                    activeRing={activeTab === "timeline" && documentVisible && !showActivitySkeleton && ticketPollingInterval(ticketStatus, true) !== false}
+                  />
                 : <EmptyState title="Activity will appear here as your request progresses" detail="There are no activity events to show yet." />}
     </section> },
   ];
