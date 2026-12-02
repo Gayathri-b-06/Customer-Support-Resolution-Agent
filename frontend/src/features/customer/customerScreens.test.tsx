@@ -1,5 +1,7 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useParams } from "react-router-dom";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { MemoryRouter, Route, Routes, useParams, useSearchParams } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   AuthUserResponse,
@@ -8,6 +10,8 @@ import type {
   MessageListResponse,
   OrderListResponse,
   OrderResponse,
+  RunEventsResponse,
+  RunStatusResponse,
   TicketDetailResponse,
   TicketListResponse,
 } from "../../api/generated";
@@ -21,7 +25,11 @@ import {
   useMe,
   useOrder,
   useOrders,
+  useDocumentVisible,
+  useRun,
+  useRunEvents,
   useTicket,
+  useTicketStatusTransition,
   useTickets,
   useUploadEvidence,
 } from "../../api/hooks";
@@ -44,6 +52,11 @@ vi.mock("../../api/hooks", () => ({
   useOrder: vi.fn(),
   useOrders: vi.fn(),
   useTicket: vi.fn(),
+  useRun: vi.fn(),
+  useRunEvents: vi.fn(),
+  useDocumentVisible: vi.fn(),
+  useTicketStatusTransition: vi.fn(),
+  ticketPollingInterval: vi.fn((status: string) => ["resolved", "not_approved", "not_eligible", "escalated", "failed"].includes(status) ? false : 4000),
   useTickets: vi.fn(),
   useUploadEvidence: vi.fn(),
 }));
@@ -71,6 +84,18 @@ const ticket: TicketDetailResponse = {
   status_text: "We are reviewing your request.",
   summary: "Refund request for headphones",
   updated_at: "2026-10-20T10:24:00+05:30",
+};
+const runStatus: RunStatusResponse = {
+  run_id: "run-102",
+  status: "running",
+  ticket_display_id: "TKT-102",
+  ticket_status: "resolved",
+};
+const runEvents: RunEventsResponse = {
+  items: [],
+  limit: 100,
+  offset: 0,
+  total: 0,
 };
 const emptyTickets: TicketListResponse = { items: [], limit: 20, offset: 0, total: 0 };
 const populatedTickets: TicketListResponse = {
@@ -130,6 +155,10 @@ function setSuccessDefaults() {
   vi.mocked(useTickets).mockImplementation(() => queryState(populatedTickets) as unknown as ReturnType<typeof useTickets>);
   vi.mocked(useOrder).mockReturnValue(queryState(order) as unknown as ReturnType<typeof useOrder>);
   vi.mocked(useTicket).mockReturnValue(queryState(ticket) as unknown as ReturnType<typeof useTicket>);
+  vi.mocked(useRun).mockReturnValue(queryState(runStatus) as unknown as ReturnType<typeof useRun>);
+  vi.mocked(useRunEvents).mockReturnValue(queryState(runEvents) as unknown as ReturnType<typeof useRunEvents>);
+  vi.mocked(useDocumentVisible).mockReturnValue(true);
+  vi.mocked(useTicketStatusTransition).mockReturnValue({ announcement: null, animationTrigger: 0 });
   vi.mocked(useMessages).mockReturnValue(queryState(messageList) as unknown as ReturnType<typeof useMessages>);
   vi.mocked(useEvidence).mockReturnValue(queryState(evidenceList) as unknown as ReturnType<typeof useEvidence>);
   vi.mocked(useCreateTicket).mockReturnValue({ isPending: false, isSuccess: false, error: null, mutateAsync: vi.fn().mockResolvedValue({ ...ticket, display_id: "TKT-200" }) } as unknown as ReturnType<typeof useCreateTicket>);
@@ -138,8 +167,15 @@ function setSuccessDefaults() {
   vi.mocked(useDownloadEvidence).mockReturnValue({ mutateAsync: vi.fn().mockResolvedValue(new Blob(["photo"], { type: "image/png" })) } as unknown as ReturnType<typeof useDownloadEvidence>);
 }
 
-function renderPage(path: string, element: React.ReactNode) {
-  return render(<ToastProvider><MemoryRouter initialEntries={[path]}><Routes>
+function CurrentViewQuery() {
+  const [params] = useSearchParams();
+  return <output data-testid="active-view-query">{params.get("view") ?? ""}</output>;
+}
+
+function renderPage(path: string, element: React.ReactNode, showViewQuery = false) {
+  return render(<ToastProvider><MemoryRouter initialEntries={[path]}>
+    {showViewQuery && <CurrentViewQuery />}
+    <Routes>
     <Route path="/" element={element} />
     <Route path="/orders" element={element} />
     <Route path="/orders/:orderId" element={element} />
@@ -535,6 +571,110 @@ describe("customer screens", () => {
     renderPage("/complaints/TKT-102", <TicketDetailPage />);
     fireEvent.click(screen.getByRole("tab", { name: "Timeline" }));
     expect(screen.getByRole("heading", { name: "Activity will appear here as your request progresses" })).toBeInTheDocument();
+    expect(useRun).toHaveBeenCalledWith("", false);
+    expect(useRunEvents).toHaveBeenCalledWith("", "running", { limit: 100, offset: 0 }, false);
+  });
+
+  it("writes the active tab to the view query and supports arrow-key selection", () => {
+    renderPage("/complaints/TKT-102?view=overview", <TicketDetailPage />, true);
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Overview" }), { key: "ArrowRight" });
+    expect(screen.getByRole("tab", { name: "Chat, 2" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("active-view-query")).toHaveTextContent("chat");
+  });
+
+  it("shows oldest-first timeline labels and dates, without event payload data", () => {
+    const ticketWithRun = { ...ticket, run_id: "run-102" };
+    vi.mocked(useTicket).mockReturnValue(queryState(ticketWithRun) as unknown as ReturnType<typeof useTicket>);
+    vi.mocked(useRunEvents).mockReturnValue(queryState({
+      ...runEvents,
+      items: [
+        { id: "evt-2", label: "Second API event", created_at: "2026-10-19T20:00:00Z", payload: { customer_text: "private text" } },
+        { id: "evt-1", label: "First API event", created_at: "2026-10-19T19:00:00Z", payload: { tool_result: "private result" } },
+      ],
+    }) as unknown as ReturnType<typeof useRunEvents>);
+    renderPage("/complaints/TKT-102?view=timeline", <TicketDetailPage />);
+    const labels = screen.getAllByText(/API event/);
+    expect(labels.map((item) => item.textContent)).toEqual(["First API event", "Second API event"]);
+    expect(screen.getByText("Oct 20, 2026, 12:30 AM")).toBeInTheDocument();
+    expect(screen.queryByText(/private text|private result/)).not.toBeInTheDocument();
+    expect(useRun).toHaveBeenCalledWith("run-102", true);
+    expect(useRunEvents).toHaveBeenCalledWith("run-102", "running", { limit: 100, offset: 0 }, true);
+  });
+
+  it("keeps run 404 confined to Timeline while the customer ticket remains available", () => {
+    vi.mocked(useTicket).mockReturnValue(queryState({ ...ticket, run_id: "run-missing" }) as unknown as ReturnType<typeof useTicket>);
+    vi.mocked(useRun).mockReturnValue(queryState(runStatus, {
+      data: undefined,
+      error: new ApiError("NOT_FOUND", "Not found", 404),
+      isError: true,
+      isPending: false,
+    }) as unknown as ReturnType<typeof useRun>);
+    renderPage("/complaints/TKT-102?view=overview", <TicketDetailPage />);
+    expect(screen.getByText("What happens next")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Timeline" }));
+    expect(screen.getByText("We couldn’t find that.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Chat, 2" }));
+    expect(screen.getByText("Older message")).toBeInTheDocument();
+  });
+
+  it("shows retryable Timeline-only activity errors without hiding other tabs", () => {
+    vi.mocked(useTicket).mockReturnValue(queryState({ ...ticket, run_id: "run-102" }) as unknown as ReturnType<typeof useTicket>);
+    vi.mocked(useRunEvents).mockReturnValue(queryState(runEvents, {
+      data: undefined,
+      error: new ApiError("SERVICE_UNAVAILABLE", "Unavailable", 503),
+      isError: true,
+      isPending: false,
+      refetch: vi.fn(),
+    }) as unknown as ReturnType<typeof useRunEvents>);
+    renderPage("/complaints/TKT-102?view=timeline", <TicketDetailPage />);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Chat, 2" }));
+    expect(screen.getByText("Older message")).toBeInTheDocument();
+  });
+
+  it("announces and pulses once from ticket status even when run status disagrees", async () => {
+    const ticketWithRun = { ...ticket, run_id: "run-102", status: "investigating" as const, status_text: "Ticket status from the API." };
+    vi.mocked(useTicket).mockReturnValue(queryState(ticketWithRun) as unknown as ReturnType<typeof useTicket>);
+    vi.mocked(useRun).mockReturnValue(queryState({ ...runStatus, status: "completed", ticket_status: "resolved" }) as unknown as ReturnType<typeof useRun>);
+    vi.mocked(useRunEvents).mockReturnValue(queryState({
+      ...runEvents,
+      items: [{ id: "evt-1", label: "Server activity label", created_at: "2026-10-19T19:00:00Z", payload: {} }],
+    }) as unknown as ReturnType<typeof useRunEvents>);
+    vi.mocked(useTicketStatusTransition).mockReturnValue({ announcement: "Ticket status from the API.", animationTrigger: 1 });
+    const view = renderPage("/complaints/TKT-102?view=timeline", <TicketDetailPage />);
+    await waitFor(() => expect(screen.getByText("Server activity label").closest("li")).toHaveClass("timeline-item--arriving"));
+    expect(screen.getByText("Investigating")).toBeInTheDocument();
+    expect(screen.queryByText("Resolved")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Ticket status from the API.")).toHaveLength(1);
+    expect(view.container.querySelectorAll(".status-chip--pulse")).toHaveLength(1);
+    expect(view.container.querySelectorAll(".timeline-item--arriving")).toHaveLength(1);
+    expect(useTicketStatusTransition).toHaveBeenCalledWith("TKT-102", "investigating", "Ticket status from the API.");
+  });
+
+  it.each([
+    ["hidden browser tab", false, "investigating"],
+    ["terminal ticket status", true, "resolved"],
+  ] as const)("does not ring-pulse the timeline for a %s", (_label, visible, status) => {
+    vi.mocked(useTicket).mockReturnValue(queryState({ ...ticket, run_id: "run-102", status }) as unknown as ReturnType<typeof useTicket>);
+    vi.mocked(useRunEvents).mockReturnValue(queryState({
+      ...runEvents,
+      items: [{ id: "evt-1", label: "Server activity label", created_at: "2026-10-19T19:00:00Z", payload: {} }],
+    }) as unknown as ReturnType<typeof useRunEvents>);
+    vi.mocked(useDocumentVisible).mockReturnValue(visible);
+    vi.mocked(useTicketStatusTransition).mockReturnValue({ announcement: null, animationTrigger: 1 });
+    renderPage("/complaints/TKT-102?view=timeline", <TicketDetailPage />);
+    expect(screen.getByText("Server activity label").closest("li")).not.toHaveClass("timeline-item--arriving");
+  });
+
+  it("keeps ticket details tabs and progress readable at 360px using responsive rules", () => {
+    const customerCss = readFileSync(resolve(process.cwd(), "src/features/customer/customerScreens.css"), "utf8");
+    const appCss = readFileSync(resolve(process.cwd(), "src/app/app.css"), "utf8");
+    expect(customerCss).toContain("@media (max-width: 767px)");
+    expect(customerCss).toContain("grid-template-columns: repeat(5, minmax(0, 1fr));");
+    expect(customerCss).toContain(".timeline-item > div { min-width: 0; overflow-wrap: anywhere; }");
+    expect(customerCss).toContain(".refund-resolution { display: grid; justify-items: center;");
+    expect(customerCss).toContain(".refund-resolution > .shared-card { width: 100%;");
+    expect(appCss).toContain(".tabs-list { flex-wrap: wrap; }");
   });
 
   it("renders server status text verbatim and does not invent a next-step note", () => {
@@ -544,5 +684,125 @@ describe("customer screens", () => {
     vi.mocked(useTicket).mockReturnValue(queryState({ ...ticket, status_text: null }) as unknown as ReturnType<typeof useTicket>);
     renderPage("/complaints/TKT-102", <TicketDetailPage />);
     expect(screen.queryByText("What happens next")).not.toBeInTheDocument();
+  });
+
+  it("uses the latest saved not-eligible status card for the policy reason", () => {
+    vi.mocked(useTicket).mockReturnValue(queryState({
+      ...ticket,
+      status: "not_eligible",
+      status_text: null,
+    }) as unknown as ReturnType<typeof useTicket>);
+    vi.mocked(useMessages).mockReturnValue(queryState({
+      ...messageList,
+      items: [
+        { ...messageList.items[0]!, id: "old-status", sender_role: "agent", card_type: "status_card", card_payload: { ticket_status: "not_eligible", status_text: "Older policy reason." } },
+        { ...messageList.items[1]!, id: "latest-status", sender_role: "agent", card_type: "status_card", card_payload: { ticket_status: "not_eligible", status_text: "Latest policy reason from the server." } },
+      ],
+    }) as unknown as ReturnType<typeof useMessages>);
+    renderPage("/complaints/TKT-102", <TicketDetailPage />);
+    expect(screen.getAllByText("Latest policy reason from the server.")).toHaveLength(2);
+    expect(screen.queryByText("Older policy reason.")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    "received", "investigating", "needs_information", "awaiting_review", "processing", "being_checked",
+    "resolved", "not_approved", "not_eligible", "waiting", "escalated", "failed",
+  ] as const)("shows the %s state text from the server", (status) => {
+    const serverText = `API status detail for ${status}.`;
+    vi.mocked(useTicket).mockReturnValue(queryState({
+      ...ticket,
+      status,
+      status_text: status === "not_eligible" ? null : serverText,
+    }) as unknown as ReturnType<typeof useTicket>);
+    if (status === "not_eligible") {
+      vi.mocked(useMessages).mockReturnValue(queryState({
+        ...messageList,
+        items: [{
+          ...messageList.items[0]!,
+          sender_role: "agent",
+          card_type: "status_card",
+          card_payload: { ticket_status: status, status_text: serverText },
+        }],
+      }) as unknown as ReturnType<typeof useMessages>);
+    }
+    renderPage("/complaints/TKT-102", <TicketDetailPage />);
+    expect(screen.getAllByText(serverText).length).toBeGreaterThan(0);
+  });
+
+  it("uses the API status_text for a not-approved reviewer reason", () => {
+    vi.mocked(useTicket).mockReturnValue(queryState({
+      ...ticket,
+      status: "not_approved",
+      status_text: "The reviewer declined the request because the return is outside policy.",
+    }) as unknown as ReturnType<typeof useTicket>);
+    renderPage("/complaints/TKT-102", <TicketDetailPage />);
+    expect(screen.getAllByText("The reviewer declined the request because the return is outside policy.")).toHaveLength(2);
+  });
+
+  it("does not show completion for a resolved order-status ticket", () => {
+    vi.mocked(useTicket).mockReturnValue(queryState({
+      ...ticket,
+      category: "order_status",
+      status: "resolved",
+      status_text: "Latest verified order status: delivered. Source: order record. Latest verified shipment status: delivered. Source: shipping service.",
+    }) as unknown as ReturnType<typeof useTicket>);
+    vi.mocked(useMessages).mockReturnValue(queryState({
+      ...messageList,
+      items: [{ ...messageList.items[0]!, sender_role: "agent", card_type: "order_card", card_payload: { status_text: "Latest verified order status: delivered. Source: order record. Latest verified shipment status: delivered. Source: shipping service." } }],
+    }) as unknown as ReturnType<typeof useMessages>);
+    renderPage("/complaints/TKT-102", <TicketDetailPage />);
+    expect(screen.queryByRole("heading", { name: "Refund completed" })).not.toBeInTheDocument();
+  });
+
+  it("does not show completion for a resolved refund ticket without its saved confirmation", () => {
+    vi.mocked(useTicket).mockReturnValue(queryState({
+      ...ticket,
+      status: "resolved",
+      status_text: "Your refund of ₹1,25,000 was confirmed by the payment service.",
+    }) as unknown as ReturnType<typeof useTicket>);
+    vi.mocked(useMessages).mockReturnValue(queryState({
+      ...messageList,
+      items: [{ ...messageList.items[0]!, sender_role: "agent", card_type: "refund_proposal", card_payload: { amount_minor: 12500000 } }],
+    }) as unknown as ReturnType<typeof useMessages>);
+    renderPage("/complaints/TKT-102", <TicketDetailPage />);
+    expect(screen.queryByRole("heading", { name: "Refund completed" })).not.toBeInTheDocument();
+  });
+
+  it("does not treat a customer message with the confirmation text as refund success", () => {
+    const confirmation = "Your refund of ₹1,25,000 was confirmed by the payment service.";
+    vi.mocked(useTicket).mockReturnValue(queryState({
+      ...ticket,
+      status: "resolved",
+      status_text: confirmation,
+    }) as unknown as ReturnType<typeof useTicket>);
+    vi.mocked(useMessages).mockReturnValue(queryState({
+      ...messageList,
+      items: [{ ...messageList.items[0]!, sender_role: "customer", body: confirmation, card_type: null, card_payload: null }],
+    }) as unknown as ReturnType<typeof useMessages>);
+    renderPage("/complaints/TKT-102", <TicketDetailPage />);
+    expect(screen.queryByRole("heading", { name: "Refund completed" })).not.toBeInTheDocument();
+  });
+
+  it("shows completion only with the saved system confirmation and uses stored proposal paise", () => {
+    const confirmation = "Your refund of ₹1,25,000 was confirmed by the payment service.";
+    vi.mocked(useTicket).mockReturnValue(queryState({
+      ...ticket,
+      status: "resolved",
+      status_text: confirmation,
+    }) as unknown as ReturnType<typeof useTicket>);
+    vi.mocked(useMessages).mockReturnValue(queryState({
+      ...messageList,
+      items: [
+        { ...messageList.items[0]!, sender_role: "agent", card_type: "refund_proposal", card_payload: { amount_minor: 12500000 } },
+        { ...messageList.items[1]!, sender_role: "system", body: confirmation, card_type: null, card_payload: null },
+      ],
+    }) as unknown as ReturnType<typeof useMessages>);
+    const view = renderPage("/complaints/TKT-102", <TicketDetailPage />);
+    expect(screen.getByRole("heading", { name: "Refund completed" })).toBeInTheDocument();
+    expect(screen.getByText(confirmation)).toBeInTheDocument();
+    expect(screen.getByText("₹1,25,000")).toBeInTheDocument();
+    expect(screen.getByText("Refund request")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Ticket summary" })).getByText("Resolved")).toBeInTheDocument();
+    expect(view.container.textContent?.toLowerCase()).not.toMatch(/business day|delivery by|will arrive by/u);
   });
 });

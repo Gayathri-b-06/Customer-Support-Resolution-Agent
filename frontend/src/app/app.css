@@ -178,6 +178,8 @@ main { min-width: 0; padding: 2rem; }
   .drawer-close { display: grid; width: 2.5rem; height: 2.5rem; place-items: center; margin: 0 0 .75rem auto; border: 0; border-radius: .5rem; background: transparent; color: var(--color-text); }
   .drawer-scrim { position: fixed; z-index: 11; inset: 0; display: block; border: 0; background: rgb(43 32 36 / 35%); }
   main { padding: 1rem; }
+  .tabs-list { flex-wrap: wrap; }
+  .tabs-list [role="tab"] { padding-inline: .5rem; }
   .login-page { grid-template-columns: 1fr; }
   .login-intro { padding: 1.5rem; }
   .login-illustration { max-height: 13rem; }

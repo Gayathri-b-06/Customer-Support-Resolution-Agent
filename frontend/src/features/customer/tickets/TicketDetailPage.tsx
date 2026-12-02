@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { ApiError } from "../../../api/client";
-import { useCreateMessage, useDownloadEvidence, useEvidence, useMessages, useOrder, useTicket, useUploadEvidence } from "../../../api/hooks";
+import { ticketPollingInterval, useCreateMessage, useDocumentVisible, useDownloadEvidence, useEvidence, useMessages, useOrder, useRun, useRunEvents, useTicket, useTicketStatusTransition, useUploadEvidence } from "../../../api/hooks";
 import { Button } from "../../../components/Button";
 import { Card } from "../../../components/Card";
 import { ChatBubble } from "../../../components/ChatBubble";
@@ -12,18 +12,25 @@ import { EmptyState } from "../../../components/EmptyState";
 import { MoneyText } from "../../../components/MoneyText";
 import { ShipmentChip } from "../../../components/ShipmentChip";
 import { StatusChip } from "../../../components/StatusChip";
+import { Stepper } from "../../../components/Stepper";
 import { Tabs } from "../../../components/Tabs";
+import { Timeline } from "../../../components/Timeline";
 import { useToast } from "../../../components/useToast";
 import { CustomerError, CustomerNotFound, CustomerSkeleton, FocusableHeading } from "../customerScreenSupport";
 import { friendlyError, isNeutralRecordDenial, useDelayedSkeleton } from "../customerScreenUtils";
+import { RefundResolution } from "./RefundResolution";
+import { getSavedRefundConfirmation, latestNotEligibleStatusText } from "./refundResolutionData";
 
 const MAX_MESSAGE_LENGTH = 4000;
 
 export function TicketDetailPage() {
   const { id: ticketId } = useParams();
-  const [searchParams] = useSearchParams();
-  const readOnlyHistory = searchParams.get("view") === "history";
-  const [selectedTab, setSelectedTab] = useState<string>();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [readOnlyHistory] = useState(() => searchParams.get("view") === "history");
+  const requestedTab = searchParams.get("view");
+  const activeTab = requestedTab === "overview" || requestedTab === "chat" || requestedTab === "evidence" || requestedTab === "timeline"
+    ? requestedTab
+    : readOnlyHistory ? "chat" : "overview";
   const headingRef = useRef<HTMLHeadingElement>(null);
   const messageRef = useRef<HTMLTextAreaElement>(null);
   const evidenceListRef = useRef<HTMLDivElement>(null);
@@ -32,10 +39,18 @@ export function TicketDetailPage() {
   const uploadLock = useRef(false);
   const toast = useToast();
   const ticket = useTicket(ticketId ?? "");
+  const runId = ticket.data?.run_id ?? "";
+  const run = useRun(runId, runId.length > 0);
+  const runEvents = useRunEvents(runId, run.data?.status, { limit: 100, offset: 0 }, runId.length > 0);
+  const ticketTransition = useTicketStatusTransition(ticketId ?? "", ticket.data?.status, ticket.data?.status_text);
+  const documentVisible = useDocumentVisible();
+  const [animatedEventId, setAnimatedEventId] = useState<string>();
+  const lastTimelinePulse = useRef(0);
   const order = useOrder(ticket.data?.order_id ?? "", ticket.data?.order_id !== undefined);
   const messages = useMessages(ticketId ?? "", { limit: 500, offset: 0 });
   const evidence = useEvidence(ticketId ?? "", { limit: 100, offset: 0 });
   const showSkeleton = useDelayedSkeleton(ticket.isPending || order.isPending || messages.isPending || evidence.isPending);
+  const showActivitySkeleton = useDelayedSkeleton(runId.length > 0 && (run.isPending || runEvents.isPending));
   const createMessage = useCreateMessage(ticketId ?? "");
   const uploadEvidence = useUploadEvidence(ticketId ?? "");
   const evidenceDownload = useDownloadEvidence(ticketId ?? "");
@@ -49,6 +64,21 @@ export function TicketDetailPage() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
   useEffect(() => { if (ticket.data) headingRef.current?.focus(); }, [ticket.data]);
+  useEffect(() => {
+    if (activeTab !== "timeline") setAnimatedEventId(undefined);
+  }, [activeTab]);
+  useEffect(() => {
+    const trigger = ticketTransition.animationTrigger;
+    if (trigger <= lastTimelinePulse.current) return;
+    if (!ticket.data || activeTab !== "timeline" || !documentVisible || ticketPollingInterval(ticket.data.status, true) === false) {
+      lastTimelinePulse.current = trigger;
+      return;
+    }
+    const newestEventId = runEvents.data?.items.at(-1)?.id;
+    if (!newestEventId) return;
+    lastTimelinePulse.current = trigger;
+    setAnimatedEventId(newestEventId);
+  }, [activeTab, documentVisible, runEvents.data, ticket.data, ticketTransition.animationTrigger]);
 
   if (showSkeleton) return <CustomerSkeleton label="Loading complaint details" />;
   if (ticket.isError) return isNeutralRecordDenial(ticket.error) ? <CustomerNotFound /> : <CustomerError retry={() => { void ticket.refetch(); }} />;
@@ -58,9 +88,21 @@ export function TicketDetailPage() {
   if (messages.isError) return <CustomerError retry={() => { void messages.refetch(); }} />;
 
   const ticketStatus = ticket.data.status;
+  const notEligibleStatusText = ticketStatus === "not_eligible"
+    ? latestNotEligibleStatusText(messages.data.items)
+    : undefined;
+  const statusText = notEligibleStatusText ?? ticket.data.status_text;
   const photoCount = ticket.data.evidence.find((item) => item.kind === "photo")?.count ?? 0;
   const descriptionCount = ticket.data.evidence.find((item) => item.kind === "description")?.count ?? 0;
   const photoRows = evidence.data.items.filter((item) => item.kind === "photo");
+
+  function selectTab(tabId: string) {
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      next.set("view", tabId);
+      return next;
+    }, { replace: true });
+  }
 
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -129,7 +171,7 @@ export function TicketDetailPage() {
     <Button className="photo-upload-button" type="submit" disabled={uploadEvidence.isPending || uploadPending || selectedFile === null}>Upload photo</Button>
   </form></Card>;
   const tabs = [
-    { id: "overview", label: "Overview", content: <OverviewPanel ticket={ticket.data} order={order.data} /> },
+    { id: "overview", label: "Overview", content: <OverviewPanel ticket={ticket.data} order={order.data} statusText={statusText} messages={messages.data.items} /> },
     { id: "chat", label: "Chat", count: messages.data.total, content: <section className="customer-page" aria-label="Conversation">
       {conversation}
       {hasUploadRequest && photoUploadForm}
@@ -151,18 +193,41 @@ export function TicketDetailPage() {
       {photoUploadForm}
       {descriptionCount > 0 && <p className="customer-field-hint">A damage description is saved on this ticket.</p>}
     </section> },
-    { id: "timeline", label: "Timeline", content: <EmptyState title="Activity will appear here as your request progresses" detail="There are no activity events to show yet." /> },
+    { id: "timeline", label: "Timeline", content: <section className="customer-page" aria-label="Ticket activity">
+      {!runId ? <EmptyState title="Activity will appear here as your request progresses" detail="There are no activity events to show yet." />
+        : isNeutralRecordDenial(run.error) || isNeutralRecordDenial(runEvents.error)
+          ? <EmptyState title="We couldn’t find that." detail="This activity may not exist or may not be available to your account." />
+          : run.isError || runEvents.isError
+            ? <CustomerError retry={() => { void run.refetch(); void runEvents.refetch(); }} />
+            : showActivitySkeleton
+              ? <CustomerSkeleton label="Loading ticket activity" />
+              : runEvents.data
+                ? runEvents.data.items.length === 0
+                  ? <EmptyState title="Activity will appear here as your request progresses" detail="There are no activity events to show yet." />
+                  : <Timeline events={runEvents.data.items} animateEventId={animatedEventId} />
+                : <EmptyState title="Activity will appear here as your request progresses" detail="There are no activity events to show yet." />}
+    </section> },
   ];
 
   return <div className="customer-page">
-    <div className="customer-section-heading"><FocusableHeading headingRef={headingRef}>{ticket.data.display_id} · {CATEGORY_LABELS[ticket.data.category]}</FocusableHeading><StatusChip status={ticketStatus} /></div>
-    <Tabs tabs={tabs} label="Ticket details" selectedId={selectedTab ?? (readOnlyHistory ? "chat" : undefined)} onSelect={setSelectedTab} />
+    <div className="customer-section-heading"><FocusableHeading headingRef={headingRef}>{ticket.data.display_id} · {CATEGORY_LABELS[ticket.data.category]}</FocusableHeading>
+      <span className="ticket-status-indicator"><StatusChip status={ticketStatus} animationTrigger={ticketTransition.animationTrigger} /><span className="visually-hidden" aria-live="polite" aria-atomic="true">{ticketTransition.announcement}</span></span>
+    </div>
+    <Tabs tabs={tabs} label="Ticket details" selectedId={activeTab} onSelect={selectTab} />
   </div>;
 }
 
-function OverviewPanel({ ticket, order }: { ticket: NonNullable<ReturnType<typeof useTicket>["data"]>; order: NonNullable<ReturnType<typeof useOrder>["data"]> }) {
+function OverviewPanel({ ticket, order, statusText, messages }: {
+  ticket: NonNullable<ReturnType<typeof useTicket>["data"]>;
+  order: NonNullable<ReturnType<typeof useOrder>["data"]>;
+  statusText: string | null;
+  messages: NonNullable<ReturnType<typeof useMessages>["data"]>["items"];
+}) {
+  const hasRefundConfirmation = getSavedRefundConfirmation(ticket, messages) !== undefined;
   return <div className="customer-grid">
-    {ticket.status_text && <Card title="What happens next"><p className="customer-status-note">{ticket.status_text}</p></Card>}
+    <RefundResolution ticket={ticket} messages={messages} />
+    <Stepper status={ticket.status} statusText={statusText} />
+    {statusText && !hasRefundConfirmation && <Card title="What happens next"><p className="customer-status-note">{statusText}</p></Card>}
     <Card title="Order details">
       <dl className="customer-detail-list">
         <div><dt>Order ID</dt><dd>{order.display_id}</dd></div>

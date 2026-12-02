@@ -5,7 +5,7 @@ export function formatKolkataDate(value: string | null | undefined): string {
   if (Number.isNaN(date.getTime())) return "Date unavailable";
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: "Asia/Kolkata", month: "short", day: "numeric", year: "numeric",
-    hour: "2-digit", minute: "2-digit", hour12: true,
+    hour: "numeric", minute: "2-digit", hour12: true,
   }).formatToParts(date);
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? "";
   return `${part("month")} ${part("day")}, ${part("year")}, ${part("hour")}:${part("minute")} ${part("dayPeriod")}`;

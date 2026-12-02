@@ -45,6 +45,11 @@
 .customer-order-items th, .customer-order-items td { padding: .65rem; border-bottom: 1px solid var(--color-border); text-align: left; }
 .customer-order-items th { color: var(--color-text-secondary); font-size: .85rem; }
 .customer-status-note { padding: 1rem; border-left: 3px solid var(--color-primary-500); background: var(--color-primary-50); }
+.refund-resolution { display: grid; justify-items: center; gap: 1rem; padding: 1.5rem; border: 1px solid var(--color-border); border-radius: .75rem; background: var(--color-surface); text-align: center; }
+.refund-resolution h2, .refund-resolution p { margin: 0; }
+.refund-resolution-check { width: 2.5rem; height: 2.5rem; color: var(--color-status-success-text); }
+.refund-resolution-message { max-width: 42rem; color: var(--color-text-secondary); overflow-wrap: anywhere; }
+.refund-resolution > .shared-card { width: 100%; text-align: left; }
 .customer-file-info { display: grid; gap: .4rem; }
 .customer-photo-list { display: grid; gap: 1rem; margin: 0; padding: 0; list-style: none; }
 progress { accent-color: var(--color-primary-600); }
@@ -52,6 +57,9 @@ progress { accent-color: var(--color-primary-600); }
   .customer-stats, .customer-choice-grid { grid-template-columns: 1fr; }
   .customer-detail-list { grid-template-columns: 1fr; }
   .customer-skeleton { grid-template-columns: 1fr; }
+  .ticket-stepper { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .5rem .25rem; }
+  .ticket-step { min-width: 0; overflow-wrap: anywhere; font-size: .75rem; }
+  .timeline-item > div { min-width: 0; overflow-wrap: anywhere; }
 }
 @media (prefers-reduced-motion: reduce) {
   .customer-skeleton span { animation: none; }

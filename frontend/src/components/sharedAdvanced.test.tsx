@@ -72,16 +72,52 @@ describe("shared ticket components", () => {
     expect(css).toContain(".button { display: inline-flex; min-height: 2.5rem;");
   });
 
-  it("renders timeline labels from API events and date values", () => {
-    const events: RunEventItem[] = [{ id: "evt-1", label: "API supplied label", created_at: "2026-10-19T19:00:00Z", payload: {} }];
+  it("renders oldest-first server labels and Kolkata dates without exposing payload fields", () => {
+    const events: RunEventItem[] = [
+      { id: "evt-2", label: "Second event from API", created_at: "2026-10-19T20:00:00Z", payload: { customer_text: "must not render" } },
+      { id: "evt-1", label: "First event from API", created_at: "2026-10-19T19:00:00Z", payload: { prompt: "must not render" } },
+      { id: "evt-offset", label: "Offset timestamp event", created_at: "2026-10-20T01:00:00+05:30", payload: {} },
+      { id: "evt-3", label: "", created_at: "2026-10-19T21:00:00Z", payload: { tool_result: "must not render" } },
+    ];
     render(<Timeline events={events} />);
-    expect(screen.getByText("API supplied label")).toBeInTheDocument();
+    const labels = screen.getAllByText(/event from API|Offset timestamp event|Activity recorded/);
+    expect(labels.map((label) => label.textContent)).toEqual([
+      "First event from API",
+      "Offset timestamp event",
+      "Second event from API",
+      "Activity recorded",
+    ]);
     expect(screen.getByText("Oct 20, 2026, 12:30 AM")).toBeInTheDocument();
+    expect(screen.getByText("Oct 20, 2026, 1:30 AM")).toBeInTheDocument();
+    expect(screen.getByText("Oct 20, 2026, 2:30 AM")).toBeInTheDocument();
+    expect(screen.queryByText(/must not render/)).not.toBeInTheDocument();
   });
 
-  it("shows branch status text exactly as supplied by the API", () => {
-    render(<Stepper status="escalated" statusText="API status sentence." />);
-    expect(screen.getByRole("region", { name: "Escalated" })).toHaveTextContent("API status sentence.");
+  it.each([
+    "received",
+    "investigating",
+    "awaiting_review",
+    "processing",
+    "resolved",
+  ] as const)("shows the stepper for %s ticket status", (status) => {
+    render(<Stepper status={status} statusText="Exact API status text." />);
+    expect(screen.getByRole("list", { name: "Ticket progress" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Ticket status update" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["needs_information", "Needs information"],
+    ["waiting", "Waiting on return"],
+    ["being_checked", "Being checked"],
+    ["escalated", "Escalated"],
+    ["not_approved", "Not approved"],
+    ["not_eligible", "Not eligible"],
+    ["failed", "Needs follow-up"],
+  ] as const)("shows a status banner for %s ticket status", (status, label) => {
+    render(<Stepper status={status} statusText="Exact API status text." />);
+    expect(screen.getByRole("region", { name: "Ticket status update" })).toHaveTextContent(label);
+    expect(screen.getByRole("region", { name: "Ticket status update" })).toHaveTextContent("Exact API status text.");
+    expect(screen.queryByRole("list", { name: "Ticket progress" })).not.toBeInTheDocument();
   });
 
   it("escapes message and filename strings and passes API status text through", () => {
