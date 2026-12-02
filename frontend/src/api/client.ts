@@ -1,11 +1,16 @@
 import type {
   AuthUserResponse,
+  ApprovalReviewResponse,
   CreateMessageData,
+  CreateReviewerNoteData,
+  DecideApprovalData,
   CreateTicketData,
   DownloadEvidenceData,
   ErrorResponse,
   EvidenceListResponse,
   GetOrderData,
+  GetApprovalData,
+  GetEscalationReviewData,
   GetRunData,
   GetTicketData,
   HealthResponse2,
@@ -20,6 +25,8 @@ import type {
   MessageResponse,
   OrderListResponse,
   OrderResponse,
+  ReviewerDecisionResponse,
+  ReviewerNoteCreateResponse,
   TicketCreateResponse,
   TicketDetailResponse,
   TicketListResponse,
@@ -196,6 +203,46 @@ export function listApprovals(
 ): Promise<ReviewerQueueResponse> {
   return requestJson(`/approvals${queryString(query)}`, {
     signal: options.signal,
+  });
+}
+
+export function getApproval(
+  approvalId: GetApprovalData["path"]["approval_id"],
+  options: RequestOptions = {},
+): Promise<ApprovalReviewResponse> {
+  return requestJson(`/approvals/${encodeURIComponent(approvalId)}`, {
+    signal: options.signal,
+  });
+}
+
+export function getEscalation(
+  ticketId: GetEscalationReviewData["path"]["ticket_id"],
+  options: RequestOptions = {},
+): Promise<import("./generated").EscalationReviewResponse> {
+  return requestJson(`/tickets/${encodeURIComponent(ticketId)}/review`, {
+    signal: options.signal,
+  });
+}
+
+export function decideApproval(
+  approvalId: DecideApprovalData["path"]["approval_id"],
+  body: DecideApprovalData["body"],
+): Promise<ReviewerDecisionResponse> {
+  return requestJson(`/approvals/${encodeURIComponent(approvalId)}/decision`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export function createReviewerNote(
+  ticketId: CreateReviewerNoteData["path"]["ticket_id"],
+  body: CreateReviewerNoteData["body"],
+): Promise<ReviewerNoteCreateResponse> {
+  return requestJson(`/tickets/${encodeURIComponent(ticketId)}/notes`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
   });
 }
 

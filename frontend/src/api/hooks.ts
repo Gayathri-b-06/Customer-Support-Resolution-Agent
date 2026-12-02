@@ -6,9 +6,13 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import {
   createMessage,
+  createReviewerNote,
   createTicket,
+  decideApproval,
   downloadEvidence,
   getHealth,
+  getApproval,
+  getEscalation,
   getOrder,
   getRun,
   getTicket,
@@ -35,6 +39,7 @@ import type {
   LoginData,
   UploadEvidenceData,
   ReviewerQueueResponse,
+  ReviewerDecisionRequest,
   RunStatus,
   TicketStatus,
 } from "./generated";
@@ -59,6 +64,8 @@ export const queryKeys = {
   messages: (ticketId: string) => ["tickets", ticketId, "messages"] as const,
   evidence: (ticketId: string) => ["tickets", ticketId, "evidence"] as const,
   reviewerQueue: (tab: ReviewerQueueTab, query: Omit<NonNullable<ListApprovalsData["query"]>, "tab">) => ["approvals", tab, query] as const,
+  approval: (approvalId: string) => ["approval-detail", approvalId] as const,
+  escalation: (ticketId: string) => ["escalation-detail", ticketId] as const,
   ticketStatusTransition: (ticketId: string) => ["ticket-status-transition", ticketId] as const,
   run: (runId: string) => ["runs", runId] as const,
   runEvents: (runId: string, query: NonNullable<ListRunEventsData["query"]>) => ["runs", runId, "events", query] as const,
@@ -85,7 +92,49 @@ export function useReviewerQueue(
   });
 }
 
-function useDocumentVisible(): boolean {
+export function useApproval(approvalId: string) {
+  return useQuery({
+    queryKey: queryKeys.approval(approvalId),
+    queryFn: ({ signal }) => getApproval(approvalId, { signal }),
+    enabled: approvalId.length > 0,
+  });
+}
+
+export function useEscalation(ticketId: string) {
+  return useQuery({
+    queryKey: queryKeys.escalation(ticketId),
+    queryFn: ({ signal }) => getEscalation(ticketId, { signal }),
+    enabled: ticketId.length > 0,
+  });
+}
+
+export function useDecideApproval(approvalId: string) {
+  const cache = useQueryClient();
+  return useMutation({
+    mutationFn: (body: ReviewerDecisionRequest) => decideApproval(approvalId, body),
+    onSuccess: async () => {
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: queryKeys.approval(approvalId) }),
+        cache.invalidateQueries({ queryKey: ["approvals"] }),
+      ]);
+    },
+  });
+}
+
+export function useCreateReviewerNote(ticketId: string) {
+  const cache = useQueryClient();
+  return useMutation({
+    mutationFn: (body: import("./generated").ReviewerNoteCreateRequest) => createReviewerNote(ticketId, body),
+    onSuccess: async () => {
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: queryKeys.escalation(ticketId) }),
+        cache.invalidateQueries({ queryKey: ["approvals"] }),
+      ]);
+    },
+  });
+}
+
+export function useDocumentVisible(): boolean {
   const [visible, setVisible] = useState(
     () => typeof document === "undefined" || document.visibilityState === "visible",
   );

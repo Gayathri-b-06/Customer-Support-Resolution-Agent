@@ -4,6 +4,10 @@ import { createElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ApiError,
+  createReviewerNote,
+  decideApproval,
+  getApproval,
+  getEscalation,
   getHealth,
   getOrder,
   login,
@@ -11,7 +15,7 @@ import {
   listTickets,
   uploadEvidence,
 } from "./client";
-import { queryKeys, useLogin, useLogout, useUploadEvidence } from "./hooks";
+import { queryKeys, useDownloadEvidence, useLogin, useLogout, useUploadEvidence } from "./hooks";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -46,6 +50,32 @@ function stubXhr(body: unknown, status = 201, progressLoaded?: number) {
 }
 
 describe("typed API client", () => {
+  it("uses typed reviewer detail, decision and note endpoints with same-origin credentials", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ approval_id: "approval-1" }))
+      .mockResolvedValueOnce(jsonResponse({ ticket_id: "TKT-100" }))
+      .mockResolvedValueOnce(jsonResponse({ approval_id: "approval-1", decision: "approve", status: "approved", reason: null }))
+      .mockResolvedValueOnce(jsonResponse({ ticket_id: "TKT-100", id: "note-1", kind: "note", body: "Synthetic note", created_at: "2026-10-20T10:00:00Z" }, 201));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await getApproval("approval-1");
+    await getEscalation("TKT-100");
+    await decideApproval("approval-1", { decision: "approve" });
+    await createReviewerNote("TKT-100", { kind: "note", body: "Synthetic note" });
+
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "/api/approvals/approval-1",
+      "/api/tickets/TKT-100/review",
+      "/api/approvals/approval-1/decision",
+      "/api/tickets/TKT-100/notes",
+    ]);
+    expect(fetchMock.mock.calls.every(([, init]) => init?.credentials === "same-origin")).toBe(true);
+    expect(fetchMock.mock.calls[2]?.[1]).toEqual(expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ decision: "approve" }),
+    }));
+  });
+
   it("sends same-origin credentials and URL-encodes display identifiers", async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ display_id: "ORD 1" }));
     vi.stubGlobal("fetch", fetchMock);
@@ -138,6 +168,28 @@ describe("typed API client", () => {
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ message: "The request could not be completed." });
     expect(String(error)).not.toContain("backend private diagnostic");
+  });
+});
+
+describe("reviewer evidence download hook", () => {
+  it("downloads evidence through the authenticated same-origin path used by reviewer detail", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client: queryClient }, children);
+    const fetchMock = vi.fn().mockResolvedValue(new Response("synthetic photo", {
+      status: 200,
+      headers: { "Content-Type": "image/jpeg" },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { result } = renderHook(() => useDownloadEvidence("TKT-100"), { wrapper });
+
+    let downloaded: Blob | undefined;
+    await act(async () => { downloaded = await result.current.mutateAsync("evidence-photo-1"); });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/tickets/TKT-100/evidence/evidence-photo-1",
+      expect.objectContaining({ credentials: "same-origin" }),
+    );
+    expect(downloaded?.type).toBe("image/jpeg");
   });
 });
 

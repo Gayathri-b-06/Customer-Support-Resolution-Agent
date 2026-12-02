@@ -34,6 +34,14 @@ export type ApprovalReviewResponse = {
      */
     customer_name: string;
     /**
+     * Decided At
+     */
+    decided_at?: string | null;
+    /**
+     * Decided By Name
+     */
+    decided_by_name?: string | null;
+    /**
      * Evidence
      */
     evidence: Array<ReviewEvidence>;

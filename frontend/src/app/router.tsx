@@ -17,6 +17,8 @@ import { CreateComplaintPage } from "../features/customer/tickets/CreateComplain
 import { TicketDetailPage } from "../features/customer/tickets/TicketDetailPage";
 import { CustomerLayout } from "../features/customer/CustomerLayout";
 import { ReviewerLayout } from "../features/reviewer/ReviewerLayout";
+import { ReviewerQueuePage } from "../features/reviewer/ReviewerQueuePage";
+import { ReviewerDetailPage } from "../features/reviewer/ReviewerDetailPage";
 import { PLACEHOLDER_ROUTES } from "./routes";
 
 const LocalComponentsGallery = import.meta.env.DEV
@@ -97,7 +99,9 @@ function SessionGate() {
         <Route path="/complaints/new" element={<CreateComplaintPage />} />
         <Route path="/complaints" element={<ComplaintsPage />} />
         <Route path="/complaints/:id" element={<TicketDetailPage />} />
-        {PLACEHOLDER_ROUTES.filter((route) => route.path.startsWith("/reviewer")).map((route) => (
+        <Route path="/reviewer" element={<ReviewerQueuePage />} />
+        <Route path="/reviewer/:approvalId" element={<ReviewerDetailPage />} />
+        {PLACEHOLDER_ROUTES.filter((route) => route.path.startsWith("/reviewer/") && route.path !== "/reviewer/:approvalId").map((route) => (
           <Route key={route.path} path={route.path} element={<PagePlaceholder title={route.label} />} />
         ))}
         <Route path="*" element={<EmptyState title="Page not found" detail="That page is not available." />} />

@@ -1,0 +1,91 @@
+.reviewer-queue {
+  display: grid;
+  max-width: 76rem;
+  gap: 1.25rem;
+  margin-inline: auto;
+}
+
+.reviewer-queue-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.reviewer-queue-header h1,
+.reviewer-queue-header p {
+  margin: 0;
+}
+
+.reviewer-queue-header p {
+  margin-top: .35rem;
+  color: var(--color-text-secondary);
+}
+
+.reviewer-queue-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem;
+}
+
+.reviewer-queue-flag {
+  padding: .2rem .45rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  color: var(--color-text-secondary);
+  font-size: .75rem;
+  overflow-wrap: anywhere;
+}
+
+.reviewer-queue-link,
+.reviewer-queue-action {
+  color: var(--color-primary-700);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.reviewer-detail { display: grid; max-width: 76rem; gap: 1.25rem; margin-inline: auto; }
+.reviewer-detail-header { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 1rem; }
+.reviewer-detail-header h1, .reviewer-detail-header p { margin: 0; }
+.reviewer-detail-header p { margin-top: .35rem; color: var(--color-text-secondary); }
+.reviewer-detail-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(18rem, 1fr); align-items: start; gap: 1rem; }
+.reviewer-detail-main, .reviewer-detail-side { display: grid; min-width: 0; gap: 1rem; }
+.reviewer-detail-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; margin: 0; }
+.reviewer-detail-facts > div { min-width: 0; }
+.reviewer-detail-facts dt { color: var(--color-text-secondary); font-size: .875rem; }
+.reviewer-detail-facts dd { margin: .2rem 0 0; overflow-wrap: anywhere; }
+.reviewer-muted, .reviewer-character-count { color: var(--color-text-secondary); }
+.reviewer-checklist, .reviewer-note-list { display: grid; gap: .6rem; margin: 0; padding: 0; list-style: none; }
+.reviewer-checklist li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: .55rem; overflow-wrap: anywhere; }
+.reviewer-checklist li[data-complete="true"] > span:first-child { color: var(--color-status-success-text); }
+.reviewer-checklist strong { text-align: right; font-weight: 500; }
+.reviewer-note-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .35rem 1rem; padding-block: .4rem; border-bottom: 1px solid var(--color-border); }
+.reviewer-field { display: block; margin: .75rem 0 .35rem; font-weight: 600; }
+.reviewer-detail textarea { box-sizing: border-box; width: 100%; min-height: 6rem; padding: .65rem .75rem; border: 1px solid var(--color-border-strong); border-radius: .5rem; background: var(--color-surface); color: var(--color-text); font: inherit; resize: vertical; }
+.reviewer-detail textarea[aria-invalid="true"] { border-color: var(--color-status-danger-text); }
+.reviewer-character-count { margin: .25rem 0; font-size: .8rem; text-align: right; }
+.reviewer-detail-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .75rem; }
+.reviewer-action-error { padding: .7rem; border-left: 3px solid var(--color-status-danger-text); background: var(--color-status-danger-bg); color: var(--color-status-danger-text); }
+.reviewer-expired-banner, .reviewer-decision-banner { padding: .85rem; border-left: 3px solid var(--color-status-warning-text); background: var(--color-status-warning-bg); }
+.reviewer-decision-banner h2, .reviewer-decision-banner p { margin: 0 0 .35rem; }
+.reviewer-detail .evidence-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); }
+
+@media (max-width: 767px) {
+  .reviewer-detail-grid { grid-template-columns: minmax(0, 1fr); }
+  .reviewer-detail-facts { grid-template-columns: minmax(0, 1fr); }
+  .reviewer-queue .tabs-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .reviewer-queue .tabs-list [role="tab"] {
+    justify-content: center;
+  }
+
+  .reviewer-queue .data-table td {
+    grid-template-columns: minmax(6rem, 34%) minmax(0, 1fr);
+    overflow-wrap: anywhere;
+  }
+}

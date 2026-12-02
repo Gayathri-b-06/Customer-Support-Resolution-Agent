@@ -4,14 +4,15 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuthUserResponse } from "../api/generated";
 import { ApiError } from "../api/client";
-import { useCreateMessage, useCreateTicket, useDownloadEvidence, useLogin, useLogout, useMe, useMessages, useOrder, useOrders, useTicket, useTickets, useUploadEvidence } from "../api/hooks";
+import { useCreateMessage, useCreateTicket, useDownloadEvidence, useLogin, useLogout, useMe, useMessages, useOrder, useOrders, useReviewerQueue, useTicket, useTickets, useUploadEvidence } from "../api/hooks";
 import { safeReturnTarget } from "../features/auth/routeSafety";
 import { AppRoutes } from "./router";
 import { PLACEHOLDER_ROUTES } from "./routes";
 
 vi.mock("../api/hooks", () => ({
   useCreateMessage: vi.fn(), useCreateTicket: vi.fn(), useDownloadEvidence: vi.fn(), useEvidence: vi.fn(),
-  useLogin: vi.fn(), useLogout: vi.fn(), useMe: vi.fn(), useMessages: vi.fn(),
+  useApproval: vi.fn(), useCreateReviewerNote: vi.fn(), useDecideApproval: vi.fn(), useEscalation: vi.fn(),
+  useLogin: vi.fn(), useLogout: vi.fn(), useMe: vi.fn(), useMessages: vi.fn(), useReviewerQueue: vi.fn(),
   useOrder: vi.fn(), useOrders: vi.fn(), useTicket: vi.fn(), useTickets: vi.fn(), useUploadEvidence: vi.fn(),
 }));
 
@@ -45,6 +46,12 @@ beforeEach(() => {
   const query = { data: { items: [], total: 0, limit: 100, offset: 0 }, error: null, isError: false, isPending: false, refetch: vi.fn() };
   vi.mocked(useOrders).mockReturnValue(query as unknown as ReturnType<typeof useOrders>);
   vi.mocked(useTickets).mockReturnValue(query as unknown as ReturnType<typeof useTickets>);
+  vi.mocked(useReviewerQueue).mockImplementation((tab) => ({
+    data: { items: [], limit: 20, offset: 0, tab, total: 0 },
+    error: null,
+    isPending: false,
+    refetch: vi.fn(),
+  } as unknown as ReturnType<typeof useReviewerQueue>));
   vi.mocked(useOrder).mockReturnValue({ ...query, data: { currency: "INR", delivered_at: null, display_id: "ORD102", estimated_delivery: null, items: [], paid_amount_minor: 0, shipment_status: "unknown", status: "unknown" } } as unknown as ReturnType<typeof useOrder>);
   vi.mocked(useTicket).mockReturnValue({ ...query, data: { category: "order_status", created_at: "2026-10-20T00:00:00Z", display_id: "TKT-102", evidence: [], order_id: "ORD102", status: "received", status_text: null, summary: "", updated_at: "2026-10-20T00:00:00Z" } } as unknown as ReturnType<typeof useTicket>);
   vi.mocked(useMessages).mockReturnValue({ ...query, data: { items: [], total: 0, limit: 200, offset: 0 } } as unknown as ReturnType<typeof useMessages>);
@@ -69,7 +76,7 @@ describe("authenticated app shell and route guards", () => {
     expect(screen.getByRole("link", { name: "Conversation History" })).toHaveAttribute("title", "Same view as My Complaints in V1");
   });
 
-  it.each(PLACEHOLDER_ROUTES.filter((route) => route.path.startsWith("/reviewer")))("renders reviewer placeholder $path", (route) => {
+  it.each(PLACEHOLDER_ROUTES.filter((route) => route.path.startsWith("/reviewer/") && route.path !== "/reviewer/:approvalId"))("renders reviewer placeholder $path", (route) => {
     const user = reviewer;
     renderAt(route.testPath, user);
     expect(screen.getByRole("heading", { level: 1, name: route.label })).toBeInTheDocument();
@@ -95,7 +102,7 @@ describe("authenticated app shell and route guards", () => {
 
   it("sends a signed-in user away from login to their role home", () => {
     renderAt("/login", reviewer);
-    expect(screen.getByRole("heading", { name: "Reviewer queue" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Review queue" })).toBeInTheDocument();
   });
 
   it("blocks customers from reviewer routes and reviewers from customer routes", () => {
@@ -103,7 +110,7 @@ describe("authenticated app shell and route guards", () => {
     expect(screen.getByRole("heading", { name: "Hello, Ananya!" })).toBeInTheDocument();
     customerView.unmount();
     const reviewerView = renderAt("/orders", reviewer);
-    expect(screen.getByRole("heading", { name: "Reviewer queue" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Review queue" })).toBeInTheDocument();
     reviewerView.unmount();
   });
 
