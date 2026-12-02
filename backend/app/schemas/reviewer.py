@@ -107,6 +107,8 @@ class ApprovalReviewResponse(BaseModel):
     evidence: list[ReviewEvidence]
     messages: list[ReviewMessage]
     notes: list[ReviewerNoteResponse]
+    decided_by_name: str | None = None
+    decided_at: datetime | None = None
 
 
 class EscalationReviewResponse(BaseModel):

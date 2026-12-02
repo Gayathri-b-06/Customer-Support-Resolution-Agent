@@ -112,6 +112,8 @@ class ApprovalDetail:
     returns: tuple[ReturnFacts, ...]
     approval_status: str
     expires_at: datetime
+    decided_by_name: str | None
+    decided_at: datetime | None
     refund_status: str | None
     expired_before: bool
     reason_code: ReasonCode | None
@@ -146,7 +148,7 @@ def get_approval_detail(session: Session, approval_id: UUID) -> ApprovalDetail:
     row = reviewer_repository.approval_detail(session, approval_id)
     if row is None:
         raise NotFoundError
-    approval, proposal, _run, ticket, order, customer = row
+    approval, proposal, _run, ticket, order, customer, reviewer = row
     payload = proposal.payload
     evidence_refs = _string_tuple(payload.get("evidence_refs"))
     policy_refs = _string_tuple(payload.get("policy_refs"))
@@ -175,6 +177,8 @@ def get_approval_detail(session: Session, approval_id: UUID) -> ApprovalDetail:
         returns=tuple(ReturnFacts(item.status, item.inspection_status) for item in returns),
         approval_status=approval.status,
         expires_at=approval.expires_at,
+        decided_by_name=reviewer.display_name if reviewer is not None else None,
+        decided_at=approval.decided_at,
         refund_status=operation.status if operation is not None else None,
         expired_before=approval_repository.has_expired_approval_for_ticket(session, ticket.id),
         reason_code=reason_code,

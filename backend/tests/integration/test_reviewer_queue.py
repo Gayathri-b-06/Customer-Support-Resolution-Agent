@@ -463,6 +463,8 @@ def test_reviewer_queue_tabs_follow_approval_and_provider_state(
         detail = client.get(f"/approvals/{approval_id}")
         assert detail.status_code == 200, detail.text
         assert detail.json()["customer_name"] == "Ananya Rao"
+        assert detail.json()["decided_by_name"] is None
+        assert detail.json()["decided_at"] is None
         assert detail.json()["amount_minor"] == pending_item["amount_minor"]
         assert detail.json()["policy_refs"]
         assert detail.json()["returns"]
@@ -480,6 +482,12 @@ def test_reviewer_queue_tabs_follow_approval_and_provider_state(
             "reason": "Matches verified facts.",
         }
         assert "refund" not in response.text.casefold()
+        decided_detail = client.get(f"/approvals/{approval_id}")
+        assert decided_detail.status_code == 200, decided_detail.text
+        assert decided_detail.json()["decided_by_name"] == "Reena Iyer"
+        assert datetime.fromisoformat(
+            decided_detail.json()["decided_at"].replace("Z", "+00:00")
+        ) == NOW
         with Session(reviewer_database.engine) as session:
             saved_run = session.get(WorkflowRun, _run_id)
             saved_ticket = session.get(Ticket, ticket_id)
@@ -887,6 +895,9 @@ def test_escalation_detail_and_handled_note_are_reviewer_only(
         assert ticket_response.status_code == 200
         assert messages_response.status_code == 200
         assert timeline_response.status_code == 200
+        for response in (ticket_response, messages_response, timeline_response):
+            assert "decided_by_name" not in response.text
+            assert "decided_at" not in response.text
         assert secret_note not in ticket_response.text
         assert secret_note not in messages_response.text
         assert secret_note not in timeline_response.text

@@ -125,6 +125,8 @@ def build_approvals_router() -> APIRouter:
             returns=[ReviewReturn(**item.__dict__) for item in detail.returns],
             approval_status=detail.approval_status,
             expires_at=detail.expires_at,
+            decided_by_name=detail.decided_by_name,
+            decided_at=detail.decided_at,
             refund_status=detail.refund_status,
             flags=_flags(
                 detail.expired_before,

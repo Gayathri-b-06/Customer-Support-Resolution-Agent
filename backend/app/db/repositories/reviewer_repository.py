@@ -30,8 +30,10 @@ from app.db.models.models import (
     Ticket,
     TicketEvidence,
     TicketNote,
+    User,
     WorkflowRun,
 )
+from app.domain.enums import ReviewerNoteKind
 
 
 def queue_page(session: Session, tab: str, limit: int, offset: int) -> tuple[list[RowMapping], int]:
@@ -59,7 +61,7 @@ def queue_page(session: Session, tab: str, limit: int, offset: int) -> tuple[lis
         select(TicketNote.id)
         .where(
             TicketNote.ticket_id == Ticket.id,
-            TicketNote.kind == "handled_manually",
+            TicketNote.kind == ReviewerNoteKind.HANDLED_MANUALLY.value,
         )
         .correlate(Ticket)
         .exists()
@@ -218,14 +220,15 @@ def ticket_visible_in_queue(session: Session, ticket_id: UUID) -> bool:
 
 def approval_detail(
     session: Session, approval_id: UUID
-) -> tuple[Approval, ActionProposal, WorkflowRun, Ticket, Order, Customer] | None:
+) -> tuple[Approval, ActionProposal, WorkflowRun, Ticket, Order, Customer, User | None] | None:
     statement = (
-        select(Approval, ActionProposal, WorkflowRun, Ticket, Order, Customer)
+        select(Approval, ActionProposal, WorkflowRun, Ticket, Order, Customer, User)
         .join(ActionProposal, Approval.proposal_id == ActionProposal.id)
         .join(WorkflowRun, ActionProposal.run_id == WorkflowRun.id)
         .join(Ticket, WorkflowRun.ticket_id == Ticket.id)
         .join(Order, Ticket.order_id == Order.id)
         .join(Customer, Ticket.customer_id == Customer.id)
+        .outerjoin(User, Approval.reviewer_id == User.id)
         .where(Approval.id == approval_id, Ticket.category != "order_status")
     )
     row = session.execute(statement).one_or_none()
@@ -233,7 +236,8 @@ def approval_detail(
         None
         if row is None
         else typing_cast(
-            tuple[Approval, ActionProposal, WorkflowRun, Ticket, Order, Customer], tuple(row)
+            tuple[Approval, ActionProposal, WorkflowRun, Ticket, Order, Customer, User | None],
+            tuple(row),
         )
     )
 
@@ -310,7 +314,10 @@ def lock_ticket_by_display_id(session: Session, ticket_display_id: str) -> Ticke
 def handled_note_for_ticket(session: Session, ticket_id: UUID) -> TicketNote | None:
     return session.scalar(
         select(TicketNote)
-        .where(TicketNote.ticket_id == ticket_id, TicketNote.kind == "handled_manually")
+        .where(
+            TicketNote.ticket_id == ticket_id,
+            TicketNote.kind == ReviewerNoteKind.HANDLED_MANUALLY.value,
+        )
         .order_by(TicketNote.created_at, TicketNote.id)
         .limit(1)
     )
