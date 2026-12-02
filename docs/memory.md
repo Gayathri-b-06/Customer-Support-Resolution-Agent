@@ -3,7 +3,7 @@
 Owner: Gayathri Bura
 Purpose of this file: the project's running memory. It records what is finished, what was decided and why, what is still open, and where we are now, so the AI tool can pick up the project in any session without re-asking. Tasks live in tracker.md; rules live in rules.md.
 
-Last updated: 2026-11-27
+Last updated: 2026-12-02
 
 ---
 
@@ -23,10 +23,10 @@ An AI support system for a fictional online electronics retailer. A customer sta
 
 | Item          | State                                                                   |
 | ------------- | ----------------------------------------------------------------------- |
-| Current phase | Phase 4 evaluation                                                     |
-| Code written  | P1 backend and frontend foundations; Phase 2 workflow; Phase 3 approval, refund execution, recovery and safe test-app construction; Phase 4 dataset and evaluation runner |
-| Repository    | P1-6 through P1-17, P2-1, P2-11, P2-12b, P2-16 and P3-1 through P3-12 owner-marked Done; P3-13 is REVIEW; P4-1 and P4-3 are owner-marked DONE; P4-2 is REVIEW; P4-5 is REVIEW |
-| Current focus | P3-14 (IN_PROGRESS); P4-5 remains REVIEW; P4-4 remains TODO and untouched |
+| Current phase | Phase 5 frontend                                                     |
+| Code written  | P1 foundations; Phase 2 workflow; Phase 3 approval, refunds and recovery; Phase 4 dataset and evaluation; Phase 5 customer/reviewer screens and shared components |
+| Repository    | P5-4 is owner-marked DONE; P5-5 remains REVIEW; P5-6 is now REVIEW; P5-6b through P5-6e remain TODO |
+| Current focus | P5-6 is REVIEW, awaiting owner review; P5-7 accessibility remains TODO |
 | Blocked on    | None                                                                   |
 
 ## 3. What is finished so far
@@ -164,6 +164,7 @@ From design.md: hex values to confirm against the original image; Source Serif 4
 | 2026-10-26 | P1-9  | Added shared customer ownership queries/services for orders, tickets,<br>evidence, and messages; a per-request customer-profile dependency; fixed<br>non-disclosing 404s; and eligibility-loader integration through the<br>shared service. Test settings supplied the guarded local PostgreSQL test<br>target without putting its URL in commands or output. Full suite: 535<br>passed from backend and root (1 Starlette/httpx warning each); Ruff<br>`check .`, mypy, import-linter, and `git diff --check` passed. P1-9 is<br>in REVIEW, not DONE. |
 | 2026-10-27 | P1-10 | Added customer-only order and ticket reads, ticket creation with the<br>first customer message in one transaction, fixed-clock timestamps,<br>numeric display-ID allocation and narrow collision retries. Guarded<br>PostgreSQL tests cover ownership, customer-only totals, validation,<br>rollback and retry behavior. Both full suites passed: 549 tests each,<br>with 7 framework warnings each; Ruff, strict mypy, import-linter and<br>diff-check passed. Timestamp-format and test-count corrections are<br>recorded in `docs/system-failures.md`. P1-10 is in REVIEW, not DONE. |
 | 2026-11-27 | P4-5 | Added aligned per-return enum-only refund and provider status groups and confirmed counts. Owner's fresh run passed 54/60 (43/48 tuning, 11/12 held-out); the same six cases failed. EV-IR-08 is now determinable and is not a duplicate (failed+succeeded; rejected+confirmed). Canonical ignored metrics report regenerated. Focused tests: 62 passed (22 writer, 29 runner, 11 metrics); Ruff, strict mypy (194 files), all 4 import-linter contracts passed. No app changes. P4-5 is REVIEW. |
+| 2026-12-02 | P5-6 | Added catalog motion for the active Timeline ring, pathname route fade, newly uploaded photo thumbnail, sidebar active-link cross-fade, and reviewer decision banner. Reduced-motion coverage is checked across all frontend stylesheets; the deliberate uncovered fixture was detected, then the app scan passed with no exceptions. Ticket loading and loaded states are tested so the skeleton group and active ring never coexist. Added P5-6b–P5-6e as TODO blockers. Full frontend suite: 242 passed across 12 files; lint, typecheck, production build/gallery check and diff-check passed. No new dependencies or spec edits. P5-6 is REVIEW, not DONE. |
 
 ## 6.2 PRD 7.9 test map and P1-17 walkthrough
 

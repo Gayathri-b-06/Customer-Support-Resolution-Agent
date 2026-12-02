@@ -210,7 +210,11 @@ Done when: a fresh clone runs by the documented setup and reproduces the eval nu
 | P5-4b | Evidence metadata for refreshed ticket view (proposal)            | TODO   | P5-4a      | Owner approves a PRD/OpenAPI metadata contract, then the ticket view can load evidence IDs, display names, types, sizes, and dates after refresh. |
 | P5-5  | Reviewer screens 11 and 12                                        | done | P5-3, P3-3 | Reviewer queue/detail done; follow-up validates reject reason bounds and handled-note kind. Owner review pending. |
 | P5-5b-0 | Add decided reviewer name and time to approval detail            | done | P3-3       | Optional nullable fields on reviewer approval detail; OpenAPI snapshot updated; frontend types intentionally not regenerated yet. |
-| P5-6  | Motion implementation and reduced-motion handling                 | TODO   | P5-4       | Only catalog animations; reduced motion verified |
+| P5-6  | Motion implementation and reduced-motion handling                 | REVIEW | P5-4  | Timeline ring, route fade, upload thumbnail fade, sidebar cross-fade and reviewer decision banner fade; reduced-motion scan has no exceptions; frontend checks pass. |
+| P5-6b | Queue row collapse and new-tab tint                                | TODO   | P5-6       | Blocked until row state is retained across tabs. |
+| P5-6c | Stat-card count-up                                                  | TODO   | P5-6       | Blocked until an animated value component supports final-value-only aria output. |
+| P5-6d | Success checkmark draw                                              | TODO   | P5-6       | Blocked because the API exposes no refund state; proposal is resolved refund tickets only, pending owner approval. |
+| P5-6e | Agent working indicator                                             | TODO   | P5-6       | Blocked until a real agent status line exists. |
 | P5-7  | Accessibility pass                                                | TODO   | P5-5       | Checks in design.md section 10 pass              |
 | P5-8  | README and architecture diagram                                   | TODO   | P4-3       | Honest scope, setup, results, limitations        |
 | P5-9  | Demo recordings A, B and C                                        | TODO   | P5-5       | Three recordings available                       |
