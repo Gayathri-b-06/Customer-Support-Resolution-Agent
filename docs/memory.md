@@ -663,3 +663,9 @@ Customer chat now displays message bodies as plain text and renders cards only w
 Verification: full frontend suite passed 161/161 across 8 files with `npm run test -- --maxWorkers=1`; lint, typecheck, build, and the production-gallery exclusion check passed. The `react/no-danger` probe exceeded its 30-second timeout in a parallel run but passed alone; the final one-worker suite passed. P5-4 is REVIEW for Steps A and B1 only; B2 and C remain unstarted.
 
 The owner reports the development database was at Alembic revision `20261115_01` and was upgraded to `head`. After pulling migrations, documented dev startup/run commands must include `alembic upgrade head` on the development database before starting the backend. The proposal to deduplicate evidence uploads by matching SHA-256 on the same ticket is pending the owner's decision; R15 currently records hashes but does not define deduplication.
+
+## P5-5b-0 reviewer decision metadata (2026-12-02)
+
+Reviewer approval detail now includes optional nullable `decided_by_name` and `decided_at`, populated from the saved approval decision and reviewer user record. Pending approvals return nulls. Customer ticket, message, and run-event responses do not expose either field. The OpenAPI snapshot was regenerated and its only schema additions are these two nullable fields; frontend types were not regenerated, pending owner approval. `handled_manually` filtering uses the `ReviewerNoteKind.HANDLED_MANUALLY` enum value rather than a hand-typed string.
+
+Verification: guarded `tests/integration/test_reviewer_queue.py` passed 13 tests; OpenAPI snapshot tests passed 21; Ruff and strict mypy passed (195 source files). P5-5b-0 is REVIEW, not DONE; reviewer screen implementation remains separate.
