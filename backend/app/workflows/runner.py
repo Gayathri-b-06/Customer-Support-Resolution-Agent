@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from concurrent.futures import Future, ThreadPoolExecutor, TimeoutError
 from dataclasses import dataclass
 from threading import Lock
-from typing import Protocol
+from typing import Protocol, cast
 from uuid import UUID, uuid4
 
 from langgraph.types import Command
@@ -18,11 +18,12 @@ from app.config import Settings
 from app.db.models.models import Ticket
 from app.domain.clock import Clock
 from app.domain.enums import ReasonCode, RunStatus, TicketStatus
-from app.services import approval_service, run_service
+from app.services import approval_service, audit_service, run_service
 from app.services.run_service import RunStatusView
 from app.services.ticket_service import change_ticket_status
 from app.workflows.checkpointer import open_postgres_checkpointer
 from app.workflows.graph import (
+    WorkflowCheckpointMissingError,
     WorkflowHandler,
     WorkflowStepLimitExceeded,
     build_workflow_graph,
@@ -43,6 +44,14 @@ class WorkflowExecutor(Protocol):
     ) -> WorkflowState | WorkflowStepLimitExceeded: ...
 
 
+class CheckpointRecoveryExecutor(Protocol):
+    """An executor that can continue the saved thread without replacement input."""
+
+    def invoke(
+        self, state: None, *, run_id: str
+    ) -> WorkflowState | WorkflowStepLimitExceeded: ...
+
+
 class PostgresWorkflowExecutor:
     """Open the app-owned LangGraph schema for each durable graph invocation."""
 
@@ -57,10 +66,12 @@ class PostgresWorkflowExecutor:
         self.max_workflow_steps = max_workflow_steps
 
     def invoke(
-        self, state: WorkflowState | Command[object], *, run_id: str
+        self, state: WorkflowState | Command[object] | None, *, run_id: str
     ) -> WorkflowState | WorkflowStepLimitExceeded:
         with open_postgres_checkpointer(self.database_url) as saver:
             saver.setup()
+            if state is None and saver.get_tuple({"configurable": {"thread_id": run_id}}) is None:
+                raise WorkflowCheckpointMissingError
             graph = build_workflow_graph(
                 self.handlers,
                 checkpointer=saver,
@@ -428,18 +439,23 @@ class WorkflowRunner:
                 )
             session.commit()
 
-        invocation: WorkflowState | Command[object]
+        invocation: WorkflowState | Command[object] | None
         if mode == "resume":
             invocation = Command(resume=customer_reply)
         elif mode == "approval" and approval_resume is not None:
             invocation = Command(resume=dict(approval_resume))
         elif mode == "recover":
-            invocation = Command()
+            invocation = None
         else:
             invocation = state
 
         try:
-            result = self.executor.invoke(invocation, run_id=str(run_id))
+            if invocation is None:
+                result = cast(CheckpointRecoveryExecutor, self.executor).invoke(
+                    None, run_id=str(run_id)
+                )
+            else:
+                result = self.executor.invoke(invocation, run_id=str(run_id))
             if isinstance(result, WorkflowStepLimitExceeded):
                 state_result = result.workflow_state
                 failure_reason = result.stop_reason
@@ -447,6 +463,8 @@ class WorkflowRunner:
                 state_result = result
                 failure_reason = None
             self._save_result(run_id, state_result, failure_reason)
+        except WorkflowCheckpointMissingError:
+            self._fail_missing_checkpoint(run_id)
         except Exception as error:
             candidate = getattr(error, "reason_code", "WORKFLOW_EXECUTION_FAILED")
             reason = (
@@ -459,6 +477,32 @@ class WorkflowRunner:
             )
             logger.warning("Workflow run failed safely; reason_code=%s", reason)
             self._save_result(run_id, state, str(reason))
+
+    def _fail_missing_checkpoint(self, run_id: UUID) -> None:
+        """Record a terminal run failure and audit event atomically, without ticket changes."""
+        now = run_service.checked_clock(self.clock)
+        with self.session_factory.begin() as session:
+            context = audit_service.lock_run_context(session, run_id)
+            if context is None or RunStatus(context.run.status) is not RunStatus.RUNNING:
+                return
+            run_service.transition_run(
+                session,
+                context.run,
+                RunStatus.FAILED,
+                now,
+                metrics={"failure_reason": WorkflowCheckpointMissingError.reason_code},
+                completed=True,
+            )
+            audit_service.add_event(
+                session,
+                run_id=run_id,
+                event_type="workflow_checkpoint_missing",
+                actor="system",
+                payload={},
+                created_at=now,
+                ticket_id=context.ticket.id if context.ticket is not None else None,
+                lock_context=False,
+            )
 
     def _save_result(
         self,

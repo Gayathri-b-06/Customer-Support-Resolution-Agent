@@ -71,6 +71,12 @@ class WorkflowContextMutationError(RuntimeError):
     reason_code = "WORKFLOW_CONTEXT_MUTATION"
 
 
+class WorkflowCheckpointMissingError(RuntimeError):
+    """Recovery was requested for a thread with no durable checkpoint."""
+
+    reason_code = "WORKFLOW_CHECKPOINT_MISSING"
+
+
 def build_workflow_graph(
     handlers: Mapping[str, WorkflowHandler],
     *,
@@ -149,7 +155,7 @@ def build_workflow_graph(
 
 def invoke_workflow(
     graph: WorkflowGraph,
-    initial_state: WorkflowState | Command[object],
+    initial_state: WorkflowState | Command[object] | None,
     *,
     run_id: str,
 ) -> WorkflowState | WorkflowStepLimitExceeded:

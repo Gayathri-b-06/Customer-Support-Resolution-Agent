@@ -75,6 +75,7 @@ from app.tools.registry import build_agent_tools
 from app.tools.results import OrderData, OrderItemData
 from app.workflows.checkpointer import open_postgres_checkpointer
 from app.workflows.graph import (
+    WorkflowCheckpointMissingError,
     WorkflowHandler,
     WorkflowStepLimitExceeded,
     build_workflow_graph,
@@ -175,7 +176,7 @@ class ProductionWorkflowExecutor:
         self.token_pacer = token_pacer
 
     def invoke(
-        self, state: WorkflowState | Command[object], *, run_id: str
+        self, state: WorkflowState | Command[object] | None, *, run_id: str
     ) -> WorkflowState | WorkflowStepLimitExceeded:
         budget = PerRunBudget(self.settings.max_model_calls_per_run)
         stack = ExitStack()
@@ -190,8 +191,10 @@ class ProductionWorkflowExecutor:
             stack.callback(payment.close)
             with open_postgres_checkpointer(self.database_url) as saver:
                 saver.setup()
-                if isinstance(state, Command):
+                if state is None or isinstance(state, Command):
                     checkpoint = saver.get_tuple({"configurable": {"thread_id": run_id}})
+                    if state is None and checkpoint is None:
+                        raise WorkflowCheckpointMissingError
                     if checkpoint is not None:
                         values = checkpoint.checkpoint.get("channel_values", {})
                         saved_count = values.get("model_call_count", 0)

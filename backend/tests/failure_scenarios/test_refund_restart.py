@@ -8,7 +8,7 @@ from collections.abc import Callable, Generator
 from datetime import datetime
 from pathlib import Path
 from typing import NoReturn, cast
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -313,6 +313,157 @@ def test_crash_after_reservation_before_provider_call_reuses_saved_operation(
     ticket_status, message = _ticket_message(restart_database.engine, ticket_id)
     assert ticket_status == TicketStatus.RESOLVED.value
     assert message == "Your refund of ₹2,499 was confirmed by the payment service."
+
+
+def test_api06_workflow_recovery_replays_reserved_refund_once(
+    restart_database: MigrationControl,
+    monkeypatch: pytest.MonkeyPatch,
+    ingest_synthetic_policy_citations: Callable[[Engine, str], None],
+) -> None:
+    """Exercise EV-API-06 through the real graph and guarded eval scenario."""
+    from langgraph.types import Command
+
+    from app.domain.clock import FixedClock
+    from app.workflows.checkpointer import open_postgres_checkpointer
+    from app.workflows.graph import NODE_NAMES, WorkflowHandler, build_workflow_graph
+    from app.workflows.production import ProductionWorkflowExecutor as EvalProductionExecutor
+    from app.workflows.state import WorkflowState
+    from evals import run_evals
+    from evals.stub_profiles import load_case_profiles
+
+    original_crash_recovery = run_evals._crash_after_reservation_then_recover
+    checkpoint_next: list[tuple[str, ...]] = []
+    checkpoint_model_calls: list[tuple[object, object]] = []
+
+    def capture_crash_checkpoint(
+        *,
+        engine: Engine,
+        approval_id: UUID,
+        runner: WorkflowRunner,
+        recovery_runner: WorkflowRunner,
+        clock: FixedClock,
+        mock_state: run_evals.PaymentMockState,
+    ) -> bool:
+        original_invoke = cast(EvalProductionExecutor, runner.executor).invoke
+
+        def capture_execute_crash(
+            state: WorkflowState | Command[object], *, run_id: str
+        ) -> object:
+            try:
+                return original_invoke(state, run_id=run_id)
+            except run_evals.InjectedEvalCrash:
+                handlers: dict[str, WorkflowHandler] = {
+                    node_name: (lambda _state: {}) for node_name in NODE_NAMES
+                }
+                with open_postgres_checkpointer(
+                    restart_database.database_url
+                ) as saver:
+                    checkpoint = saver.get_tuple(
+                        {"configurable": {"thread_id": run_id}}
+                    )
+                    assert checkpoint is not None
+                    graph = build_workflow_graph(
+                        handlers,
+                        checkpointer=saver,
+                        max_workflow_steps=32,
+                    )
+                    snapshot = graph.compiled.get_state(
+                        {"configurable": {"thread_id": run_id}}
+                    )
+                    checkpoint_next.append(snapshot.next)
+                    checkpoint_model_calls.append(
+                        (
+                            snapshot.values.get("model_call_count"),
+                            snapshot.values.get("run_id"),
+                        )
+                    )
+                raise
+
+        monkeypatch.setattr(runner.executor, "invoke", capture_execute_crash)
+
+        recovery_executor = cast(EvalProductionExecutor, recovery_runner.executor)
+        original_recovery_invoke = recovery_executor.invoke
+
+        def capture_recovery_resume(
+            state: WorkflowState | Command[object] | None, *, run_id: str
+        ) -> object:
+            if state is not None:
+                raise AssertionError("crash recovery must resume the saved thread with None")
+            result = original_recovery_invoke(state, run_id=run_id)
+            with open_postgres_checkpointer(
+                restart_database.database_url
+            ) as saver:
+                graph = build_workflow_graph(
+                    {node_name: (lambda _state: {}) for node_name in NODE_NAMES},
+                    checkpointer=saver,
+                    max_workflow_steps=32,
+                )
+                snapshot = graph.compiled.get_state(
+                    {"configurable": {"thread_id": run_id}}
+                )
+                checkpoint_model_calls.append(
+                    (
+                        snapshot.values.get("model_call_count"),
+                        snapshot.values.get("run_id"),
+                    )
+                )
+            return result
+
+        monkeypatch.setattr(recovery_executor, "invoke", capture_recovery_resume)
+        return original_crash_recovery(
+            engine=engine,
+            approval_id=approval_id,
+            runner=runner,
+            recovery_runner=recovery_runner,
+            clock=clock,
+            mock_state=mock_state,
+        )
+
+    monkeypatch.setattr(
+        run_evals, "_crash_after_reservation_then_recover", capture_crash_checkpoint
+    )
+
+    monkeypatch.setenv("TEST_DATABASE_URL", restart_database.database_url)
+    selected = run_evals.select_cases(
+        load_case_profiles(), selection="case", value="EV-API-06"
+    )
+    assert len(selected) == 1
+    output_path = run_evals.REPORT_DIRECTORY / f"test-api-06-{uuid4().hex}.jsonl"
+
+    try:
+        results = run_evals.run_cases(selected, output_path)
+    finally:
+        output_path.unlink(missing_ok=True)
+        restart_database.reset_and_upgrade()
+        with restart_database.engine.begin() as connection:
+            from scripts.seed_data import seed_data
+
+            seed_data(connection, NOW)
+        ingest_synthetic_policy_citations(
+            restart_database.engine, "synthetic-embedding-model"
+        )
+
+    assert len(results) == 1
+    result = results[0]
+    assert checkpoint_next == [("execute_refund",)]
+    assert len(checkpoint_model_calls) == 2
+    assert isinstance(checkpoint_model_calls[0][0], int)
+    assert checkpoint_model_calls[0][0] > 0
+    assert checkpoint_model_calls[1] == checkpoint_model_calls[0]
+    assert result.observed_ticket_status == "resolved"
+    assert result.observed_run_status == "completed"
+    assert result.observed_refund_state == "succeeded"
+    assert result.observed_refund_count == 1
+    assert result.observed_provider_count == 1
+    diagnostic = (
+        f"assertions={[item.value for item in result.failed_assertions]}; "
+        f"ticket={result.observed_ticket_status}; run={result.observed_run_status}; "
+        f"refund={result.observed_refund_state}; provider_count={result.observed_provider_count}; "
+        f"exception_class={result.failed_workflow_exception_class}; "
+        f"exception_name={result.failed_workflow_variable}; "
+        f"innermost_frame={result.failed_workflow_origin}"
+    )
+    assert result.passed, diagnostic
 
 
 def test_crash_after_provider_response_before_result_save_reconciles_same_key(
