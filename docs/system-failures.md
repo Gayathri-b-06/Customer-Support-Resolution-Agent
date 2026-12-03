@@ -1181,6 +1181,13 @@ Never add passwords, connection strings, tokens, personal data, or other secrets
 - **ER-06:** candidate, unproven by a dedicated failing test; replacement approval resume is at `app/workflows/runner.py:255, 435`, with validation at `app/workflows/nodes/wait_for_approval.py:25`. Proposed task: fail-first reissued-approval resume test.
 - **Labels:** MI-03 is `expectation_conflict` (owner decides). EV-API-09 is a held-out `harness_setup_mismatch`; it remains untouched. No production, case, manifest, or payment-mock changes were made.
 
+### 2026-12-03 — EV-API-06 confirmed checkpoint-resume defect fixed
+
+- **Root cause:** after a crash immediately after refund reservation commits, the checkpoint is at `execute_refund`. Recovery used an empty `Command()` instead of continuing the saved thread. With the pinned LangGraph 1.2.21 behavior, that resume path raises `UnboundLocalError` because `resume_is_map` is read before assignment.
+- **Fix:** `WorkflowRunner` now resumes recovery with `None` and the same thread ID; production restores the saved per-run model-call budget from the checkpoint. A RUNNING run without a checkpoint transitions to FAILED with a safe reason and a redacted `workflow_checkpoint_missing` audit event; the ticket is unchanged.
+- **Evidence:** guarded regression `test_api06_workflow_recovery_replays_reserved_refund_once` asserts checkpoint `next == execute_refund`, saved model-call count and run ID survive resume, and exactly one operation/key/provider record completes. `test_running_run_without_checkpoint_fails_with_audit_event` covers the explicit missing-checkpoint path. Commit: `a7170c6`.
+- **Verification:** `test_refund_restart.py` 11 passed; `test_workflow_runner.py` 14 passed; `test_workflow_checkpointer.py` 2 passed; `test_workflow_graph.py` 7 passed; Ruff, strict mypy (195 files), and all 4 import-linter contracts passed. No eval case, manifest, payment mock, dependency, or spec changed.
+
 ### 2026-11-26 — P4-3 initial metrics test validation
 
 - What went wrong: the first report tests could not parse a saved result row, then Ruff flagged new formatting issues.
