@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import type { ReviewerQueueItem, ReviewerQueueResponse } from "../../api/generated";
 import { useReviewerQueue } from "../../api/hooks";
@@ -10,6 +10,7 @@ import { MoneyText } from "../../components/MoneyText";
 import { Pagination } from "../../components/Pagination";
 import { Skeleton } from "../../components/Skeleton";
 import { StatusChip } from "../../components/StatusChip";
+import { TICKET_STATUS_LABELS } from "../../components/ticketStatusLabels";
 import { Tabs, type TabItem } from "../../components/Tabs";
 import "./reviewerScreens.css";
 
@@ -100,6 +101,8 @@ export function ReviewerQueuePage() {
   const queryByTab = { pending, in_progress: inProgress, completed, rejected } satisfies Record<QueueTab, ReturnType<typeof useReviewerQueue>>;
   const selectedQuery = queryByTab[selectedTab];
   const queries = Object.values(queryByTab);
+  const previousStatuses = useRef(new Map<string, ReviewerQueueItem["ticket_status"]>());
+  const [statusAnnouncement, setStatusAnnouncement] = useState("");
 
   const selectTab = (value: string) => {
     if (!isQueueTab(value)) return;
@@ -110,6 +113,24 @@ export function ReviewerQueuePage() {
     }, { replace: true });
   };
   const retry = () => { for (const query of queries) void query.refetch(); };
+  const responses = queries.map((query) => query.data).filter((data): data is ReviewerQueueResponse => data !== undefined);
+
+  useEffect(() => {
+    const currentStatuses = new Map(previousStatuses.current);
+    const changes: string[] = [];
+    for (const response of [pending.data, inProgress.data, completed.data, rejected.data]) {
+      if (response === undefined) continue;
+      for (const item of response.items) {
+        const previousStatus = previousStatuses.current.get(item.ticket_id);
+        if (previousStatus !== undefined && previousStatus !== item.ticket_status) {
+          changes.push(`${item.ticket_id} status changed to ${TICKET_STATUS_LABELS[item.ticket_status]}.`);
+        }
+        currentStatuses.set(item.ticket_id, item.ticket_status);
+      }
+    }
+    previousStatuses.current = currentStatuses;
+    if (changes.length > 0) setStatusAnnouncement(changes.join(" "));
+  }, [pending.data, inProgress.data, completed.data, rejected.data]);
 
   if (queries.some((query) => query.isPending)) {
     return <section className="reviewer-queue" aria-labelledby="reviewer-queue-title">
@@ -118,7 +139,6 @@ export function ReviewerQueuePage() {
     </section>;
   }
   if (queries.some((query) => query.error)) return <ErrorPanel onRetry={retry} />;
-  const responses = queries.map((query) => query.data).filter((data): data is ReviewerQueueResponse => data !== undefined);
   if (responses.length !== TAB_IDS.length || selectedQuery.data === undefined) return <ErrorPanel onRetry={retry} />;
 
   const countByTab = {
@@ -136,6 +156,7 @@ export function ReviewerQueuePage() {
   }));
 
   return <section className="reviewer-queue" aria-labelledby="reviewer-queue-title">
+    <p className="visually-hidden" role="status" aria-live="polite" aria-atomic="true" aria-label="Queue status changes">{statusAnnouncement}</p>
     <header className="reviewer-queue-header">
       <div>
         <h1 id="reviewer-queue-title">Review queue</h1>

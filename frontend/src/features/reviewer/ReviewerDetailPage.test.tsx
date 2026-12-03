@@ -212,6 +212,13 @@ describe("reviewer detail screen", () => {
   it("fades the refetched decision banner in once while its text is immediately present", async () => {
     const app = renderReviewerApp();
     await screen.findByRole("heading", { name: "Review TKT-102" });
+    const announcements: string[] = [];
+    const observer = new MutationObserver(() => {
+      const banner = document.querySelector<HTMLElement>(".reviewer-decision-banner[aria-live='polite']");
+      const text = banner?.textContent?.replace(/\s+/gu, " ").trim();
+      if (text && announcements.at(-1) !== text) announcements.push(text);
+    });
+    observer.observe(document.body, { characterData: true, childList: true, subtree: true });
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     fireEvent.click(await screen.findByRole("button", { name: "Confirm approval" }));
     const heading = await screen.findByRole("heading", { name: "Approved" });
@@ -219,8 +226,16 @@ describe("reviewer detail screen", () => {
     expect(banner).toHaveTextContent("Reena Iyer");
     expect(banner).toHaveTextContent("Oct 20, 2026, 4:30 PM");
     expect(banner).toHaveClass("reviewer-decision-banner");
-    await app.queryClient.refetchQueries({ queryKey: ["approval-detail", "approval-1"] });
+    expect(banner).toHaveAttribute("aria-live", "polite");
+    await act(async () => { await Promise.resolve(); });
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await app.queryClient.refetchQueries({ queryKey: ["approval-detail", "approval-1"] });
+    }
+    await act(async () => { await Promise.resolve(); });
+    observer.disconnect();
     expect(screen.getByRole("heading", { name: "Approved" }).closest(".reviewer-decision-banner")).toBe(banner);
+    expect(announcements).toHaveLength(1);
+    expect(announcements[0]).toContain("ApprovedReena Iyer");
 
     const css = readFileSync(resolve(process.cwd(), "src/features/reviewer/reviewerScreens.css"), "utf8");
     expect(css).toContain(".reviewer-decision-banner { animation: reviewer-decision-enter var(--motion-slow) var(--ease-in-out) both; }");

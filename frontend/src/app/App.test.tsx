@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
@@ -65,6 +67,31 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("authenticated app shell and route guards", () => {
+  it("uses the documented visible focus ring on interactive controls", () => {
+    const css = readFileSync(resolve(process.cwd(), "src/styles/base.css"), "utf8");
+    expect(css).toMatch(/:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--color-primary-600\);[^}]*outline-offset:\s*2px;/u);
+  });
+
+  it.each([["customer", customer, "/"], ["reviewer", reviewer, "/reviewer"]] as const)(
+    "gives every %s shell button an accessible name",
+    (_role, user, path) => {
+      const { container } = renderAt(path, user);
+      const unnamedButtons = [...container.querySelectorAll("button")].filter((button) => {
+        const labelledBy = button.getAttribute("aria-labelledby")
+          ?.split(/\s+/u)
+          .map((id) => container.querySelector(`#${CSS.escape(id)}`)?.textContent ?? "")
+          .join(" ");
+        return !(
+          button.getAttribute("aria-label")?.trim()
+          || labelledBy?.trim()
+          || button.textContent?.trim()
+          || button.getAttribute("title")?.trim()
+        );
+      });
+      expect(unnamedButtons).toEqual([]);
+    },
+  );
+
   it("shows the accessible customer shell landmarks and skips to main", () => {
     renderAt("/");
     expect(screen.getByRole("link", { name: "Skip to main content" })).toHaveAttribute("href", "#main-content");

@@ -28,6 +28,7 @@ export function CreateComplaintPage() {
   const [orderId, setOrderId] = useState("");
   const [message, setMessage] = useState("");
   const [validationError, setValidationError] = useState("");
+  const [validationErrorField, setValidationErrorField] = useState<"order" | "message">("message");
   const showSkeleton = useDelayedSkeleton(orders.isPending);
   useEffect(() => { headingRef.current?.focus(); }, []);
 
@@ -40,9 +41,9 @@ export function CreateComplaintPage() {
     event.preventDefault();
     if (createTicket.isPending || submitLock.current) return;
     const trimmed = message.trim();
-    if (!orderId) { setValidationError("Choose an order."); return; }
-    if (!trimmed) { setValidationError("Enter a message before continuing."); return; }
-    if (trimmed.length > MAX_MESSAGE_LENGTH) { setValidationError("Keep your message to 4,000 characters or fewer."); return; }
+    if (!orderId) { setValidationErrorField("order"); setValidationError("Choose an order."); return; }
+    if (!trimmed) { setValidationErrorField("message"); setValidationError("Enter a message before continuing."); return; }
+    if (trimmed.length > MAX_MESSAGE_LENGTH) { setValidationErrorField("message"); setValidationError("Keep your message to 4,000 characters or fewer."); return; }
     setValidationError("");
     submitLock.current = true;
     try {
@@ -50,6 +51,7 @@ export function CreateComplaintPage() {
       toast.showToast("Complaint created.");
       navigate(`/complaints/${encodeURIComponent(created.display_id)}`);
     } catch (error) {
+      setValidationErrorField("message");
       setValidationError(friendlyError(error, "Your complaint could not be created. Try again."));
     } finally {
       submitLock.current = false;
@@ -73,17 +75,17 @@ export function CreateComplaintPage() {
         </fieldset>
         <div className="customer-field">
           <label htmlFor="complaint-order">Order</label>
-          <select id="complaint-order" value={orderId} onChange={(event) => setOrderId(event.currentTarget.value)} required>
+          <select id="complaint-order" value={orderId} onChange={(event) => setOrderId(event.currentTarget.value)} aria-describedby={validationError && validationErrorField === "order" ? "complaint-form-error" : undefined} required>
             <option value="">Choose an order</option>
             {orders.data.items.map((order) => <option key={order.display_id} value={order.display_id}>{order.display_id} · {order.items.map((item) => item.product_name).join(", ")}</option>)}
           </select>
         </div>
         <div className="customer-field">
           <label htmlFor="complaint-message">Message</label>
-          <textarea id="complaint-message" value={message} maxLength={MAX_MESSAGE_LENGTH} onChange={(event) => setMessage(event.currentTarget.value)} aria-describedby="complaint-message-count" required />
+          <textarea id="complaint-message" value={message} maxLength={MAX_MESSAGE_LENGTH} onChange={(event) => setMessage(event.currentTarget.value)} aria-describedby={validationError && validationErrorField === "message" ? "complaint-message-count complaint-form-error" : "complaint-message-count"} required />
           <p id="complaint-message-count" className="customer-field-hint">{message.length} / {MAX_MESSAGE_LENGTH} characters. The server checks the final message.</p>
         </div>
-        {(validationError || serverError) && <p className="customer-form-error" role="alert">{validationError || serverError}</p>}
+        {(validationError || serverError) && <p id="complaint-form-error" className="customer-form-error" role="alert">{validationError || serverError}</p>}
         <Button type="submit" disabled={createTicket.isPending}>{createTicket.isPending ? "Sending…" : "Send complaint"}</Button>
         <p className="visually-hidden" role="status" aria-live="polite">{createTicket.isSuccess ? "Complaint created." : ""}</p>
       </form>

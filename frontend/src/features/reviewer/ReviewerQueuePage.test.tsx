@@ -1,11 +1,13 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReviewerQueueItem, ReviewerQueueResponse } from "../../api/generated";
 import { useReviewerQueue } from "../../api/hooks";
 import { ReviewerQueuePage } from "./ReviewerQueuePage";
 
 vi.mock("../../api/hooks", () => ({ useReviewerQueue: vi.fn() }));
+
+afterEach(() => vi.useRealTimers());
 
 const row = (overrides: Partial<ReviewerQueueItem> = {}): ReviewerQueueItem => ({
   amount_minor: 12500000,
@@ -61,6 +63,26 @@ describe("reviewer queue screen", () => {
     expect(calls).toContainEqual(["rejected", { limit: 1, offset: 0 }]);
   });
 
+  it("keeps the reviewer queue to one skeleton loop while loading and none after load", () => {
+    vi.useFakeTimers();
+    vi.mocked(useReviewerQueue).mockImplementation(() => ({
+      data: undefined,
+      error: null,
+      isPending: true,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useReviewerQueue>));
+    const loading = renderQueue();
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(loading.container.querySelectorAll(".content-skeleton")).toHaveLength(1);
+    expect(loading.container.querySelectorAll(".customer-skeleton")).toHaveLength(0);
+    loading.unmount();
+
+    vi.useRealTimers();
+    setQueueResults();
+    const loaded = renderQueue();
+    expect(loaded.container.querySelectorAll(".content-skeleton, .customer-skeleton")).toHaveLength(0);
+  });
+
   it("shows the server totals unchanged and renders the selected queue row", () => {
     renderQueue();
     expect(screen.getByRole("tab", { name: "Pending, 41" })).toBeInTheDocument();
@@ -71,6 +93,40 @@ describe("reviewer queue screen", () => {
     expect(screen.getByText("INR")).toBeInTheDocument();
     expect(screen.getByText("₹1,25,000")).toBeInTheDocument();
     expect(screen.getByText("Expired")).toBeInTheDocument();
+  });
+
+  it("announces one queue status change across repeated refetch renders", async () => {
+    let pendingStatus: ReviewerQueueItem["ticket_status"] = "awaiting_review";
+    vi.mocked(useReviewerQueue).mockImplementation((tab) => ({
+      data: tab === "pending"
+        ? { ...responses.pending, items: [row({ ticket_status: pendingStatus })] }
+        : responses[tab],
+      error: null,
+      isPending: false,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useReviewerQueue>));
+    const view = renderQueue();
+    const liveRegion = screen.getByRole("status", { name: "Queue status changes" });
+    expect(liveRegion).toBeEmptyDOMElement();
+    const announcements: string[] = [];
+    const observer = new MutationObserver(() => {
+      const text = liveRegion.textContent?.trim() ?? "";
+      if (text && announcements.at(-1) !== text) announcements.push(text);
+    });
+    observer.observe(liveRegion, { characterData: true, childList: true, subtree: true });
+
+    pendingStatus = "processing";
+    view.rerender(<MemoryRouter initialEntries={["/reviewer?tab=pending"]}><ReviewerQueuePage /></MemoryRouter>);
+    await waitFor(() => expect(liveRegion).toHaveTextContent("TKT-100 status changed to Processing."));
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      view.rerender(<MemoryRouter initialEntries={["/reviewer?tab=pending"]}><ReviewerQueuePage /></MemoryRouter>);
+    }
+    await act(async () => { await Promise.resolve(); });
+    observer.disconnect();
+
+    expect(liveRegion).toHaveTextContent("TKT-100 status changed to Processing.");
+    expect(announcements).toEqual(["TKT-100 status changed to Processing."]);
+    expect(screen.getByRole("status", { name: "Queue status changes" })).toBe(liveRegion);
   });
 
   it("switches tabs and promotes the selected tab to a paginated query", () => {

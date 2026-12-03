@@ -196,6 +196,24 @@ beforeEach(() => {
 });
 
 describe("customer screens", () => {
+  it("keeps the dashboard to one loading loop group and none after load", () => {
+    vi.useFakeTimers();
+    const pending = queryState(undefined, { data: undefined, isPending: true });
+    vi.mocked(useMe).mockReturnValue(pending as unknown as ReturnType<typeof useMe>);
+    vi.mocked(useOrders).mockReturnValue(pending as unknown as ReturnType<typeof useOrders>);
+    vi.mocked(useTickets).mockReturnValue(pending as unknown as ReturnType<typeof useTickets>);
+    const loading = renderPage("/", <DashboardPage />);
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(loading.container.querySelectorAll(".customer-skeleton")).toHaveLength(1);
+    expect(loading.container.querySelectorAll(".content-skeleton")).toHaveLength(0);
+    loading.unmount();
+
+    vi.useRealTimers();
+    setSuccessDefaults();
+    const loaded = renderPage("/", <DashboardPage />);
+    expect(loaded.container.querySelectorAll(".customer-skeleton, .content-skeleton")).toHaveLength(0);
+  });
+
   it("shows dashboard counts from server totals, not the visible item count", () => {
     vi.mocked(useOrders).mockReturnValue(queryState({ ...orderList, total: 42 }) as unknown as ReturnType<typeof useOrders>);
     vi.mocked(useTickets).mockImplementation((query = {}) => {
@@ -366,11 +384,24 @@ describe("customer screens", () => {
     </Routes></MemoryRouter></ToastProvider>);
     fireEvent.change(screen.getByLabelText("Order"), { target: { value: "ORD102" } });
     fireEvent.submit(screen.getByRole("button", { name: "Send complaint" }).closest("form")!);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Enter a message");
+    const complaintError = await screen.findByRole("alert");
+    expect(complaintError).toHaveTextContent("Enter a message");
+    expect(complaintError).toHaveAttribute("id", "complaint-form-error");
+    expect(screen.getByLabelText("Message").getAttribute("aria-describedby")?.split(" "))
+      .toContain(complaintError.id);
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Please check my order." } });
     fireEvent.submit(screen.getByRole("button", { name: "Send complaint" }).closest("form")!);
     await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ category: "order_status", order_id: "ORD102", message: "Please check my order." }));
     expect(await screen.findByRole("heading", { name: "Ticket TKT-200" })).toBeInTheDocument();
+  });
+
+  it("links an order-selection error to the order field", async () => {
+    renderPage("/complaints/new", <CreateComplaintPage />);
+    fireEvent.submit(screen.getByRole("button", { name: "Send complaint" }).closest("form")!);
+    const orderError = await screen.findByRole("alert");
+    expect(orderError).toHaveAttribute("id");
+    expect(screen.getByLabelText("Order").getAttribute("aria-describedby")?.split(" "))
+      .toContain(orderError.id);
   });
 
   it("prevents a second complaint submit while the first is pending", async () => {
@@ -398,6 +429,20 @@ describe("customer screens", () => {
     fireEvent.change(screen.getByLabelText("Your message"), { target: { value: "A follow-up question" } });
     fireEvent.submit(screen.getByRole("button", { name: "Send message" }).closest("form")!);
     await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ body: "A follow-up question" }));
+  });
+
+  it("links a chat send error to the message field", async () => {
+    vi.mocked(useCreateMessage).mockReturnValue({
+      isPending: false,
+      error: null,
+      mutateAsync: vi.fn().mockRejectedValue(new Error("synthetic transport error")),
+    } as unknown as ReturnType<typeof useCreateMessage>);
+    renderPage("/complaints/TKT-102?view=chat", <TicketDetailPage />);
+    fireEvent.change(screen.getByLabelText("Your message"), { target: { value: "Please check this." } });
+    fireEvent.submit(screen.getByRole("button", { name: "Send message" }).closest("form")!);
+    const chatError = await screen.findByRole("alert");
+    expect(screen.getByLabelText("Your message").getAttribute("aria-describedby")?.split(" "))
+      .toContain(chatError.id);
   });
 
   it("escapes a malicious message string and treats it as plain text", () => {
@@ -477,10 +522,36 @@ describe("customer screens", () => {
     fireEvent.submit(screen.getByRole("button", { name: "Upload photo" }).closest("form")!);
     const thumbnail = await screen.findByTestId("uploaded-photo-thumbnail");
     expect(thumbnail).toHaveAttribute("src", "blob:uploaded-photo");
+    expect(thumbnail).toHaveAttribute("alt", "photo.png for ticket TKT-102");
     expect(thumbnail).toHaveClass("evidence-thumbnail--arriving");
     expect(createUrl).toHaveBeenCalledOnce();
     view.unmount();
     expect(revokeUrl).toHaveBeenCalledWith("blob:uploaded-photo");
+  });
+
+  it.each(["Enter", " "]) ("keeps photo upload keyboard-accessible with %s", async (key) => {
+    const mutateAsync = vi.fn().mockResolvedValue(evidence);
+    vi.mocked(useUploadEvidence).mockReturnValue({ isPending: false, error: null, mutateAsync } as unknown as ReturnType<typeof useUploadEvidence>);
+    renderPage("/complaints/TKT-102", <TicketDetailPage />);
+    fireEvent.click(screen.getByRole("tab", { name: "Evidence, 1" }));
+    const input = screen.getByLabelText("Photo", { exact: true }) as HTMLInputElement;
+    expect(input).toHaveAttribute("type", "file");
+    expect(input.tabIndex).toBeGreaterThanOrEqual(0);
+    input.focus();
+    expect(input).toHaveFocus();
+    fireEvent.keyDown(input, { key });
+    fireEvent.keyUp(input, { key });
+    expect(input).toHaveFocus();
+
+    fireEvent.change(input, { target: { files: [new File(["photo"], "keyboard.png", { type: "image/png" })] } });
+    const submit = screen.getByRole("button", { name: "Upload photo" });
+    submit.focus();
+    expect(submit).toHaveFocus();
+    fireEvent.keyDown(submit, { key });
+    fireEvent.keyUp(submit, { key });
+    // JSDOM does not synthesize the browser's native keyboard click or open the OS file picker.
+    fireEvent.click(submit);
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledOnce());
   });
 
   it("lists saved photos after refresh and revokes safe previews on unmount", async () => {

@@ -62,7 +62,7 @@ export function TicketDetailPage() {
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadPending, setUploadPending] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [uploadedThumbnail, setUploadedThumbnail] = useState<{ evidenceId: string; url: string } | null>(null);
+  const [uploadedThumbnail, setUploadedThumbnail] = useState<{ evidenceId: string; fileName: string; url: string } | null>(null);
 
   useEffect(() => { if (ticket.data) headingRef.current?.focus(); }, [ticket.data]);
   useEffect(() => {
@@ -142,7 +142,7 @@ export function TicketDetailPage() {
     setUploadProgress(0);
     try {
       const savedEvidence = await uploadEvidence.mutateAsync({ file, kind: "photo", onProgress: setUploadProgress });
-      setUploadedThumbnail({ evidenceId: savedEvidence.id, url: URL.createObjectURL(file) });
+      setUploadedThumbnail({ evidenceId: savedEvidence.id, fileName: file.name, url: URL.createObjectURL(file) });
       setUploadProgress(100);
       setSelectedFile(null);
       setUploadSizeWarning("");
@@ -183,9 +183,9 @@ export function TicketDetailPage() {
       {hasUploadRequest && photoUploadForm}
       {!readOnlyHistory && <p className="customer-field-hint">There is no agent reply in this phase.</p>}
       {!readOnlyHistory && <form className="customer-form" onSubmit={(event) => { void sendMessage(event); }}>
-        <div className="customer-field"><label htmlFor="ticket-message">Your message</label><textarea ref={messageRef} id="ticket-message" value={draft} maxLength={MAX_MESSAGE_LENGTH} onChange={(event) => setDraft(event.currentTarget.value)} aria-describedby="ticket-message-count" /></div>
+        <div className="customer-field"><label htmlFor="ticket-message">Your message</label><textarea ref={messageRef} id="ticket-message" value={draft} maxLength={MAX_MESSAGE_LENGTH} onChange={(event) => setDraft(event.currentTarget.value)} aria-describedby={messageError ? "ticket-message-count ticket-message-error" : "ticket-message-count"} /></div>
         <p id="ticket-message-count" className="customer-field-hint">{draft.length} / {MAX_MESSAGE_LENGTH} characters</p>
-        {messageError && <p role="alert" className="customer-form-error">{messageError}</p>}
+        {messageError && <p id="ticket-message-error" role="alert" className="customer-form-error">{messageError}</p>}
         <Button type="submit" disabled={createMessage.isPending}>{createMessage.isPending ? "Sending…" : "Send message"}</Button>
         <p role="status" aria-live="polite" className="visually-hidden">{sentAnnouncement}</p>
       </form>}
