@@ -3,7 +3,7 @@
 Owner: Gayathri Bura
 Purpose of this file: the task list. The owner adds and prioritizes tasks. The AI tool reads this file at the start of every session and updates it as it works. Rules for the AI are in rules.md; progress context is in memory.md.
 
-Last updated: 2026-11-29
+Last updated: 2026-12-03
 
 ---
 
@@ -215,7 +215,7 @@ Done when: a fresh clone runs by the documented setup and reproduces the eval nu
 | P5-6c | Stat-card count-up                                                  | TODO   | P5-6       | Blocked until an animated value component supports final-value-only aria output. |
 | P5-6d | Success checkmark draw                                              | TODO   | P5-6       | Blocked because the API exposes no refund state; proposal is resolved refund tickets only, pending owner approval. |
 | P5-6e | Agent working indicator                                             | TODO   | P5-6       | Blocked until a real agent status line exists. |
-| P5-7  | Accessibility pass                                                | TODO   | P5-5       | Checks in design.md section 10 pass              |
+| P5-7  | Accessibility pass                                                | REVIEW | P5-5    | Added field-linked complaint/chat errors, filename alt text, queue announcements, focus-ring alignment, and accessibility coverage. Frontend tests: 285 passed; lint, typecheck, and build passed. |
 | P5-8  | README and architecture diagram                                   | TODO   | P4-3       | Honest scope, setup, results, limitations        |
 | P5-9  | Demo recordings A, B and C                                        | TODO   | P5-5       | Three recordings available                       |
 | P5-10 | Final checklist against prd.md section 20                         | TODO   | all        | Every box checked with evidence                  |
@@ -301,6 +301,7 @@ Done when: a fresh clone runs by the documented setup and reproduces the eval nu
 | 2026-11-29 | P5-4a | Added optional nullable `run_id` to customer ticket detail using the latest owned run (`started_at DESC`, `id DESC`); missing/foreign ticket responses remain the same 404. OpenAPI snapshot and generated frontend type updated. Schema test: 1 passed; ticket integration: 21 passed; snapshot test: 21 passed; Ruff, strict mypy (195 files), and all 4 import contracts passed. P5-4a is REVIEW, not DONE. |
 | 2026-12-02 | P5-5b-0 | Added optional nullable `decided_by_name` and `decided_at` to reviewer approval detail, sourced from the saved reviewer and approval decision. Pending approvals return nulls. Customer ticket, message, and run-event responses remain free of these fields. OpenAPI snapshot changed only for the two fields; frontend types were not regenerated. Reviewer queue integration: 13 passed; OpenAPI snapshot tests: 21 passed; Ruff and strict mypy passed. P5-5b-0 is REVIEW; P5-5 overall remains unfinished. |
 | 2026-12-02 | P5-5 follow-up | Added generated-type-checked `HANDLED_NOTE_KIND`; reject reason behavior tests cover 4,000 accepted, 4,001 blocked, whitespace rejected, and one request under double submit. Frontend tests 231 passed; lint and typecheck passed. P5-5 remains REVIEW, not DONE. |
+| 2026-12-03 | P5-7 | Added field-linked complaint/chat errors, uploaded-thumbnail filename alt text, one queue status announcement per changed ticket across repeated refetches, and the design's 2px focus-ring offset. Contrast tests cover intended token pairs at 4.5:1 for normal text/chips and 3:1 for large text; muted-on-active-navigation is prohibited at 4.17:1. Added keyboard-upload, dashboard/queue loop-group, tab, dialog, table, button-name, status-chip, and reduced-motion checks. Frontend tests: 285 passed across 13 files; lint, typecheck, and build passed. Native file picker remains a manual browser check. P5-7 is REVIEW, not DONE. |
 
 | 2026-11-29 | P5-4 Step A | Login uses one generic message for every 401; dashboard totals remain server totals and Open complaints uses a neutral icon; complaint creation uses only the signed-in user's orders and ignores duplicate submits; conversation history loads saved messages and is read-only. Frontend suite: 141 passed across 8 files; lint, typecheck and production build passed. P5-4 is REVIEW for Step A only; steps B and C have not started. |
 | 2026-11-29 | P5-4 Step B1 | Conversation views render only saved message card_type/card_payload fields; proposal amount goes through MoneyText; unknown cards use a safe fallback. Evidence preview uses the existing safe blob helper and revokes URLs on close/unmount; uploads report XHR byte progress, show JPEG/PNG type checks, warn at 5 MB without blocking, and map server errors to fixed friendly messages. Upload selection clears after success, the request guard blocks double-click uploads, and the evidence dialog/metadata fit the 360px responsive layout. Frontend suite: 161 passed across 8 files with one worker; lint, typecheck and build passed. P5-4 is REVIEW for A+B1 only; B2 and C remain unstarted. |

@@ -3,7 +3,7 @@
 Owner: Gayathri Bura
 Purpose of this file: the project's running memory. It records what is finished, what was decided and why, what is still open, and where we are now, so the AI tool can pick up the project in any session without re-asking. Tasks live in tracker.md; rules live in rules.md.
 
-Last updated: 2026-12-02
+Last updated: 2026-12-03
 
 ---
 
@@ -25,8 +25,8 @@ An AI support system for a fictional online electronics retailer. A customer sta
 | ------------- | ----------------------------------------------------------------------- |
 | Current phase | Phase 5 frontend                                                     |
 | Code written  | P1 foundations; Phase 2 workflow; Phase 3 approval, refunds and recovery; Phase 4 dataset and evaluation; Phase 5 customer/reviewer screens and shared components |
-| Repository    | P5-4 is owner-marked DONE; P5-5 remains REVIEW; P5-6 is now REVIEW; P5-6b through P5-6e remain TODO |
-| Current focus | P5-6 is REVIEW, awaiting owner review; P5-7 accessibility remains TODO |
+| Repository    | P5-4 is owner-marked DONE; P5-5 remains REVIEW; P5-6 and P5-7 are REVIEW; P5-6b through P5-6e remain TODO |
+| Current focus | P5-7 accessibility is REVIEW, awaiting owner review |
 | Blocked on    | None                                                                   |
 
 ## 3. What is finished so far
@@ -688,3 +688,15 @@ Verification: guarded `tests/integration/test_reviewer_queue.py` passed 13 tests
 ## P5-5 follow-up (2026-12-02)
 
 The reviewer frontend uses one HANDLED_NOTE_KIND constant checked against generated ReviewerNoteKind. Reject behavior is request-tested: exactly 4,000 characters sends, 4,001 and whitespace-only send no decision request, and double confirmation sends one request. The first focused test run exposed missing over-limit validation; the UI now rejects it before opening confirmation. Full frontend tests passed 231/231 across 10 files; lint and typecheck passed. P5-5 is REVIEW; owner decides DONE.
+
+## P5-7 accessibility pass (2026-12-03)
+
+Failure-first tests confirmed missing `aria-describedby` links for complaint order/message and chat errors, an empty alt on the just-uploaded thumbnail, and a 3px focus offset instead of the design's 2px. The fixes link each complaint error to its corresponding field, link chat send errors to the message box, use the selected upload filename for thumbnail alt text, and align the global focus ring.
+
+The reviewer queue announces a ticket status change once per observed status transition; repeated unchanged query results do not repeat it. The reviewer decision banner's live region is verified to update once across multiple refetches. Dependency-free contrast checks use the approved `frontend/src/styles/tokens.css`: 4.5:1 for normal text and small status chips, 3:1 for large text. Muted text on active navigation is not used; its measured ratio is 4.17:1. A deliberately bad `#777777` on white pair measured 4.478:1 and failed the 4.5 threshold; the fixture was removed before the passing suite. All intended token pairs pass; no exceptions are listed.
+
+Component tests verify keyboard tabs and dialogs, real table roles, accessible button names in both role shells, every status chip's label/tone/icon, role-alert field associations, keyboard access to photo input/upload, and reduced-motion stylesheet coverage. Dashboard and reviewer queue each show at most one skeleton loop group while loading and none after data loads. JSDOM cannot open the operating system file picker; that remains a manual browser check.
+
+Verification: `vitest run --pool=threads --maxWorkers=1 --no-file-parallelism --reporter=dot` — 285 passed across 13 files; `npm run lint`, `npm run typecheck`, and `npm run build` passed. The first full suite timed out the existing ESLint rule-probe test at 30 seconds (284 passed); the probe passed alone (1/1), and the full sequential run passed. No dependencies or spec files changed. P5-7 is REVIEW, not DONE.
+
+**Pending design doc patch proposal (do not apply without approval):** Replace the opening note that colors are “approximated” and need color-picker confirmation with: “The owner-approved values in `frontend/src/styles/tokens.css` are the approved contrast targets. P0-8 is DONE; do not change these token values without owner approval.”
