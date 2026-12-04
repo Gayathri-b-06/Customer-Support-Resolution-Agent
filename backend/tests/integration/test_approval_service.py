@@ -77,17 +77,22 @@ def approval_database(
     migration_control.downgrade()
 
 
-def _pending_approval(engine: Engine) -> tuple[UUID, UUID, UUID, UUID, UUID]:
+def _pending_approval(
+    engine: Engine,
+    *,
+    order_display_id: str = "ORD102",
+    amount_minor: int = 249900,
+) -> tuple[UUID, UUID, UUID, UUID, UUID]:
     """Create one synthetic eligible ticket/proposal using seeded order facts."""
     run_id = uuid4()
     ticket_id = uuid4()
     with Session(engine) as session, session.begin():
-        owner = session.scalar(select(User).where(User.email == "ananya.customer@example.test"))
-        assert owner is not None
-        customer = session.scalar(select(Customer).where(Customer.user_id == owner.id))
-        assert customer is not None
-        order = session.scalar(select(Order).where(Order.display_id == "ORD102"))
+        order = session.scalar(select(Order).where(Order.display_id == order_display_id))
         assert order is not None
+        customer = session.get(Customer, order.customer_id)
+        assert customer is not None
+        owner = session.get(User, customer.user_id)
+        assert owner is not None
         ticket = Ticket(
             id=ticket_id,
             display_id=f"TKT-P32-{uuid4().hex}",
@@ -146,7 +151,7 @@ def _pending_approval(engine: Engine) -> tuple[UUID, UUID, UUID, UUID, UUID]:
         state.update(
             {
                 "eligibility_outcome": EligibilityOutcome.ELIGIBLE,
-                "computed_amount_paise": 249900,
+                "computed_amount_paise": amount_minor,
                 "policy_references": [
                     {
                         "document": document.document_key,
@@ -705,5 +710,148 @@ def test_approved_run_resumes_same_thread_and_executes_p3_4(
         assert replay.run.status is RunStatus.COMPLETED
         assert len(executor.calls) == calls_before
         assert executor.calls == [str(run_id), str(run_id)]
+    finally:
+        runner.close()
+
+
+def test_reissued_approval_resumes_checkpoint_with_replacement_id(
+    approval_database: MigrationControl,
+) -> None:
+    """Resume the original interrupt using the newly approved replacement id."""
+    from app.workflows.checkpointer import open_postgres_checkpointer
+
+    engine = approval_database.engine
+    old_approval_id, _proposal_id, run_id, _ticket_id, _owner_id = _pending_approval(
+        engine, order_display_id="ORD117", amount_minor=559900
+    )
+    interrupted_node_approval_ids: list[str] = []
+    resumed_approval_ids: list[str] = []
+    handlers: dict[str, WorkflowHandler] = {
+        name: _UnusedWorkflowHandler()
+        for name in (
+            "load_context",
+            "classify",
+            "gather_facts",
+            "retrieve_policy",
+            "run_rules",
+            "ask_customer",
+            "wait_for_customer",
+            "answer_only",
+            "escalate",
+            "draft_proposal",
+            "validate_proposal",
+            "save_proposal",
+            "execute_refund",
+            "finish",
+        )
+    }
+    handlers["run_rules"] = lambda _state: {
+        "eligibility_outcome": EligibilityOutcome.ELIGIBLE,
+        "policy_references": [{"document": "synthetic", "version": "v1", "section": "1"}],
+    }
+    handlers["save_proposal"] = lambda _state: {"approval_id": str(old_approval_id)}
+    def wait_for_approval_with_id(state: WorkflowState) -> dict[str, object]:
+        interrupted_node_approval_ids.append(str(state["approval_id"]))
+        return wait_for_approval(state)
+
+    handlers["wait_for_approval"] = wait_for_approval_with_id
+
+    def execute_refund(state: WorkflowState) -> dict[str, object]:
+        resumed_approval_ids.append(str(state["approval_resume_id"]))
+        return {"run_status": "not_implemented_until_p3_4"}
+
+    handlers["execute_refund"] = execute_refund
+    executor = PostgresWorkflowExecutor(approval_database.database_url, handlers, 25)
+    runner = WorkflowRunner(
+        engine=engine,
+        session_factory=sessionmaker(engine, expire_on_commit=False),
+        executor=executor,
+        clock=CLOCK,
+        max_request_time_seconds=10,
+    )
+    try:
+        with Session(engine) as session, session.begin():
+            run = session.get(WorkflowRun, run_id)
+            assert run is not None
+            run_service.transition_run(session, run, RunStatus.RUNNING, NOW)
+        initial: WorkflowState = {
+            "run_id": str(run_id),
+            "approval_id": str(old_approval_id),
+            "complaint_category": ComplaintCategory.REFUND_REQUEST,
+            "eligibility_outcome": EligibilityOutcome.ELIGIBLE,
+            "policy_references": [{"synthetic": "verified"}],
+            "step_count": 0,
+            "model_call_count": 0,
+        }
+        first = executor.invoke(initial, run_id=str(run_id))
+        assert isinstance(first, dict) and first.get("__interrupt__")
+        runner._save_result(run_id, first, None)
+
+        with open_postgres_checkpointer(approval_database.database_url) as saver:
+            checkpoint = saver.get_tuple({"configurable": {"thread_id": str(run_id)}})
+            assert checkpoint is not None
+            saved_approval_id = checkpoint.checkpoint["channel_values"]["approval_id"]
+        assert saved_approval_id == str(old_approval_id)
+
+        reviewer_id = _reviewer_id(engine)
+        with Session(engine) as session, session.begin():
+            old_approval = session.get(Approval, old_approval_id)
+            assert old_approval is not None
+            old_approval.expires_at = NOW
+        with Session(engine) as session:
+            reissue = decide_approval(
+                session,
+                old_approval_id,
+                reviewer_id,
+                ReviewerDecision.APPROVE,
+                None,
+                CLOCK,
+            )
+        assert reissue.outcome == "expired_reissued"
+        replacement_approval_id = reissue.replacement_approval_id
+        assert replacement_approval_id is not None
+        assert replacement_approval_id != old_approval_id
+
+        for unverified_id in (old_approval_id, uuid4()):
+            with pytest.raises(approval_service.ApprovalRunNotResumableError):
+                with Session(engine) as session:
+                    runner.resume_after_approval(session, approval_id=unverified_id)
+        assert resumed_approval_ids == []
+        with Session(engine) as session:
+            waiting_run = run_service.run_by_id(session, run_id)
+        assert waiting_run is not None
+        assert waiting_run.status == RunStatus.WAITING_FOR_APPROVAL.value
+
+        with Session(engine) as session:
+            replacement_decision = decide_approval(
+                session,
+                replacement_approval_id,
+                reviewer_id,
+                ReviewerDecision.APPROVE,
+                None,
+                CLOCK,
+            )
+        assert replacement_decision.outcome == "approved"
+
+        with Session(engine) as session:
+            result = runner.resume_after_approval(
+                session, approval_id=replacement_approval_id
+            )
+        assert result.run.status is RunStatus.WAITING_FOR_APPROVAL, (
+            f"failure_reason={result.run.metrics.get('failure_reason')}; "
+            f"status={result.run.status.value}"
+        )
+        assert interrupted_node_approval_ids == [
+            str(old_approval_id),
+            str(replacement_approval_id),
+        ]
+        assert resumed_approval_ids == [str(replacement_approval_id)]
+
+        with Session(engine) as session:
+            replay = runner.resume_after_approval(
+                session, approval_id=replacement_approval_id
+            )
+        assert replay.run.status is RunStatus.WAITING_FOR_APPROVAL
+        assert resumed_approval_ids == [str(replacement_approval_id)]
     finally:
         runner.close()

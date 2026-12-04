@@ -443,7 +443,10 @@ class WorkflowRunner:
         if mode == "resume":
             invocation = Command(resume=customer_reply)
         elif mode == "approval" and approval_resume is not None:
-            invocation = Command(resume=dict(approval_resume))
+            invocation = Command(
+                update={"approval_id": approval_resume["approval_id"]},
+                resume=dict(approval_resume),
+            )
         elif mode == "recover":
             invocation = None
         else:
