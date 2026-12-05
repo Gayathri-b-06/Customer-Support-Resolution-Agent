@@ -637,10 +637,8 @@ def main() -> int:
         # The guard runs before engine creation, directory creation, reset, or process startup.
         validate_test_database_url(test_url, development_url)
         engine = create_engine(test_url, pool_pre_ping=True)
-        temporary_base = BACKEND_ROOT / ".pytest-tmp"
-        temporary_base.mkdir(parents=True, exist_ok=True)
         with _RetryingTemporaryDirectory(
-            prefix="csra-phase1-", dir=temporary_base
+            prefix="csra-phase1-"
         ) as temporary:
             temporary_path = Path(temporary)
             _reset_seed_and_ingest(engine, test_url, development_url, database_name)
