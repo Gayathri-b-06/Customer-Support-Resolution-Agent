@@ -25,8 +25,8 @@ An AI support system for a fictional online electronics retailer. A customer sta
 | ------------- | ----------------------------------------------------------------------- |
 | Current phase | Phase 5 frontend                                                     |
 | Code written  | P1 foundations; Phase 2 workflow; Phase 3 approval, refunds and recovery; Phase 4 dataset and evaluation; Phase 5 customer/reviewer screens and shared components |
-| Repository    | P5-4 is owner-marked DONE; P5-5 remains REVIEW; P5-6 and P5-7 are REVIEW; P5-6b through P5-6e remain TODO |
-| Current focus | P5-7 accessibility is REVIEW, awaiting owner review |
+| Repository    | P5-4 is owner-marked DONE; P5-5 remains REVIEW; P5-6, P5-6d and P5-7 are REVIEW; P5-6b, P5-6c and P5-6e remain TODO |
+| Current focus | P5-6d success checkmark draw is REVIEW, awaiting owner review |
 | Blocked on    | None                                                                   |
 
 ## 3. What is finished so far
@@ -722,6 +722,12 @@ Component tests verify keyboard tabs and dialogs, real table roles, accessible b
 Verification: `vitest run --pool=threads --maxWorkers=1 --no-file-parallelism --reporter=dot` — 285 passed across 13 files; `npm run lint`, `npm run typecheck`, and `npm run build` passed. The first full suite timed out the existing ESLint rule-probe test at 30 seconds (284 passed); the probe passed alone (1/1), and the full sequential run passed. No dependencies or spec files changed. P5-7 is REVIEW, not DONE.
 
 **Pending design doc patch proposal (do not apply without approval):** Replace the opening note that colors are “approximated” and need color-picker confirmation with: “The owner-approved values in `frontend/src/styles/tokens.css` are the approved contrast targets. P0-8 is DONE; do not change these token values without owner approval.”
+
+## P5-6d success checkmark draw (2026-12-05)
+
+The refund completion view keeps its existing saved-system-confirmation gate. Its decorative checkmark is rendered with a one-time stroke animation only for `refund_request` and `damaged_item` tickets whose status is `resolved`. Order-status tickets, other statuses, and resolved refunds without the matching saved confirmation do not receive the animated mark. The SVG remains hidden from assistive technology; reduced motion removes the animation and sets the stroke fully drawn immediately. The amount remains outside the animated SVG.
+
+Verification: focused customer/motion tests passed 91/91; full frontend tests passed 294/294 across 13 files. `npm run lint`, `npm run typecheck`, and `npm run build` passed; production bundle check confirmed no gallery code. The first sequential full-suite attempt hit the existing `react/no-danger` probe timeout (293 passed, 1 failed); that probe passed alone, and the ordinary full suite passed on retry. No dependencies or spec files changed. P5-6d is REVIEW; owner decides DONE.
 
 ## P4-6 opt-in full eval verification (2026-12-05)
 

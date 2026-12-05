@@ -39,7 +39,7 @@ Last updated: 2026-12-05
 
 ## Current focus
 
-**P4-6** Make the full-dataset eval opt-in for pytest.
+**P5-6d** Success checkmark draw.
 
 ## Inbox (owner adds new requests here)
 
@@ -218,7 +218,7 @@ Done when: a fresh clone runs by the documented setup and reproduces the eval nu
 | P5-6  | Motion implementation and reduced-motion handling                 | REVIEW | P5-4  | Timeline ring, route fade, upload thumbnail fade, sidebar cross-fade and reviewer decision banner fade; reduced-motion scan has no exceptions; frontend checks pass. |
 | P5-6b | Queue row collapse and new-tab tint                                | TODO   | P5-6       | Blocked until row state is retained across tabs. |
 | P5-6c | Stat-card count-up                                                  | TODO   | P5-6       | Blocked until an animated value component supports final-value-only aria output. |
-| P5-6d | Success checkmark draw                                              | TODO   | P5-6       | Blocked because the API exposes no refund state; proposal is resolved refund tickets only, pending owner approval. |
+| P5-6d | Success checkmark draw                                              | REVIEW | P5-6       | Added a one-time stroke draw only for resolved refund/damaged-item tickets behind the saved system-confirmation gate; order-status and unsupported statuses have no checkmark. Reduced motion shows a fully drawn mark. Frontend: 294 passed across 13 files; lint, typecheck and build passed. |
 | P5-6e | Agent working indicator                                             | TODO   | P5-6       | Blocked until a real agent status line exists. |
 | P5-7  | Accessibility pass                                                |Done| P5-5    | Added field-linked complaint/chat errors, filename alt text, queue announcements, focus-ring alignment, and accessibility coverage. Frontend tests: 285 passed; lint, typecheck, and build passed. |
 | P5-8  | README and architecture diagram                                   | TODO   | P4-3       | Honest scope, setup, results, limitations        |
@@ -316,3 +316,4 @@ Done when: a fresh clone runs by the documented setup and reproduces the eval nu
 
 | 2026-11-29 | P5-4 Step A | Login uses one generic message for every 401; dashboard totals remain server totals and Open complaints uses a neutral icon; complaint creation uses only the signed-in user's orders and ignores duplicate submits; conversation history loads saved messages and is read-only. Frontend suite: 141 passed across 8 files; lint, typecheck and production build passed. P5-4 is REVIEW for Step A only; steps B and C have not started. |
 | 2026-11-29 | P5-4 Step B1 | Conversation views render only saved message card_type/card_payload fields; proposal amount goes through MoneyText; unknown cards use a safe fallback. Evidence preview uses the existing safe blob helper and revokes URLs on close/unmount; uploads report XHR byte progress, show JPEG/PNG type checks, warn at 5 MB without blocking, and map server errors to fixed friendly messages. Upload selection clears after success, the request guard blocks double-click uploads, and the evidence dialog/metadata fit the 360px responsive layout. Frontend suite: 161 passed across 8 files with one worker; lint, typecheck and build passed. P5-4 is REVIEW for A+B1 only; B2 and C remain unstarted. |
+| 2026-12-05 | P5-6d                         | Added one-time checkmark stroke motion for resolved refund/damaged-item tickets only when the saved system confirmation exists. Tests cover eligible categories, excluded statuses/categories, same-node refresh, and reduced motion. Frontend suite: 294 passed across 13 files; lint, typecheck, and build passed. P5-6d is REVIEW; owner decides DONE. |
