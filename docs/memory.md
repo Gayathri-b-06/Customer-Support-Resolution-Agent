@@ -722,3 +722,11 @@ Component tests verify keyboard tabs and dialogs, real table roles, accessible b
 Verification: `vitest run --pool=threads --maxWorkers=1 --no-file-parallelism --reporter=dot` — 285 passed across 13 files; `npm run lint`, `npm run typecheck`, and `npm run build` passed. The first full suite timed out the existing ESLint rule-probe test at 30 seconds (284 passed); the probe passed alone (1/1), and the full sequential run passed. No dependencies or spec files changed. P5-7 is REVIEW, not DONE.
 
 **Pending design doc patch proposal (do not apply without approval):** Replace the opening note that colors are “approximated” and need color-picker confirmation with: “The owner-approved values in `frontend/src/styles/tokens.css` are the approved contrast targets. P0-8 is DONE; do not change these token values without owner approval.”
+
+## P4-6 opt-in full eval verification (2026-12-05)
+
+The full-60 integration test is marked `eval_full` and remains excluded from the default pytest run. The explicit guarded opt-in run completed successfully: the pytest test passed in 246.13 seconds, covering all 60 cases. The saved result is 59/60; held-out EV-API-09 is the only failing case and remains the previously identified harness setup mismatch. The opt-in test now expects only EV-API-09 to fail; this replaced a stale list that still named EV-API-06, EV-ER-06, EV-MI-03 and EV-MI-06 after those cases stopped failing.
+
+The first run after refreshing that list exposed a harness-only EV-MI-06 diagnostic issue: fixed-clock `rules_completed` audit rows can have equal timestamps, so UUID ordering could select the earlier `EVIDENCE_MISSING` reason even though the resumed check had no reason. The harness now reports the final captured eligibility check for EV-MI-06. Its unit test and all 30 eval-runner unit tests pass. Ruff, strict mypy (204 files), and all 4 import-linter contracts pass. The ignored canonical report `backend/evals/reports/metrics-report.md` was regenerated from the saved `full-60.jsonl`; it reports 59/60 overall and 54/54 after excluding labeled cases. P4-6 is REVIEW; the owner decides DONE.
+
+P3-14's guarded `tests/integration/test_refund_service.py` run passed 89 tests. P3-14 is at REVIEW per the owner's commit instruction; only the owner can mark it DONE.
