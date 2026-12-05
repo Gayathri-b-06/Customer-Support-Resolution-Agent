@@ -3,7 +3,7 @@
 Owner: Gayathri Bura
 Purpose of this file: the project's running memory. It records what is finished, what was decided and why, what is still open, and where we are now, so the AI tool can pick up the project in any session without re-asking. Tasks live in tracker.md; rules live in rules.md.
 
-Last updated: 2026-12-03
+Last updated: 2026-12-05
 
 ---
 
@@ -303,6 +303,8 @@ Owner accepted and marked P1-17 DONE on 2026-11-08. Backend full suite: 757 pass
 | 2026-11-20 | P2-16 and P2-11 | Added the no-retrieved-policy gate and shared synthetic policy-citation fixture. The Phase 2 exit matrix covers 19 cases. Full backend: 933 passed, 3 SQLAlchemy deprecation warnings; Ruff, strict mypy (152 files), all 4 import-linter contracts, and diff-check passed. Commits: `84ff2f2` and `3408fee`; both tasks are REVIEW. |
 | 2026-11-20 | P3-2 approval service | Added guarded approval/rejection, expiry reissue, current-facts and proposal revalidation, and database-backed resume of the same LangGraph thread. Approval keeps the customer ticket awaiting review and stops before P3-4; no refund operation is written. Full backend: 961 passed, 3 SQLAlchemy warnings; Ruff, strict mypy (161 files), all 4 import-linter contracts, and diff-check passed. Code commit `c86cf72`; P3-2 is REVIEW. An open question about order-facts snapshots is recorded below. |
 | 2026-11-23 | P3-13 safe test app | Added one test helper that injects synthetic health by default, validates the guarded test URL before an explicit database health probe, and is enforced by an AST scan of backend tests. Focused tests: 11 passed; full backend: 1102 passed with 3 existing warnings. Ruff, strict mypy (182 files), all 4 import contracts and diff-check passed. Code commit `c2824a3`; P3-13 is REVIEW. No app code changed. |
+| 2026-12-05 | P1-17b walkthrough temp | Walkthrough now uses an OS temporary directory instead of `backend/.pytest-tmp`; the focused cleanup test verifies it does not request the pytest temp folder. Four unit tests passed. Code commit `7901c77`; P1-17b is REVIEW. |
+| 2026-12-05 | P4-10 EV-MI-03 expectation | Both saved full runs returned ticket `awaiting_review` and run `waiting_for_approval`. PRD 7.8 makes eligibility code-owned; unclear classifier output alone does not imply missing required facts. Changed only that case's expected statuses/title and refreshed the manifest checksum/changelog. Dataset validation 10 passed; Ruff, strict mypy (204 files), all 4 import contracts passed. P4-10 is REVIEW. |
 
 ## P1-F3 route map and behavior
 
@@ -578,6 +580,14 @@ Verification: the test first failed before the fix with the real result `failure
 The guarded regression showed `complaint_category` was a `ComplaintCategory` at retrieval before the customer reply, but LangGraph checkpoint readback restored it as `str` for the resumed retrieval. The production executor now validates the saved value and normalizes it at the single resume boundary used by customer-reply and recovery resumes. Invalid or missing values raise `WorkflowCheckpointStateError`; the runner records a redacted audit event and safely fails the run. No routing or workflow-node logic changed. Other enum-like fields `classifier_category`, `classifier_confidence`, and `eligibility_outcome` can also return as strings after checkpoint readback; no failing use is currently demonstrated, so they remain latent risks and were not changed.
 
 Verification: unit checkpoint-state tests 4 passed; guarded customer-reply resume 1, recovery resume at `retrieve_policy` 1, invalid-state audit 1, approval service 15, refund restart 11, workflow runner 15, and production workflow 7 passed. Ruff, strict mypy (196 files), and all 4 import-linter contracts passed. Code commit `fc8f6f2`; P4-9 is REVIEW, not DONE.
+
+## P1-17b walkthrough temporary directory (2026-12-05)
+
+The walkthrough now lets the operating system choose its temporary directory instead of writing under `backend/.pytest-tmp`, where stale pytest folders may have Windows permission issues. The focused cleanup test verifies the walkthrough passes no pytest-temp directory. `tests/unit/test_phase1_walkthrough_cleanup.py`: 4 passed. Code commit `7901c77`; P1-17b is REVIEW, not DONE.
+
+## P4-10 EV-MI-03 owner-approved expectation correction (2026-12-05)
+
+The baseline and P4-5 saved runs both observed EV-MI-03 as ticket `awaiting_review`, run `waiting_for_approval`, reason `none`. PRD 7.8 routes verified eligible facts to approval; an unclear classifier result alone is not an eligibility outcome and does not imply missing required facts. Updated only EV-MI-03's expected ticket/run statuses and title; its tuning split and all other case rows remain unchanged. Refreshed the case-file SHA-256 and added the owner-approved rationale to the manifest changelog. Dataset validation: 10 passed; Ruff, strict mypy (204 files), and all 4 import-linter contracts passed. P4-10 is REVIEW, not DONE.
 
 ## P4-3 deterministic metrics report (2026-11-26)
 
