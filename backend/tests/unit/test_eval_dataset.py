@@ -71,7 +71,9 @@ def test_split_manifest_matches_cases_and_canonical_file_checksum() -> None:
     assert manifest["changelog"] == [
         "P4-1 correction: EV-AA-07 records the current DRAFT_MISMATCH behavior "
         "(failed run, investigating ticket, no proposal or refund) as a known gap; "
-        "production code was not changed."
+        "production code was not changed.",
+        "EV-MI-03: owner-approved expectation correction, PRD 7.8; "
+        "code decides eligibility.",
     ]
     assert len(raw_cases) == 60
 
