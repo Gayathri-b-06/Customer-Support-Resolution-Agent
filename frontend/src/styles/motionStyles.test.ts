@@ -10,6 +10,7 @@ const MOTION_SELECTORS = [
   ".timeline-dot--active::after",
   ".evidence-thumbnail--arriving",
   ".reviewer-decision-banner",
+  ".refund-resolution-check--draw path",
 ];
 
 function closingBrace(source: string, openIndex: number): number {
@@ -136,5 +137,12 @@ describe("application motion stylesheet coverage", () => {
     expect(reduced).toContain(".side-navigation a");
     const appCss = readFileSync(resolve(process.cwd(), "src/app/app.css"), "utf8");
     expect(appCss).toContain(".confirm-dialog *, .confirm-dialog *::before, .confirm-dialog *::after { animation: none; transition: none; }");
+  });
+
+  it("shows the success check fully drawn immediately under reduced motion", () => {
+    const stylesheets = frontendStylesheets(resolve(process.cwd(), "src"));
+    const reduced = stylesheets.flatMap(({ source }) => mediaBlocks(source, "prefers-reduced-motion\\s*:\\s*reduce")).join("\n");
+    expect(hasReducedAnimationNone(reduced, ".refund-resolution-check--draw path")).toBe(true);
+    expect(reduced).toMatch(/\.refund-resolution-check--draw path\s*\{[^}]*stroke-dashoffset:\s*0/);
   });
 });

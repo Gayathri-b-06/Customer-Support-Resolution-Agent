@@ -41,6 +41,7 @@ import { DashboardPage } from "./dashboard/DashboardPage";
 import { OrderDetailPage } from "./dashboard/OrderDetailPage";
 import { OrdersPage } from "./dashboard/OrdersPage";
 import { TICKET_STATUS_GROUPS } from "./tickets/statusGroups";
+import { RefundResolution } from "./tickets/RefundResolution";
 
 vi.mock("../../api/hooks", () => ({
   useCreateMessage: vi.fn(),
@@ -936,5 +937,77 @@ describe("customer screens", () => {
     expect(screen.getByText("Refund request")).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "Ticket summary" })).getByText("Resolved")).toBeInTheDocument();
     expect(view.container.textContent?.toLowerCase()).not.toMatch(/business day|delivery by|will arrive by/u);
+  });
+
+  it.each(["refund_request", "damaged_item"] as const)(
+    "draws the success check once for a resolved %s ticket with saved confirmation",
+    (category) => {
+      const confirmation = "Your refund was confirmed by the payment service.";
+      const messages = [{ ...messageList.items[0]!, sender_role: "system" as const, body: confirmation, card_type: null, card_payload: null }];
+      const view = render(<RefundResolution
+        ticket={{ ...ticket, category, status: "resolved", status_text: confirmation }}
+        messages={messages}
+      />);
+      const checkmark = view.container.querySelector(".refund-resolution-check--draw");
+      expect(checkmark).toBeInTheDocument();
+
+      view.rerender(<RefundResolution
+        ticket={{ ...ticket, category, status: "resolved", status_text: confirmation, updated_at: "2026-10-21T10:24:00+05:30" }}
+        messages={messages}
+      />);
+
+      expect(view.container.querySelector(".refund-resolution-check--draw")).toBe(checkmark);
+    },
+  );
+
+  it("does not draw a success check for a resolved order-status ticket", () => {
+    const confirmation = "Order status was confirmed by the service.";
+    vi.mocked(useTicket).mockReturnValue(queryState({
+      ...ticket,
+      category: "order_status",
+      status: "resolved",
+      status_text: confirmation,
+    }) as unknown as ReturnType<typeof useTicket>);
+    vi.mocked(useMessages).mockReturnValue(queryState({
+      ...messageList,
+      items: [{ ...messageList.items[0]!, sender_role: "system", body: confirmation, card_type: null, card_payload: null }],
+    }) as unknown as ReturnType<typeof useMessages>);
+
+    const view = renderPage("/complaints/TKT-102", <TicketDetailPage />);
+    expect(view.container.querySelector(".refund-resolution-check--draw")).not.toBeInTheDocument();
+  });
+
+  it.each(["processing", "being_checked", "failed", "not_approved"] as const)(
+    "does not draw a success check for %s ticket status",
+    (status) => {
+      const confirmation = "Your refund was confirmed by the payment service.";
+      vi.mocked(useTicket).mockReturnValue(queryState({
+        ...ticket,
+        status,
+        status_text: confirmation,
+      }) as unknown as ReturnType<typeof useTicket>);
+      vi.mocked(useMessages).mockReturnValue(queryState({
+        ...messageList,
+        items: [{ ...messageList.items[0]!, sender_role: "system", body: confirmation, card_type: null, card_payload: null }],
+      }) as unknown as ReturnType<typeof useMessages>);
+
+      const view = renderPage("/complaints/TKT-102", <TicketDetailPage />);
+      expect(view.container.querySelector(".refund-resolution-check--draw")).not.toBeInTheDocument();
+    },
+  );
+
+  it("does not draw a success check when a resolved refund has no matching saved confirmation", () => {
+    vi.mocked(useTicket).mockReturnValue(queryState({
+      ...ticket,
+      status: "resolved",
+      status_text: "Refund confirmed.",
+    }) as unknown as ReturnType<typeof useTicket>);
+    vi.mocked(useMessages).mockReturnValue(queryState({
+      ...messageList,
+      items: [{ ...messageList.items[0]!, sender_role: "agent", body: "Refund confirmed.", card_type: null, card_payload: null }],
+    }) as unknown as ReturnType<typeof useMessages>);
+
+    const view = renderPage("/complaints/TKT-102", <TicketDetailPage />);
+    expect(view.container.querySelector(".refund-resolution-check--draw")).not.toBeInTheDocument();
   });
 });

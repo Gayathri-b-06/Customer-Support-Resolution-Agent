@@ -48,6 +48,8 @@
 .refund-resolution { display: grid; justify-items: center; gap: 1rem; padding: 1.5rem; border: 1px solid var(--color-border); border-radius: .75rem; background: var(--color-surface); text-align: center; }
 .refund-resolution h2, .refund-resolution p { margin: 0; }
 .refund-resolution-check { width: 2.5rem; height: 2.5rem; color: var(--color-status-success-text); }
+.refund-resolution-check--draw path { stroke-dasharray: 100; stroke-dashoffset: 100; animation: refund-checkmark-draw var(--motion-slow) var(--ease-out) forwards; }
+@keyframes refund-checkmark-draw { to { stroke-dashoffset: 0; } }
 .refund-resolution-message { max-width: 42rem; color: var(--color-text-secondary); overflow-wrap: anywhere; }
 .refund-resolution > .shared-card { width: 100%; text-align: left; }
 .customer-file-info { display: grid; gap: .4rem; }
@@ -63,4 +65,5 @@ progress { accent-color: var(--color-primary-600); }
 }
 @media (prefers-reduced-motion: reduce) {
   .customer-skeleton span { animation: none; }
+  .refund-resolution-check--draw path { animation: none; stroke-dashoffset: 0; }
 }
