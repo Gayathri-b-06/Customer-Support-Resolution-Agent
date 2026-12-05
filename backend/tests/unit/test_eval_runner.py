@@ -36,6 +36,7 @@ from app.workflows.runner import StartRunResult, WorkflowRunner
 from app.workflows.state import WorkflowState
 from evals.result_writer import (
     AssertionCode,
+    EligibilityCheckDiagnostic,
     ExceptionPhase,
     ProviderRefundStatus,
     WorkflowNode,
@@ -52,6 +53,7 @@ from evals.run_evals import (
     _approval_race_matches_persisted_state,
     _confirmed_provider_counts,
     _install_workflow_node_capture,
+    _latest_eligibility_reason_code,
     _provider_status_groups,
     _rebuild_runner_for_expired_approval,
     _record_escalation_reviewer_action,
@@ -65,6 +67,29 @@ from evals.run_evals import (
 )
 from evals.scenario_setup import prepare_order_status_ticket_fixture
 from evals.stub_profiles import load_case_profiles
+
+
+def test_mi06_reason_uses_final_captured_eligibility_check() -> None:
+    first = EligibilityCheckDiagnostic(
+        check_index=1,
+        description_present=False,
+        photo_count=0,
+        reason_code=ReasonCode.EVIDENCE_MISSING,
+        after_customer_reply=False,
+        ticket_status=TicketStatus.INVESTIGATING,
+        run_status=RunStatus.RUNNING,
+    )
+    resumed = EligibilityCheckDiagnostic(
+        check_index=2,
+        description_present=True,
+        photo_count=1,
+        reason_code="none",
+        after_customer_reply=True,
+        ticket_status=TicketStatus.INVESTIGATING,
+        run_status=RunStatus.RUNNING,
+    )
+
+    assert _latest_eligibility_reason_code((first, resumed)) == "none"
 
 
 class _FixtureResult:

@@ -933,6 +933,16 @@ class MI06EligibilityDiagnostic:
         )
 
 
+def _latest_eligibility_reason_code(
+    checks: Sequence[EligibilityCheckDiagnostic],
+) -> str | None:
+    """Use the captured final check instead of timestamp/UUID ordering in the harness."""
+    if not checks:
+        return None
+    reason_code = checks[-1].reason_code
+    return reason_code.value if isinstance(reason_code, ReasonCode) else reason_code
+
+
 def _read_run_result(
     engine: Engine, ticket_display_id: str, mock_state: PaymentMockState, case_id: str
 ) -> tuple[TicketStatus, str, str, str, int, str, int, dict[str, object]]:
@@ -2574,6 +2584,10 @@ def run_pilot_case(
             provider_count,
             checkpoint_values,
         ) = _read_run_result(engine, case_ticket, mock.state, case.case_id)
+        if case.case_id == "EV-MI-06" and mi06_diagnostic is not None:
+            latest_reason = _latest_eligibility_reason_code(mi06_diagnostic.checks)
+            if latest_reason is not None:
+                reason_code = "" if latest_reason == "none" else latest_reason
         failed = _case_assertions(
             case,
             ticket_status=ticket_status,

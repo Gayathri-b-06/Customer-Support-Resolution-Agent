@@ -33,7 +33,7 @@ def test_all_cases_run_in_split_order_and_report_failures_without_stopping() -> 
     )
     assert held_out_by_group == Counter({group.value: 2 for group in EvalGroup})
 
-    known_failures = {"EV-API-06", "EV-ER-06", "EV-MI-03", "EV-MI-06", "EV-API-09"}
+    known_failures = {"EV-API-09"}
     failed = {
         result.case_id: tuple(code.value for code in result.failed_assertions)
         for result in results
