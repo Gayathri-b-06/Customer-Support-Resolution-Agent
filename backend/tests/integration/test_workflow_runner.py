@@ -45,7 +45,11 @@ from app.services.chat_card_service import build_order_card
 from app.services.ownership import NotFoundError
 from app.tools.results import OrderData, OrderItemData
 from app.workflows.checkpointer import open_postgres_checkpointer
-from app.workflows.graph import WorkflowCheckpointMissingError, WorkflowHandler
+from app.workflows.graph import (
+    WorkflowCheckpointMissingError,
+    WorkflowCheckpointStateError,
+    WorkflowHandler,
+)
 from app.workflows.runner import (
     PostgresWorkflowExecutor,
     RunNotResumableError,
@@ -174,6 +178,17 @@ class RaisingExecutor:
     def invoke(self, _state: WorkflowState | Command[object], *, run_id: str) -> WorkflowState:
         assert run_id
         raise SyntheticWorkflowFailure("synthetic internal detail")
+
+
+class InvalidCheckpointStateExecutor:
+    def invoke(
+        self,
+        _state: WorkflowState | Command[object] | None,
+        *,
+        run_id: str,
+    ) -> WorkflowState:
+        assert run_id
+        raise WorkflowCheckpointStateError
 
 
 class SyntheticWorkflowFailure(RuntimeError):
@@ -673,6 +688,46 @@ def test_running_run_without_checkpoint_fails_with_audit_event(
     assert ticket.status == TicketStatus.RECEIVED.value
     assert len(events) == 1
     assert events[0].redacted_payload == {}
+
+
+def test_invalid_restored_checkpoint_state_fails_with_audit_event(
+    prepared_test_database: MigrationControl,
+) -> None:
+    engine = prepared_test_database.engine
+    ticket_id, customer_id, _user_id, _display_id = _new_ticket(engine, "91012")
+    run_id = _new_run(
+        engine,
+        customer_id=customer_id,
+        ticket_id=ticket_id,
+        status=RunStatus.RUNNING,
+    )
+    runner = _runner(engine, InvalidCheckpointStateExecutor())
+    try:
+        assert runner.recover_unfinished() == 1
+        future = runner._get_future(run_id)
+        assert future is not None
+        future.result(timeout=5)
+    finally:
+        runner.close()
+
+    ticket, run = _ticket_and_run(engine, ticket_id, run_id)
+    with Session(engine) as session:
+        events = tuple(
+            session.scalars(
+                select(AuditEvent).where(
+                    AuditEvent.run_id == run_id,
+                    AuditEvent.event_type == "workflow_checkpoint_state_invalid",
+                )
+            )
+        )
+    assert run.status == RunStatus.FAILED.value
+    assert run.metrics is not None
+    assert run.metrics["failure_reason"] == WorkflowCheckpointStateError.reason_code
+    assert ticket.status == TicketStatus.RECEIVED.value
+    assert len(events) == 1
+    assert events[0].redacted_payload == {
+        "reason_code": WorkflowCheckpointStateError.reason_code
+    }
 
 
 def test_fast_completed_order_status_run_is_included_in_ticket_create_response(

@@ -33,6 +33,7 @@ EVENT_LABELS: Final[dict[str, str]] = {
     "provider_record_reconciled": "Payment status confirmed",
     "provider_outcome_unknown": "Payment status is being checked",
     "reconciliation_escalated": "Case sent for review",
+    "workflow_checkpoint_state_invalid": "Workflow state could not be restored",
 }
 GENERIC_EVENT_LABEL = "Activity recorded"
 ALLOWED_PAYLOAD_FIELDS: Final[dict[str, frozenset[str]]] = {
@@ -49,6 +50,7 @@ ALLOWED_PAYLOAD_FIELDS: Final[dict[str, frozenset[str]]] = {
     "provider_record_reconciled": frozenset({"status"}),
     "provider_outcome_unknown": frozenset({"status"}),
     "reconciliation_escalated": frozenset({"status"}),
+    "workflow_checkpoint_state_invalid": frozenset({"reason_code"}),
 }
 
 

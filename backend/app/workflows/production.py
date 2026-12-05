@@ -76,6 +76,7 @@ from app.tools.results import OrderData, OrderItemData
 from app.workflows.checkpointer import open_postgres_checkpointer
 from app.workflows.graph import (
     WorkflowCheckpointMissingError,
+    WorkflowCheckpointStateError,
     WorkflowHandler,
     WorkflowStepLimitExceeded,
     build_workflow_graph,
@@ -193,13 +194,16 @@ class ProductionWorkflowExecutor:
                 saver.setup()
                 if state is None or isinstance(state, Command):
                     checkpoint = saver.get_tuple({"configurable": {"thread_id": run_id}})
-                    if state is None and checkpoint is None:
+                    if checkpoint is None:
                         raise WorkflowCheckpointMissingError
-                    if checkpoint is not None:
-                        values = checkpoint.checkpoint.get("channel_values", {})
-                        saved_count = values.get("model_call_count", 0)
-                        if isinstance(saved_count, int) and not isinstance(saved_count, bool):
-                            budget.calls_used = min(saved_count, budget.max_model_calls)
+                    values = checkpoint.checkpoint.get("channel_values", {})
+                    if not isinstance(values, Mapping):
+                        raise WorkflowCheckpointStateError
+                    saved_count = values.get("model_call_count", 0)
+                    if isinstance(saved_count, int) and not isinstance(saved_count, bool):
+                        budget.calls_used = min(saved_count, budget.max_model_calls)
+                    category = _restored_complaint_category(values)
+                    state = _with_restored_category(state, category)
                 handlers = _build_handlers(
                     session_factory=self.session_factory,
                     clock=self.clock,
@@ -244,6 +248,40 @@ class ProductionWorkflowExecutor:
         with self.session_factory() as session:
             ticket_updates = refund_service.retry_succeeded_ticket_updates(session, self.clock)
         return reconciled + ticket_updates
+
+
+def _with_restored_category(
+    invocation: WorkflowState | Command[object] | None,
+    category: ComplaintCategory,
+) -> WorkflowState | Command[object]:
+    """Apply the validated category at the production checkpoint-resume boundary."""
+    if isinstance(invocation, Command):
+        updates = dict(invocation.update) if isinstance(invocation.update, Mapping) else {}
+        updates["complaint_category"] = category
+        return Command(
+            graph=invocation.graph,
+            update=updates,
+            resume=invocation.resume,
+            goto=invocation.goto,
+        )
+    if invocation is None:
+        return Command(update={"complaint_category": category})
+    return invocation
+
+
+def _restored_complaint_category(
+    checkpoint_values: Mapping[str, object],
+) -> ComplaintCategory:
+    """Validate the enum value read from a saved checkpoint without logging its contents."""
+    value = checkpoint_values.get("complaint_category")
+    if isinstance(value, ComplaintCategory):
+        return value
+    if not isinstance(value, str):
+        raise WorkflowCheckpointStateError
+    try:
+        return ComplaintCategory(value)
+    except ValueError as error:
+        raise WorkflowCheckpointStateError from error
 
 
 def build_production_workflow_runner(

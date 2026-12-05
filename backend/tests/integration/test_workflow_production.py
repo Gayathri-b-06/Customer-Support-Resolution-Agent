@@ -2,18 +2,20 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Generator, Mapping, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from time import monotonic, sleep
 from typing import cast
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, SecretStr
-from sqlalchemy import Engine, func, select, update
+from sqlalchemy import Connection, Engine, func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.agents.llm_client import (
@@ -41,13 +43,19 @@ from app.config import Settings
 from app.db.models.models import Approval, Customer, Message, Order, Ticket, User, WorkflowRun
 from app.domain.clock import FixedClock
 from app.domain.enums import ComplaintCategory, RunStatus
+from app.policies.retrieval import PolicyRetrievalResult, RetrievedPolicyPassage
 from app.services import run_service
+from app.workflows import production as production_workflow
 from app.workflows.checkpointer import open_postgres_checkpointer
+from app.workflows.graph import build_workflow_graph
 from app.workflows.production import (
     build_production_workflow_runner,
 )
 from app.workflows.runner import WorkflowRunner
-from scripts.ingest_policies import ingest_policies, load_policy_documents
+from scripts.ingest_policies import (
+    ingest_policies,
+    load_policy_documents,
+)
 from scripts.seed_data import seed_data
 from tests.app_support import build_test_app
 from tests.integration.conftest import MigrationControl
@@ -180,7 +188,13 @@ def _settings(database_url: str) -> Settings:
     )
 
 
-def _client(engine: Engine, runner: WorkflowRunner, settings: Settings) -> TestClient:
+def _client(
+    engine: Engine,
+    runner: WorkflowRunner,
+    settings: Settings,
+    *,
+    clock: FixedClock = CLOCK,
+) -> TestClient:
     app = build_test_app(workflow_runner=runner)
 
     def override_session() -> Generator[Session, None, None]:
@@ -189,7 +203,7 @@ def _client(engine: Engine, runner: WorkflowRunner, settings: Settings) -> TestC
 
     app.dependency_overrides[get_db_session] = override_session
     app.dependency_overrides[get_app_settings] = lambda: settings
-    app.dependency_overrides[get_clock] = lambda: CLOCK
+    app.dependency_overrides[get_clock] = lambda: clock
     return TestClient(app, raise_server_exceptions=False)
 
 
@@ -449,3 +463,308 @@ def test_eligible_order_with_no_retrieved_policy_passages_escalates_before_draft
         assert values.get("reason_codes") == ["POLICY_NOT_FOUND"]
     finally:
         runner.close()
+
+
+def test_customer_reply_resume_keeps_category_enum_at_policy_retrieval(
+    prepared_workflow_database: MigrationControl,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    control = prepared_workflow_database
+    with control.engine.begin() as connection:
+        ingest_policies(connection, load_policy_documents())
+
+    settings = _settings(control.database_url)
+    # ORD110 was delivered 4 days before NOW; this keeps the synthetic ticket
+    # inside its 48-hour damage-report window while testing the reply resume.
+    test_clock = FixedClock(datetime(2026, 10, 23, 4, 0, tzinfo=UTC))
+    sessions = sessionmaker(bind=control.engine, expire_on_commit=False)
+    clients: list[StubWorkflowLLM] = []
+
+    def make_llm(budget: PerRunBudget, pacer: TokenPacer) -> StubWorkflowLLM:
+        client = StubWorkflowLLM(budget, pacer)
+        client.category = ClassificationCategory.DAMAGED_ITEM
+        clients.append(client)
+        return client
+
+    retrieval_categories: list[tuple[str, str]] = []
+
+    def capture_retrieve_policy(
+        connection: Connection,
+        _embedding_client: object,
+        *,
+        category: ComplaintCategory,
+        policy_date: date,
+        query: str,
+    ) -> PolicyRetrievalResult:
+        del connection, policy_date, query
+        value = getattr(category, "value", category)
+        retrieval_categories.append((type(category).__name__, str(value)))
+        return PolicyRetrievalResult(
+            passages=(
+                RetrievedPolicyPassage(
+                    document="damaged-products",
+                    version="v1",
+                    section="synthetic-damage-rule",
+                    content="Synthetic damage policy evidence for this test.",
+                ),
+            )
+        )
+
+    monkeypatch.setattr(
+        production_workflow, "retrieve_policy", capture_retrieve_policy
+    )
+    runner = build_production_workflow_runner(
+        settings=settings,
+        engine=control.engine,
+        session_factory=sessions,
+        clock=test_clock,
+        llm_factory=make_llm,
+        embedding_factory=StubEmbeddingProvider,
+        shipping_factory=StubShippingClient,
+    )
+
+    try:
+        with _client(control.engine, runner, settings, clock=test_clock) as client:
+            login = client.post(
+                "/auth/login",
+                json={
+                    "email": "ananya.customer@example.test",
+                    "password": "FakeCustomerOne!2026",
+                },
+            )
+            assert login.status_code == 200
+            created = client.post(
+                "/tickets",
+                json={
+                    "category": ComplaintCategory.DAMAGED_ITEM.value,
+                    "order_id": "ORD110",
+                    "message": "Bad item.",
+                },
+            )
+            assert created.status_code == 201
+            run_id = created.json()["run_id"]
+            ticket_display_id = created.json()["display_id"]
+            with Session(control.engine) as session:
+                created_run = session.get(WorkflowRun, run_id)
+                assert created_run is not None
+                created_run_metrics = dict(created_run.metrics or {})
+            assert created.json()["run_status"] == RunStatus.WAITING_FOR_CUSTOMER_INFO.value, {
+                "retrieval_categories": retrieval_categories,
+                "run_metrics": created_run_metrics,
+            }
+
+            def checkpoint_category() -> tuple[str, str]:
+                return checkpoint_field("complaint_category")
+
+            def checkpoint_field(field: str) -> tuple[str, str]:
+                with open_postgres_checkpointer(control.database_url) as saver:
+                    checkpoint = saver.get_tuple(
+                        {"configurable": {"thread_id": run_id}}
+                    )
+                assert checkpoint is not None
+                values = checkpoint.checkpoint.get("channel_values", {})
+                assert isinstance(values, dict)
+                saved = values.get(field)
+                assert saved is not None
+                value = getattr(saved, "value", saved)
+                return type(saved).__name__, str(value)
+
+            checkpoint_before_reply = checkpoint_category()
+            other_enum_checkpoint_fields = {
+                field: checkpoint_field(field)
+                for field in (
+                    "classifier_category",
+                    "classifier_confidence",
+                    "eligibility_outcome",
+                )
+            }
+            reply = client.post(
+                f"/tickets/{ticket_display_id}/messages",
+                json={"body": "The synthetic item has a cracked edge."},
+            )
+            assert reply.status_code == 201
+            checkpoint_after_reply = checkpoint_category()
+
+        trace = {
+            "retrieval_before_reply": retrieval_categories[0]
+            if retrieval_categories
+            else None,
+            "checkpoint_before_reply": checkpoint_before_reply,
+                "other_enum_checkpoint_fields": other_enum_checkpoint_fields,
+            "retrieval_after_reply": retrieval_categories[1]
+            if len(retrieval_categories) > 1
+            else None,
+            "checkpoint_after_reply": checkpoint_after_reply,
+        }
+        logging.getLogger(__name__).info("customer-resume category trace: %s", trace)
+        assert retrieval_categories == [
+            ("ComplaintCategory", ComplaintCategory.DAMAGED_ITEM.value),
+            ("ComplaintCategory", ComplaintCategory.DAMAGED_ITEM.value),
+        ], trace
+        expected_checkpoint = (
+                "str",
+            ComplaintCategory.DAMAGED_ITEM.value,
+        )
+        assert checkpoint_before_reply == expected_checkpoint, trace
+        assert checkpoint_after_reply == expected_checkpoint, trace
+        assert other_enum_checkpoint_fields == {
+            "classifier_category": ("str", ClassificationCategory.DAMAGED_ITEM.value),
+            "classifier_confidence": ("str", ClassificationConfidence.HIGH.value),
+            "eligibility_outcome": ("str", "NEEDS_INFORMATION"),
+        }, trace
+        assert clients
+    finally:
+        runner.close()
+
+
+def test_recovery_restores_category_before_retrieve_policy(
+    prepared_workflow_database: MigrationControl,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    control = prepared_workflow_database
+    with control.engine.begin() as connection:
+        ingest_policies(connection, load_policy_documents())
+
+    settings = _settings(control.database_url)
+    test_clock = FixedClock(datetime(2026, 10, 23, 4, 0, tzinfo=UTC))
+    sessions = sessionmaker(bind=control.engine, expire_on_commit=False)
+    retrieval_categories: list[str] = []
+
+    def capture_retrieve_policy(
+        connection: Connection,
+        _embedding_client: object,
+        *,
+        category: ComplaintCategory,
+        policy_date: date,
+        query: str,
+    ) -> PolicyRetrievalResult:
+        del connection, policy_date, query
+        retrieval_categories.append(type(category).__name__)
+        return PolicyRetrievalResult(
+            passages=(
+                RetrievedPolicyPassage(
+                    document="damaged-products",
+                    version="v1",
+                    section="synthetic-damage-rule",
+                    content="Synthetic damage policy evidence for this test.",
+                ),
+            )
+        )
+
+    monkeypatch.setattr(
+        production_workflow, "retrieve_policy", capture_retrieve_policy
+    )
+    runner = build_production_workflow_runner(
+        settings=settings,
+        engine=control.engine,
+        session_factory=sessions,
+        clock=test_clock,
+        llm_factory=lambda budget, pacer: StubWorkflowLLM(budget, pacer),
+        embedding_factory=StubEmbeddingProvider,
+        shipping_factory=StubShippingClient,
+    )
+    recovery_runner: WorkflowRunner | None = None
+    try:
+        with _client(control.engine, runner, settings, clock=test_clock) as client:
+            login = client.post(
+                "/auth/login",
+                json={
+                    "email": "ananya.customer@example.test",
+                    "password": "FakeCustomerOne!2026",
+                },
+            )
+            assert login.status_code == 200
+            created = client.post(
+                "/tickets",
+                json={
+                    "category": ComplaintCategory.DAMAGED_ITEM.value,
+                    "order_id": "ORD110",
+                    "message": "Bad item.",
+                },
+            )
+        assert created.status_code == 201
+        assert created.json()["run_status"] == RunStatus.WAITING_FOR_CUSTOMER_INFO.value
+        run_id = created.json()["run_id"]
+        ticket_display_id = created.json()["display_id"]
+
+        with Session(control.engine) as session:
+            customer_user = session.scalar(
+                select(User).where(User.email == "ananya.customer@example.test")
+            )
+            assert customer_user is not None
+            customer = session.scalar(
+                select(Customer).where(Customer.user_id == customer_user.id)
+            )
+            assert customer is not None
+            state_ticket, state = run_service.owned_ticket_context(
+                session,
+                customer.id,
+                customer_user.id,
+                ticket_display_id,
+                run_id,
+            )
+            assert state_ticket.display_id == ticket_display_id
+            state["ticket_display_id"] = ticket_display_id
+            state["customer_message"] = "Bad item."
+
+        executor = runner.executor
+        assert isinstance(executor, production_workflow.ProductionWorkflowExecutor)
+        budget = PerRunBudget(settings.max_model_calls_per_run)
+        llm = executor.llm_factory(budget, executor.token_pacer)
+        embedding = executor.embedding_factory()
+        shipping = executor.shipping_factory()
+        payment = executor.payment_factory()
+        try:
+            handlers = production_workflow._build_handlers(
+                session_factory=sessions,
+                clock=test_clock,
+                settings=settings,
+                llm=llm,
+                budget=budget,
+                embedding=embedding,
+                shipping=shipping,
+                payment=payment,
+            )
+            with open_postgres_checkpointer(control.database_url) as saver:
+                recovery_graph = build_workflow_graph(
+                    handlers,
+                    checkpointer=saver,
+                    max_workflow_steps=settings.max_workflow_steps,
+                ).compiled
+                config = cast(
+                    RunnableConfig,
+                    {"configurable": {"thread_id": str(run_id)}},
+                )
+                recovery_graph.update_state(config, state, as_node="gather_facts")
+                checkpoint_state = recovery_graph.get_state(config)
+                assert checkpoint_state.next == ("retrieve_policy",)
+                assert type(checkpoint_state.values["complaint_category"]) is str
+        finally:
+            llm.close()
+            embedding.close()
+            shipping.close()
+            payment.close()
+
+        with Session(control.engine) as session, session.begin():
+            run = session.get(WorkflowRun, run_id)
+            assert run is not None
+            run.status = RunStatus.RUNNING.value
+
+        recovery_runner = build_production_workflow_runner(
+            settings=settings,
+            engine=control.engine,
+            session_factory=sessions,
+            clock=test_clock,
+            llm_factory=lambda budget, pacer: StubWorkflowLLM(budget, pacer),
+            embedding_factory=StubEmbeddingProvider,
+            shipping_factory=StubShippingClient,
+        )
+        assert recovery_runner.recover_unfinished() == 1
+        future = recovery_runner._get_future(UUID(run_id))
+        assert future is not None
+        future.result(timeout=10)
+        assert retrieval_categories == ["ComplaintCategory", "ComplaintCategory"]
+    finally:
+        runner.close()
+        if recovery_runner is not None:
+            recovery_runner.close()

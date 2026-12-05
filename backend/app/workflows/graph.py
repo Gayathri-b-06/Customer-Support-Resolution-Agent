@@ -77,6 +77,12 @@ class WorkflowCheckpointMissingError(RuntimeError):
     reason_code = "WORKFLOW_CHECKPOINT_MISSING"
 
 
+class WorkflowCheckpointStateError(RuntimeError):
+    """A restored workflow checkpoint contains an invalid code-owned state value."""
+
+    reason_code = "WORKFLOW_CHECKPOINT_STATE_INVALID"
+
+
 def build_workflow_graph(
     handlers: Mapping[str, WorkflowHandler],
     *,
