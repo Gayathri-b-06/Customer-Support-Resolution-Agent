@@ -149,6 +149,7 @@ def test_every_allowed_transition_succeeds_with_verified_guards_and_forward_time
         ticket = _ticket(session)
         ticket.status = current_status.value
         session.flush()
+        updated_at_before_service_call = ticket.updated_at
         operation_status = {
             TicketStatus.PROCESSING: RefundOperationStatus.RESERVED,
             TicketStatus.BEING_CHECKED: RefundOperationStatus.UNKNOWN,
@@ -162,7 +163,7 @@ def test_every_allowed_transition_succeeds_with_verified_guards_and_forward_time
             session, ticket.id, current_status, new_status, NOW
         )
         assert changed.status == new_status.value
-        assert changed.updated_at == NOW
+        assert changed.updated_at == max(updated_at_before_service_call, NOW)
 
 
 def test_every_disallowed_pair_in_the_full_matrix_raises_without_changing_the_row(
