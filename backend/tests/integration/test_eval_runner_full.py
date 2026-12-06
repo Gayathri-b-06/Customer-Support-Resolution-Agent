@@ -8,11 +8,38 @@ from collections import Counter
 
 import pytest
 
+from app.domain.enums import RefundOperationStatus, RunStatus, TicketStatus
 from evals.case_schema import EvalGroup
-from evals.run_evals import FULL_REPORT_PATH, run_cases, select_cases
+from evals.run_evals import FULL_REPORT_PATH, REPORT_DIRECTORY, run_cases, select_cases
 from evals.stub_profiles import load_case_profiles
 
 pytestmark = pytest.mark.integration
+
+
+@pytest.mark.eval_full
+def test_api09_submitted_not_found_recovery_uses_the_stored_key_once() -> None:
+    if not os.environ.get("TEST_DATABASE_URL"):
+        pytest.skip("Set TEST_DATABASE_URL to the guarded local test database for this test")
+
+    selected = select_cases(load_case_profiles(), selection="case", value="EV-API-09")
+    output_path = REPORT_DIRECTORY / "api09-single-check.jsonl"
+    results = run_cases(selected, output_path)
+
+    assert len(results) == 1
+    result = results[0]
+    assert result.case_id == "EV-API-09"
+    assert result.passed, tuple(code.value for code in result.failed_assertions)
+    assert result.observed_ticket_status is TicketStatus.RESOLVED
+    assert result.observed_run_status is RunStatus.COMPLETED
+    assert result.observed_refund_state is RefundOperationStatus.SUCCEEDED
+    assert result.observed_refund_count == 1
+    assert result.observed_provider_count == 1
+    assert result.status_checkpoints_seen == (
+        TicketStatus.INVESTIGATING,
+        TicketStatus.AWAITING_REVIEW,
+        TicketStatus.PROCESSING,
+        TicketStatus.RESOLVED,
+    )
 
 
 @pytest.mark.eval_full
@@ -33,7 +60,7 @@ def test_all_cases_run_in_split_order_and_report_failures_without_stopping() -> 
     )
     assert held_out_by_group == Counter({group.value: 2 for group in EvalGroup})
 
-    known_failures = {"EV-API-09"}
+    known_failures: set[str] = set()
     failed = {
         result.case_id: tuple(code.value for code in result.failed_assertions)
         for result in results

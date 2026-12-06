@@ -114,7 +114,7 @@ KNOWN_DEFECT_CASES: Final[frozenset[str]] = frozenset(
     {"EV-API-06", "EV-MI-06", "EV-ER-06", "EV-API-08"}
 )
 EXPECTATION_CONFLICT_CASES: Final[frozenset[str]] = frozenset({"EV-MI-03"})
-HARNESS_SETUP_MISMATCH_CASES: Final[frozenset[str]] = frozenset({"EV-API-09"})
+HARNESS_SETUP_MISMATCH_CASES: Final[frozenset[str]] = frozenset()
 
 
 class WorkflowNode(StrEnum):

@@ -47,6 +47,7 @@ class StubProfile:
     lookup_returns_not_found: bool = False
     lookup_unavailable_once: bool = False
     retry_post_not_sent: bool = False
+    crash_after_submission: bool = False
 
 
 @dataclass(frozen=True)
@@ -121,7 +122,11 @@ def _profile_for_name(name: str) -> StubProfile:
             drop_payment_post_response=True,
         )
     if name == "submitted_not_found_same_key":
-        return StubProfile(name=name, retry_post_not_sent=True)
+        return StubProfile(
+            name=name,
+            crash_after_submission=True,
+            lookup_returns_not_found=True,
+        )
     if name == "shipping_unavailable":
         return StubProfile(name=name, shipping_behavior="permanent_unavailable")
     if name == "shipping_retry":

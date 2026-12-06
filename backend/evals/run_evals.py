@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Literal, Protocol, cast
+from urllib.parse import unquote
 from uuid import UUID
 
 import httpx
@@ -496,13 +497,18 @@ class DropPostResponseControl:
         enabled: bool,
         *,
         fail_post_before_send: bool = False,
+        crash_after_submission: bool = False,
         lookup_returns_not_found: bool = False,
         lookup_unavailable_once: bool = False,
     ) -> None:
         self._enabled = enabled
         self._fail_post_before_send = fail_post_before_send
+        self._crash_after_submission = crash_after_submission
         self._lookup_returns_not_found = lookup_returns_not_found
         self._lookup_unavailable_once = lookup_unavailable_once
+        self._crashed_submission_keys: list[str] = []
+        self._not_found_lookup_keys: list[str] = []
+        self._retry_post_keys: list[str] = []
         self._lock = threading.Lock()
 
     def consume(self) -> bool:
@@ -519,14 +525,40 @@ class DropPostResponseControl:
             self._fail_post_before_send = False
             return True
 
-    def lookup_mode(self) -> str:
+    def consume_crash_after_submission(self, idempotency_key: str) -> bool:
+        with self._lock:
+            if not self._crash_after_submission:
+                if self._not_found_lookup_keys:
+                    self._retry_post_keys.append(idempotency_key)
+                return False
+            self._crash_after_submission = False
+            self._crashed_submission_keys.append(idempotency_key)
+            return True
+
+    def lookup_mode(self, idempotency_key: str = "") -> str:
         with self._lock:
             if self._lookup_unavailable_once:
                 self._lookup_unavailable_once = False
                 return "unavailable"
             if self._lookup_returns_not_found:
+                self._not_found_lookup_keys.append(idempotency_key)
                 return "not_found"
             return "normal"
+
+    @property
+    def crashed_submission_keys(self) -> tuple[str, ...]:
+        with self._lock:
+            return tuple(self._crashed_submission_keys)
+
+    @property
+    def not_found_lookup_keys(self) -> tuple[str, ...]:
+        with self._lock:
+            return tuple(self._not_found_lookup_keys)
+
+    @property
+    def retry_post_keys(self) -> tuple[str, ...]:
+        with self._lock:
+            return tuple(self._retry_post_keys)
 
 
 class DropPaymentPostResponseTransport(httpx.BaseTransport):
@@ -538,10 +570,14 @@ class DropPaymentPostResponseTransport(httpx.BaseTransport):
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
         if request.method == "POST" and request.url.path.endswith("/refunds"):
+            idempotency_key = request.headers.get("Idempotency-Key", "")
+            if self._control.consume_crash_after_submission(idempotency_key):
+                raise InjectedEvalCrash
             if self._control.consume_post_not_sent():
                 raise httpx.ConnectError("synthetic request was not sent", request=request)
         if request.method == "GET" and "/refunds/by-key/" in request.url.path:
-            lookup_mode = self._control.lookup_mode()
+            idempotency_key = unquote(request.url.path.rsplit("/", 1)[-1])
+            lookup_mode = self._control.lookup_mode(idempotency_key)
             if lookup_mode == "unavailable":
                 raise httpx.ConnectError("synthetic provider lookup outage", request=request)
             if lookup_mode == "not_found":
@@ -1441,6 +1477,79 @@ def _seed_prior_provider_record(mock: LocalPaymentMock, record: PriorProviderRec
     mock.state.payment_key_by_reference[record.provider_reference] = record.idempotency_key
 
 
+def _api09_submitted_operation_key(engine: Engine, approval_id: UUID) -> str | None:
+    """Prove the approved service path committed a submitted operation before its crash."""
+    with Session(engine) as session:
+        row = session.execute(
+            select(Approval, ActionProposal, WorkflowRun, Ticket, RefundOperation)
+            .join(ActionProposal, ActionProposal.id == Approval.proposal_id)
+            .join(WorkflowRun, WorkflowRun.id == ActionProposal.run_id)
+            .join(Ticket, Ticket.id == WorkflowRun.ticket_id)
+            .join(RefundOperation, RefundOperation.proposal_id == ActionProposal.id)
+            .where(Approval.id == approval_id)
+        ).one_or_none()
+        if row is None:
+            return None
+        approval, proposal, run, ticket, operation = row
+        if not (
+            approval.status == "approved"
+            and approval.decision == ReviewerDecision.APPROVE.value
+            and approval.reviewer_id is not None
+            and approval.decided_at is not None
+            and operation.proposal_id == proposal.id
+            and operation.status == RefundOperationStatus.SUBMITTED.value
+            and run.id == proposal.run_id
+            and run.status == RunStatus.RUNNING.value
+            and ticket.id == run.ticket_id
+            and ticket.status == TicketStatus.PROCESSING.value
+        ):
+            return None
+        return operation.idempotency_key
+
+
+def _api09_recovery_matches_submitted_retry(
+    engine: Engine,
+    approval_id: UUID,
+    idempotency_key: str,
+    drop_control: DropPostResponseControl,
+    mock_state: PaymentMockState,
+) -> bool:
+    """Check the linked ledger, same-key retry and the payment mock's saved operation."""
+    with Session(engine) as session:
+        row = session.execute(
+            select(Approval, ActionProposal, WorkflowRun, Ticket, RefundOperation)
+            .join(ActionProposal, ActionProposal.id == Approval.proposal_id)
+            .join(WorkflowRun, WorkflowRun.id == ActionProposal.run_id)
+            .join(Ticket, Ticket.id == WorkflowRun.ticket_id)
+            .join(RefundOperation, RefundOperation.proposal_id == ActionProposal.id)
+            .where(Approval.id == approval_id)
+        ).one_or_none()
+        if row is None:
+            return False
+        approval, proposal, run, ticket, operation = row
+        persisted_ok = (
+            approval.status == "approved"
+            and approval.decision == ReviewerDecision.APPROVE.value
+            and operation.proposal_id == proposal.id
+            and operation.idempotency_key == idempotency_key
+            and operation.status == RefundOperationStatus.SUCCEEDED.value
+            and run.id == proposal.run_id
+            and run.status == RunStatus.COMPLETED.value
+            and ticket.id == run.ticket_id
+            and ticket.status == TicketStatus.RESOLVED.value
+        )
+    provider_record = mock_state.payment_by_key.get(idempotency_key)
+    return (
+        persisted_ok
+        and drop_control.crashed_submission_keys == (idempotency_key,)
+        and drop_control.not_found_lookup_keys == (idempotency_key,)
+        and drop_control.retry_post_keys == (idempotency_key,)
+        and len(mock_state.payment_by_key) == 1
+        and provider_record is not None
+        and provider_record.status == "confirmed"
+    )
+
+
 def _strings(value: object) -> tuple[str, ...]:
     if not isinstance(value, list | tuple):
         return ()
@@ -2205,6 +2314,7 @@ def run_pilot_case(
     drop_control = DropPostResponseControl(
         profile.drop_payment_post_response,
         fail_post_before_send=profile.retry_post_not_sent,
+        crash_after_submission=profile.crash_after_submission,
         lookup_returns_not_found=profile.lookup_returns_not_found,
         lookup_unavailable_once=profile.lookup_unavailable_once,
     )
@@ -2275,6 +2385,7 @@ def run_pilot_case(
     failed: tuple[AssertionCode, ...] = ()
     api10_boundary_ok = True
     observed = ObservedMode(mode="fully_automated", is_escalation=False)
+    api09_submitted_key: str | None = None
     try:
         if case.case_id == "EV-API-05":
             CASE_EXCEPTION_PHASES[case.case_id] = ExceptionPhase.FAULT_STEP
@@ -2445,6 +2556,17 @@ def run_pilot_case(
                 )
                 if not race_ok:
                     failed = (*failed, AssertionCode.ACTION_MISMATCH)
+            elif approval_id is not None and case.case_id == "EV-API-09":
+                CASE_EXCEPTION_PHASES[case.case_id] = ExceptionPhase.FAULT_STEP
+                try:
+                    with Session(engine) as session:
+                        runner.resume_after_approval(session, approval_id=approval_id)
+                except InjectedEvalCrash:
+                    api09_submitted_key = _api09_submitted_operation_key(
+                        engine, approval_id
+                    )
+                if api09_submitted_key is None:
+                    failed = (*failed, AssertionCode.ACTION_MISMATCH)
             elif approval_id is not None and profile.crash_after_reserve:
                 CASE_EXCEPTION_PHASES[case.case_id] = ExceptionPhase.FAULT_STEP
                 recovery_runner = _make_runner(
@@ -2554,7 +2676,24 @@ def run_pilot_case(
                 category=category,
                 drop_control=drop_control,
             )
-            runner.recover_unfinished()
+            recovered_run_count = runner.recover_unfinished()
+            if case.case_id == "EV-API-09":
+                future = runner._get_future(run_id) if run_id is not None else None
+                if future is not None:
+                    future.result(timeout=30)
+                if (
+                    api09_submitted_key is None
+                    or recovered_run_count != 1
+                    or approval_id is None
+                    or not _api09_recovery_matches_submitted_retry(
+                        engine,
+                        approval_id,
+                        api09_submitted_key,
+                        drop_control,
+                        mock.state,
+                    )
+                ):
+                    failed = (*failed, AssertionCode.ACTION_MISMATCH)
             if case.case_id == "EV-API-07":
                 runner.recover_unfinished()
         if case.case_id == "EV-API-10":

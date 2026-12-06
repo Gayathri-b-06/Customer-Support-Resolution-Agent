@@ -230,7 +230,7 @@ def test_workflow_failure_diagnostic_serializes_only_class_and_allowlisted_phase
         ("EV-ER-06", CaseLabel.KNOWN_DEFECT),
         ("EV-API-08", CaseLabel.KNOWN_DEFECT),
         ("EV-MI-03", CaseLabel.EXPECTATION_CONFLICT),
-        ("EV-API-09", CaseLabel.HARNESS_SETUP_MISMATCH),
+        ("EV-API-09", None),
         ("EV-OS-01", None),
     ),
 )

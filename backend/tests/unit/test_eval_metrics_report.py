@@ -7,7 +7,12 @@ import pytest
 
 from app.domain.enums import RefundOperationStatus, RunStatus, TicketStatus
 from evals.case_schema import EvalCase, EvalGroup
-from evals.metrics_report import render_metrics_report
+from evals.metrics_report import (
+    CaseResult,
+    SavedMetricsResult,
+    _post_run_correction_lines,
+    render_metrics_report,
+)
 from evals.result_writer import (
     AssertionCode,
     CallCounts,
@@ -157,12 +162,13 @@ def _write_inputs(
         failed_evidence[-1][0]["expected_refund_operations"] = 1
         failed_evidence[-1][0]["expected_provider_refunds"] = 1
         definitions.extend(failed_evidence)
-        for case, _result in definitions:
-            if case["case_id"] == "EV-API-09":
-                case["expected_refund_operations"] = 1
-                case["expected_provider_refunds"] = 1
     case_rows = [case for case, _result in definitions]
     result_rows = [result for _case, result in definitions]
+    for case in case_rows:
+        if case["case_id"] == "EV-API-09":
+            case["expected_refund_operations"] = 1
+            case["expected_provider_refunds"] = 1
+            case["expected_refund_status"] = "succeeded"
     if duplicate_case:
         case_rows.append(case_rows[0])
     if duplicate_result:
@@ -222,7 +228,7 @@ def test_metrics_report_calculates_rates_labels_safety_and_validation_separately
     assert "All cases: **4/7 (57.1%)**" in report
     assert (
         "Excluding known-defect, expectation-conflict, and harness-mismatch labels: "
-        "**4/4 (100.0%)**"
+        "**4/5 (80.0%)**"
     ) in report
     assert (
         "tuning / human_assisted (all cases in that mode, including labeled defects): "
@@ -246,11 +252,36 @@ def test_metrics_report_calculates_rates_labels_safety_and_validation_separately
     assert "EV-API-08" in report and "EV-MI-03" in report and "EV-API-09" in report
     assert "known_defect report label: 1 cases — EV-API-08." in report
     assert "expectation_conflict (owner decides): 1 cases — EV-MI-03." in report
-    assert "harness_setup_mismatch (held-out API-09 untouched): 1 cases — EV-API-09." in report
+    assert "harness_setup_mismatch (historical saved row): 0 cases — none." in report
     assert (
         "Status wording accuracy: result rows contain statuses, not the "
         "customer-visible wording."
     ) in report
+
+
+def test_metrics_report_discloses_original_baseline_next_to_corrected_full_run() -> None:
+    case_values, result_values = _pair(
+        "EV-API-09",
+        split="held_out",
+        expected_mode="human_assisted",
+        expected_status=TicketStatus.RESOLVED,
+        passed=True,
+        refund_count=1,
+        provider_count=1,
+    )
+    item = CaseResult(
+        case=EvalCase.model_validate(case_values),
+        result=SavedMetricsResult.model_validate_json(json.dumps(result_values), strict=True),
+        label=None,
+    )
+
+    lines = _post_run_correction_lines((item,), all_count=60, passed_count=60)
+
+    assert "Original pre-correction baseline: **59/60**" in lines[3]
+    assert "Corrected full run: **60/60 (100.0%)**" in lines[4]
+    assert "same stored idempotency key" in lines[5]
+    assert "EV-MI-06's diagnostic reason alone changed" in lines[6]
+    assert _post_run_correction_lines((item,), all_count=1, passed_count=1) == ()
 
 
 def test_metrics_report_counts_two_active_operations_as_duplicate(tmp_path: Path) -> None:

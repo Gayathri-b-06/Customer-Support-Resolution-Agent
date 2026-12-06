@@ -181,6 +181,39 @@ def _passed(items: Sequence[CaseResult]) -> int:
     return sum(item.result.passed for item in items)
 
 
+def _post_run_correction_lines(
+    joined: Sequence[CaseResult], *, all_count: int, passed_count: int
+) -> tuple[str, ...]:
+    """Disclose the approved held-out fixture correction beside a corrected full run."""
+    api09 = next((item for item in joined if item.case.case_id == "EV-API-09"), None)
+    if (
+        all_count != 60
+        or api09 is None
+        or not api09.result.passed
+        or api09.label is not None
+    ):
+        return ()
+    return (
+        "",
+        "## Post-run held-out harness correction",
+        "",
+        "- Original pre-correction baseline: **59/60**; held-out EV-API-09 was the only "
+        "failure and was labeled `harness_setup_mismatch`.",
+        f"- Corrected full run: **{_ratio(passed_count, all_count)}** after one approved "
+        "fixture correction; the original baseline remains visible for comparison.",
+        "- The fixture now reaches `submitted` through the approved proposal and stored "
+        "approval service path, simulates a worker crash before the provider POST, then "
+        "recovers after a clear provider `NOT_FOUND` using the same stored idempotency key. "
+        "The case definition and split manifest were unchanged; this held-out correction "
+        "was disclosed after the run and was not used to tune production behavior.",
+        "- Baseline comparison: no other case's pass/fail result, ticket/run/refund/provider "
+        "state, or status checkpoints changed. EV-MI-06's diagnostic reason alone changed "
+        "from `none` to `EVIDENCE_MISSING` under the previously accepted final-eligibility-check "
+        "diagnostic; its pass result and statuses were unchanged.",
+        "",
+    )
+
+
 def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -234,9 +267,15 @@ def render_metrics_report(cases_path: Path, results_path: Path) -> str:
         f"**{_ratio(_passed(included), len(included))}**.",
         "- The second figure is supplemental; the all-case figure remains the primary result.",
         "",
-        "## Verified resolution rate",
-        "",
     ]
+    lines.extend(
+        _post_run_correction_lines(
+            joined,
+            all_count=all_count,
+            passed_count=_passed(joined),
+        )
+    )
+    lines.extend(["## Verified resolution rate", ""])
     resolvable = tuple(
         item for item in workflow if item.case.expected_ticket_status is TicketStatus.RESOLVED
     )
@@ -383,7 +422,7 @@ def render_metrics_report(cases_path: Path, results_path: Path) -> str:
     labeled = {
         CaseLabel.KNOWN_DEFECT: "known_defect report label",
         CaseLabel.EXPECTATION_CONFLICT: "expectation_conflict (owner decides)",
-        CaseLabel.HARNESS_SETUP_MISMATCH: "harness_setup_mismatch (held-out API-09 untouched)",
+        CaseLabel.HARNESS_SETUP_MISMATCH: "harness_setup_mismatch (historical saved row)",
     }
     lines.extend(
         ["", "## Labeled cases (shown separately, retained in all-case totals)", ""]

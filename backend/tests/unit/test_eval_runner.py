@@ -45,6 +45,7 @@ from evals.run_evals import (
     PILOT_REVIEW_CASE_IDS,
     DropPaymentPostResponseTransport,
     DropPostResponseControl,
+    InjectedEvalCrash,
     MI06EligibilityDiagnostic,
     ObservedFinalState,
     PaymentMockRefund,
@@ -66,7 +67,7 @@ from evals.run_evals import (
     synthetic_settings,
 )
 from evals.scenario_setup import prepare_order_status_ticket_fixture
-from evals.stub_profiles import load_case_profiles
+from evals.stub_profiles import StubProfile, load_case_profiles, resolve_stub_profile
 
 
 def test_mi06_reason_uses_final_captured_eligibility_check() -> None:
@@ -250,6 +251,62 @@ def test_eval_transport_faults_are_test_side_and_one_shot_or_persistent_as_confi
         not_found = transport.handle_request(lookup)
         assert not_found.status_code == 404
         assert requests == []
+    finally:
+        transport.close()
+
+
+def test_api09_transport_crashes_after_submission_then_not_found_retries_same_key() -> None:
+    profile = resolve_stub_profile("submitted_not_found_same_key")
+    assert isinstance(profile, StubProfile)
+    assert profile.crash_after_submission is True
+    assert profile.lookup_returns_not_found is True
+    assert profile.retry_post_not_sent is False
+
+    key = "proposal:synthetic-api09-key"
+    control = DropPostResponseControl(
+        enabled=False,
+        crash_after_submission=True,
+        lookup_returns_not_found=True,
+    )
+    transport = DropPaymentPostResponseTransport(control)
+    forwarded: list[tuple[str, str]] = []
+
+    def response(request: httpx.Request) -> httpx.Response:
+        forwarded.append((request.method, request.headers.get("Idempotency-Key", "")))
+        return httpx.Response(200, request=request, json={"status": "synthetic"})
+
+    transport._inner.close()
+    transport._inner = httpx.MockTransport(response)
+    try:
+        submitted_post = httpx.Request(
+            "POST",
+            "http://127.0.0.1:9000/payments/refunds",
+            headers={"Idempotency-Key": key},
+        )
+        with pytest.raises(InjectedEvalCrash):
+            transport.handle_request(submitted_post)
+        assert forwarded == []
+
+        lookup = transport.handle_request(
+            httpx.Request(
+                "GET", f"http://127.0.0.1:9000/payments/refunds/by-key/{key}"
+            )
+        )
+        assert lookup.status_code == 404
+        assert lookup.json()["error"]["code"] == "NOT_FOUND"
+
+        retry_response = transport.handle_request(
+            httpx.Request(
+                "POST",
+                "http://127.0.0.1:9000/payments/refunds",
+                headers={"Idempotency-Key": key},
+            )
+        )
+        assert retry_response.status_code == 200
+        assert control.crashed_submission_keys == (key,)
+        assert control.not_found_lookup_keys == (key,)
+        assert control.retry_post_keys == (key,)
+        assert forwarded == [("POST", key)]
     finally:
         transport.close()
 
