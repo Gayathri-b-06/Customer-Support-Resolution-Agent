@@ -99,4 +99,8 @@ def test_domain_enums_match_prd_values() -> None:
         "POLICY_NOT_FOUND",
         "POLICY_CONFLICT",
         "ORDER_NOT_VERIFIED",
+        "CONFIG_MISSING",
+        "LLM_TIMEOUT",
+        "EMBEDDING_UNAVAILABLE",
+        "WORKFLOW_EXECUTION_FAILED",
     }

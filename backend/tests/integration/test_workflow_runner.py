@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
@@ -16,7 +17,9 @@ from pydantic import SecretStr
 from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.agents.llm_client import LLMTimeoutError
 from app.api.deps import get_app_settings, get_clock, get_db_session
+from app.clients.errors import EmbeddingUnavailableError
 from app.clients.models import TrackingResult
 from app.config import Settings
 from app.db.models.models import (
@@ -32,10 +35,13 @@ from app.db.models.models import (
     User,
     WorkflowRun,
 )
+from app.db.repositories import refund_repository
 from app.domain.clock import FixedClock
 from app.domain.enums import (
     EligibilityOutcome,
+    InspectionStatus,
     RefundOperationStatus,
+    ReturnStatus,
     RunStatus,
     TicketStatus,
 )
@@ -43,6 +49,7 @@ from app.domain.status_messages import order_status_answer_message
 from app.services import message_service, run_service, ticket_service
 from app.services.chat_card_service import build_order_card
 from app.services.ownership import NotFoundError
+from app.services.proposal_service import proposal_payload_hash
 from app.tools.results import OrderData, OrderItemData
 from app.workflows.checkpointer import open_postgres_checkpointer
 from app.workflows.graph import (
@@ -53,6 +60,7 @@ from app.workflows.graph import (
 from app.workflows.runner import (
     PostgresWorkflowExecutor,
     RunNotResumableError,
+    WorkflowConfigurationMissingError,
     WorkflowExecutor,
     WorkflowRunner,
 )
@@ -175,8 +183,74 @@ class BlockingExecutor:
 
 
 class RaisingExecutor:
+    def __init__(self, error: Exception | None = None) -> None:
+        self.error = error or SyntheticWorkflowFailure("synthetic internal detail")
+
     def invoke(self, _state: WorkflowState | Command[object], *, run_id: str) -> WorkflowState:
         assert run_id
+        raise self.error
+
+
+class ExistingOperationRaisingExecutor:
+    def __init__(
+        self,
+        engine: Engine,
+        ticket_id: UUID,
+        operation_status: RefundOperationStatus,
+    ) -> None:
+        self.engine = engine
+        self.ticket_id = ticket_id
+        self.operation_status = operation_status
+
+    def invoke(self, _state: WorkflowState | Command[object], *, run_id: str) -> WorkflowState:
+        with Session(self.engine) as session, session.begin():
+            ticket = session.get(Ticket, self.ticket_id)
+            assert ticket is not None
+            order = session.get(Order, ticket.order_id)
+            assert order is not None
+            returned = Return(
+                order_id=order.id,
+                status=ReturnStatus.RECEIVED.value,
+                requested_at=NOW,
+                received_at=NOW,
+                inspection_status=InspectionStatus.PASSED.value,
+                created_at=NOW,
+                updated_at=NOW,
+            )
+            session.add(returned)
+            session.flush()
+            payload: dict[str, object] = {
+                "order_id": str(order.id),
+                "amount_minor": 249900,
+                "currency": "INR",
+                "action_type": "request_refund_approval",
+            }
+            proposal = ActionProposal(
+                run_id=UUID(run_id),
+                action_type="request_refund_approval",
+                status="approved",
+                payload=payload,
+                payload_hash=proposal_payload_hash(payload),
+                amount_minor=249900,
+                currency="INR",
+                created_at=NOW,
+                updated_at=NOW,
+            )
+            session.add(proposal)
+            session.flush()
+            session.add(
+                RefundOperation(
+                    order_id=order.id,
+                    return_id=returned.id,
+                    proposal_id=proposal.id,
+                    amount_minor=249900,
+                    currency="INR",
+                    idempotency_key=f"runner-failure:{proposal.id}",
+                    status=self.operation_status.value,
+                    created_at=NOW,
+                    updated_at=NOW,
+                )
+            )
         raise SyntheticWorkflowFailure("synthetic internal detail")
 
 
@@ -212,13 +286,15 @@ def _runner(
     )
 
 
-def _new_ticket(engine: Engine, suffix: str) -> tuple[UUID, UUID, UUID, str]:
+def _new_ticket(
+    engine: Engine, suffix: str, *, order_display_id: str = "ORD102"
+) -> tuple[UUID, UUID, UUID, str]:
     with Session(engine) as session:
         user = session.scalar(select(User).where(User.email == "ananya.customer@example.test"))
         assert user is not None
         customer = session.scalar(select(Customer).where(Customer.user_id == user.id))
         assert customer is not None
-        order = session.scalar(select(Order).where(Order.display_id == "ORD102"))
+        order = session.scalar(select(Order).where(Order.display_id == order_display_id))
         assert order is not None
         display_id = f"TKT-{suffix}"
         ticket = Ticket(
@@ -448,8 +524,9 @@ def test_duplicate_start_reuses_the_same_active_run(
         runner.close()
 
 
-def test_workflow_failure_is_recorded_safely_without_ticket_status_write(
+def test_unexpected_workflow_failure_escalates_investigating_ticket_safely(
     prepared_test_database: MigrationControl,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     engine = prepared_test_database.engine
     ticket_id, customer_id, user_id, display_id = _new_ticket(engine, "91010")
@@ -465,12 +542,99 @@ def test_workflow_failure_is_recorded_safely_without_ticket_status_write(
         ticket, run = _ticket_and_run(engine, ticket_id, result.run.run_id)
         assert run.status == RunStatus.FAILED.value
         assert run.metrics == {
-            "failure_reason": "SYNTHETIC_WORKFLOW_FAILURE",
+            "failure_reason": "WORKFLOW_EXECUTION_FAILED",
+            "reason_code": "WORKFLOW_EXECUTION_FAILED",
             "step_count": 0,
             "model_call_count": 0,
         }
-        assert ticket.status == TicketStatus.INVESTIGATING.value
+        assert ticket.status == TicketStatus.ESCALATED.value
         assert "synthetic internal detail" not in str(run.metrics)
+        failure_record = next(
+            record
+            for record in caplog.records
+            if record.name == "app.workflows.runner"
+            and record.getMessage() == "Workflow run failed safely"
+        )
+        assert getattr(failure_record, "exception_class", None) == "SyntheticWorkflowFailure"
+        assert getattr(failure_record, "node_name", None) == "unknown"
+        assert failure_record.exc_info is None
+        assert "synthetic internal detail" not in failure_record.getMessage()
+    finally:
+        runner.close()
+
+
+@pytest.mark.parametrize(
+    ("error", "expected_reason"),
+    [
+        (WorkflowConfigurationMissingError(), "CONFIG_MISSING"),
+        (LLMTimeoutError(), "LLM_TIMEOUT"),
+        (EmbeddingUnavailableError(), "EMBEDDING_UNAVAILABLE"),
+    ],
+)
+def test_typed_workflow_failures_record_safe_reviewer_reason(
+    prepared_test_database: MigrationControl,
+    error: Exception,
+    expected_reason: str,
+) -> None:
+    engine = prepared_test_database.engine
+    ticket_id, customer_id, user_id, display_id = _new_ticket(
+        engine, uuid4().hex[:8]
+    )
+    runner = _runner(engine, RaisingExecutor(error))
+    try:
+        with Session(engine) as session:
+            result = runner.start(
+                session,
+                customer_id=customer_id,
+                authenticated_user_id=user_id,
+                ticket_display_id=display_id,
+            )
+        ticket, run = _ticket_and_run(engine, ticket_id, result.run.run_id)
+        assert run.status == RunStatus.FAILED.value
+        assert run.metrics is not None
+        assert run.metrics["failure_reason"] == expected_reason
+        assert run.metrics["reason_code"] == expected_reason
+        assert ticket.status == TicketStatus.ESCALATED.value
+    finally:
+        runner.close()
+
+
+@pytest.mark.parametrize(
+    ("operation_status", "order_display_id"),
+    [
+        (RefundOperationStatus.RESERVED, "ORD102"),
+        (RefundOperationStatus.PROCESSING, "ORD103"),
+        (RefundOperationStatus.UNKNOWN, "ORD104"),
+    ],
+)
+def test_workflow_failure_does_not_touch_ticket_when_refund_operation_exists(
+    prepared_test_database: MigrationControl,
+    operation_status: RefundOperationStatus,
+    order_display_id: str,
+) -> None:
+    engine = prepared_test_database.engine
+    ticket_id, customer_id, user_id, display_id = _new_ticket(
+        engine, uuid4().hex[:8], order_display_id=order_display_id
+    )
+    runner = _runner(
+        engine,
+        ExistingOperationRaisingExecutor(engine, ticket_id, operation_status),
+    )
+    try:
+        with Session(engine) as session:
+            result = runner.start(
+                session,
+                customer_id=customer_id,
+                authenticated_user_id=user_id,
+                ticket_display_id=display_id,
+            )
+        ticket, run = _ticket_and_run(engine, ticket_id, result.run.run_id)
+        assert run.status == RunStatus.FAILED.value
+        assert run.metrics is not None
+        assert run.metrics["reason_code"] == "WORKFLOW_EXECUTION_FAILED"
+        with Session(engine) as session:
+            assert refund_repository.ticket_has_refund_operation(session, ticket_id)
+        assert ticket.status == TicketStatus.INVESTIGATING.value
     finally:
         runner.close()
 
@@ -875,6 +1039,55 @@ def _checkpoint_handlers() -> dict[str, WorkflowHandler]:
         "execute_refund": passthrough,
         "finish": passthrough,
     }
+
+
+def test_unexpected_graph_node_failure_logs_class_and_checkpoint_node_without_details(
+    prepared_test_database: MigrationControl,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    engine = prepared_test_database.engine
+    _ticket_id, customer_id, user_id, display_id = _new_ticket(engine, "91013")
+    handlers = _checkpoint_handlers()
+
+    def fail_retrieval(_state: WorkflowState) -> dict[str, object]:
+        raise RuntimeError("synthetic customer text https://private.invalid API_KEY=fake")
+
+    handlers["retrieve_policy"] = fail_retrieval
+    runner = _runner(
+        engine,
+        PostgresWorkflowExecutor(
+            prepared_test_database.database_url,
+            handlers,
+            max_workflow_steps=25,
+        ),
+    )
+    try:
+        with caplog.at_level(logging.WARNING, logger="app.workflows.runner"):
+            with Session(engine) as session:
+                result = runner.start(
+                    session,
+                    customer_id=customer_id,
+                    authenticated_user_id=user_id,
+                    ticket_display_id=display_id,
+                )
+            future = runner._get_future(result.run.run_id)
+            assert future is not None
+            future.result(timeout=5)
+
+        failure_record = next(
+            record
+            for record in caplog.records
+            if record.name == "app.workflows.runner"
+            and record.getMessage() == "Workflow run failed safely"
+        )
+        assert getattr(failure_record, "exception_class", None) == "RuntimeError"
+        assert getattr(failure_record, "node_name", None) == "retrieve_policy"
+        assert failure_record.exc_info is None
+        assert "synthetic customer text" not in failure_record.getMessage()
+        assert "private.invalid" not in failure_record.getMessage()
+        assert "API_KEY" not in failure_record.getMessage()
+    finally:
+        runner.close()
 
 
 def test_runner_resume_survives_executor_and_saver_recreation(

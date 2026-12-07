@@ -57,6 +57,18 @@ def ticket_for_operation(session: Session, operation_id: UUID) -> Ticket | None:
     return session.scalar(statement)
 
 
+def ticket_has_refund_operation(session: Session, ticket_id: UUID) -> bool:
+    """Return whether any persisted refund operation belongs to this ticket's runs."""
+    statement = (
+        select(RefundOperation.id)
+        .join(ActionProposal, ActionProposal.id == RefundOperation.proposal_id)
+        .join(WorkflowRun, WorkflowRun.id == ActionProposal.run_id)
+        .where(WorkflowRun.ticket_id == ticket_id)
+        .limit(1)
+    )
+    return session.scalar(statement) is not None
+
+
 def recoverable_ids(session: Session, limit: int) -> tuple[UUID, ...]:
     statement = (
         select(RefundOperation.id)

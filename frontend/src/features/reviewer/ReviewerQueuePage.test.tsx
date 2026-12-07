@@ -95,6 +95,31 @@ describe("reviewer queue screen", () => {
     expect(screen.getByText("Expired")).toBeInTheDocument();
   });
 
+  it("renders workflow failure reason codes as plain reviewer text", () => {
+    const pending = {
+      ...responses.pending,
+      items: [row({ flags: [
+        { code: "Escalated", reason_code: "CONFIG_MISSING" },
+        { code: "Escalated", reason_code: "LLM_TIMEOUT" },
+        { code: "Escalated", reason_code: "EMBEDDING_UNAVAILABLE" },
+        { code: "Escalated", reason_code: "WORKFLOW_EXECUTION_FAILED" },
+      ] })],
+    };
+    vi.mocked(useReviewerQueue).mockImplementation((tab) => ({
+      data: tab === "pending" ? pending : responses[tab],
+      error: null,
+      isPending: false,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useReviewerQueue>));
+
+    renderQueue();
+
+    expect(screen.getByText("Escalated · CONFIG_MISSING")).toBeInTheDocument();
+    expect(screen.getByText("Escalated · LLM_TIMEOUT")).toBeInTheDocument();
+    expect(screen.getByText("Escalated · EMBEDDING_UNAVAILABLE")).toBeInTheDocument();
+    expect(screen.getByText("Escalated · WORKFLOW_EXECUTION_FAILED")).toBeInTheDocument();
+  });
+
   it("announces one queue status change across repeated refetch renders", async () => {
     let pendingStatus: ReviewerQueueItem["ticket_status"] = "awaiting_review";
     vi.mocked(useReviewerQueue).mockImplementation((tab) => ({

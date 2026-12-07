@@ -86,7 +86,7 @@ from app.workflows.nodes.classify import record_classification
 from app.workflows.nodes.wait_for_approval import wait_for_approval
 from app.workflows.nodes.wait_for_customer import wait_for_customer
 from app.workflows.routing import apply_policy_retrieval_gate
-from app.workflows.runner import WorkflowRunner
+from app.workflows.runner import WorkflowConfigurationMissingError, WorkflowRunner
 from app.workflows.state import WorkflowState
 
 
@@ -314,7 +314,7 @@ def build_production_workflow_runner(
 
     def default_llm_factory(budget: PerRunBudget, shared_pacer: TokenPacer) -> LLMClient:
         if settings.groq_api_key is None or not settings.llm_model:
-            raise RuntimeError("LLM configuration is unavailable")
+            raise WorkflowConfigurationMissingError
         return LLMClient(
             settings.llm_model,
             settings.groq_api_key,
@@ -326,7 +326,7 @@ def build_production_workflow_runner(
 
     def default_embedding_factory() -> ClosableEmbeddingProvider:
         if settings.nvidia_api_key is None or not settings.embedding_model:
-            raise RuntimeError("Embedding configuration is unavailable")
+            raise WorkflowConfigurationMissingError
         return EmbeddingClient(
             settings.nvidia_api_key,
             settings.embedding_model,

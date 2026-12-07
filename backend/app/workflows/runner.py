@@ -14,8 +14,11 @@ from langgraph.types import Command
 from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.agents.llm_client import LLMTimeoutError
+from app.clients.errors import EmbeddingUnavailableError
 from app.config import Settings
 from app.db.models.models import Ticket
+from app.db.repositories import refund_repository
 from app.domain.clock import Clock
 from app.domain.enums import ReasonCode, RunStatus, TicketStatus
 from app.services import approval_service, audit_service, run_service
@@ -23,6 +26,7 @@ from app.services.run_service import RunStatusView
 from app.services.ticket_service import change_ticket_status
 from app.workflows.checkpointer import open_postgres_checkpointer
 from app.workflows.graph import (
+    NODE_NAMES,
     WorkflowCheckpointMissingError,
     WorkflowCheckpointStateError,
     WorkflowHandler,
@@ -53,6 +57,10 @@ class CheckpointRecoveryExecutor(Protocol):
     ) -> WorkflowState | WorkflowStepLimitExceeded: ...
 
 
+class WorkflowConfigurationMissingError(RuntimeError):
+    """A production provider cannot be built because its key or model is missing."""
+
+
 class PostgresWorkflowExecutor:
     """Open the app-owned LangGraph schema for each durable graph invocation."""
 
@@ -78,7 +86,13 @@ class PostgresWorkflowExecutor:
                 checkpointer=saver,
                 max_workflow_steps=self.max_workflow_steps,
             )
-            return invoke_workflow(graph, state, run_id=run_id)
+            try:
+                return invoke_workflow(graph, state, run_id=run_id)
+            except Exception as error:
+                node_name = _checkpoint_next_node(graph, run_id)
+                if node_name is not None:
+                    setattr(error, "workflow_node_name", node_name)
+                raise
 
 
 @dataclass(frozen=True)
@@ -472,17 +486,9 @@ class WorkflowRunner:
         except WorkflowCheckpointStateError as error:
             self._fail_invalid_checkpoint_state(run_id, error.reason_code)
         except Exception as error:
-            candidate = getattr(error, "reason_code", "WORKFLOW_EXECUTION_FAILED")
-            reason = (
-                candidate
-                if isinstance(candidate, str)
-                and candidate.isascii()
-                and candidate.replace("_", "").isalnum()
-                and candidate.isupper()
-                else "WORKFLOW_EXECUTION_FAILED"
-            )
-            logger.warning("Workflow run failed safely; reason_code=%s", reason)
-            self._save_result(run_id, state, str(reason))
+            reason = _workflow_failure_reason(error)
+            _log_workflow_failure(error, getattr(error, "workflow_node_name", None), reason)
+            self._save_result(run_id, state, reason.value)
 
     def _fail_missing_checkpoint(self, run_id: UUID) -> None:
         """Record a terminal run failure and audit event atomically, without ticket changes."""
@@ -560,7 +566,21 @@ class WorkflowRunner:
                 return
             if failure_reason is not None:
                 next_status = RunStatus.FAILED
-                metrics: dict[str, object] = {"failure_reason": failure_reason}
+                metrics: dict[str, object] = {
+                    "failure_reason": failure_reason,
+                    "reason_code": failure_reason,
+                }
+                if (
+                    TicketStatus(ticket.status) is TicketStatus.INVESTIGATING
+                    and not refund_repository.ticket_has_refund_operation(session, ticket.id)
+                ):
+                    change_ticket_status(
+                        session,
+                        ticket.id,
+                        TicketStatus.INVESTIGATING,
+                        TicketStatus.ESCALATED,
+                        now,
+                    )
             else:
                 next_status, metrics = _map_final_status(state)
                 if next_status is not RunStatus.FAILED:
@@ -578,6 +598,55 @@ class WorkflowRunner:
                     completed=next_status
                     in {RunStatus.COMPLETED, RunStatus.FAILED, RunStatus.ESCALATED},
                 )
+
+
+def _workflow_failure_reason(error: Exception) -> ReasonCode:
+    if isinstance(error, WorkflowConfigurationMissingError):
+        return ReasonCode.CONFIG_MISSING
+    if isinstance(error, LLMTimeoutError):
+        return ReasonCode.LLM_TIMEOUT
+    if isinstance(error, EmbeddingUnavailableError):
+        return ReasonCode.EMBEDDING_UNAVAILABLE
+    return ReasonCode.WORKFLOW_EXECUTION_FAILED
+
+
+def _checkpoint_next_node(graph: object, run_id: str) -> str | None:
+    """Read only a known node name from the latest saved graph checkpoint."""
+    compiled = getattr(graph, "compiled", None)
+    get_state = getattr(compiled, "get_state", None)
+    if not callable(get_state):
+        return None
+    try:
+        snapshot = get_state({"configurable": {"thread_id": run_id}})
+    except Exception:
+        return None
+    next_nodes = getattr(snapshot, "next", ())
+    if isinstance(next_nodes, tuple) and len(next_nodes) == 1:
+        node_name = next_nodes[0]
+        if isinstance(node_name, str) and node_name in NODE_NAMES:
+            return node_name
+    return None
+
+
+def _log_workflow_failure(
+    error: Exception, node_name: object, reason: ReasonCode | None = None
+) -> None:
+    """Log only allowlisted diagnostics; I never include provider or customer text."""
+    exception_class = type(error).__name__
+    if not exception_class.isascii() or not exception_class.isidentifier():
+        exception_class = "UnknownException"
+    safe_node_name = (
+        node_name if isinstance(node_name, str) and node_name in NODE_NAMES else "unknown"
+    )
+    safe_reason = reason or _workflow_failure_reason(error)
+    logger.warning(
+        "Workflow run failed safely",
+        extra={
+            "reason_code": safe_reason.value,
+            "exception_class": exception_class,
+            "node_name": safe_node_name,
+        },
+    )
 
 
 def _map_final_status(state: WorkflowState) -> tuple[RunStatus, dict[str, object]]:

@@ -794,7 +794,11 @@
           "DUPLICATE_ACTIVE_REFUND",
           "POLICY_NOT_FOUND",
           "POLICY_CONFLICT",
-          "ORDER_NOT_VERIFIED"
+          "ORDER_NOT_VERIFIED",
+          "CONFIG_MISSING",
+          "LLM_TIMEOUT",
+          "EMBEDDING_UNAVAILABLE",
+          "WORKFLOW_EXECUTION_FAILED"
         ],
         "title": "ReasonCode",
         "type": "string"
