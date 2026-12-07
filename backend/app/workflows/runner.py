@@ -640,7 +640,10 @@ def _log_workflow_failure(
     )
     safe_reason = reason or _workflow_failure_reason(error)
     logger.warning(
-        "Workflow run failed safely",
+        "Workflow run failed safely: class=%s node=%s code=%s",
+        exception_class,
+        safe_node_name,
+        safe_reason.value,
         extra={
             "reason_code": safe_reason.value,
             "exception_class": exception_class,

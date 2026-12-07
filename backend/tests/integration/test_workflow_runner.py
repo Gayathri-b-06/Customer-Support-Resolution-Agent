@@ -531,14 +531,21 @@ def test_unexpected_workflow_failure_escalates_investigating_ticket_safely(
     engine = prepared_test_database.engine
     ticket_id, customer_id, user_id, display_id = _new_ticket(engine, "91010")
     runner = _runner(engine, RaisingExecutor())
+    workflow_logger = logging.getLogger("app.workflows.runner")
+    logger_was_disabled = workflow_logger.disabled
+    workflow_logger.disabled = False
     try:
-        with Session(engine) as session:
-            result = runner.start(
-                session,
-                customer_id=customer_id,
-                authenticated_user_id=user_id,
-                ticket_display_id=display_id,
-            )
+        with caplog.at_level(logging.WARNING, logger="app.workflows.runner"):
+            with Session(engine) as session:
+                result = runner.start(
+                    session,
+                    customer_id=customer_id,
+                    authenticated_user_id=user_id,
+                    ticket_display_id=display_id,
+                )
+            future = runner._get_future(result.run.run_id)
+            assert future is not None
+            future.result(timeout=5)
         ticket, run = _ticket_and_run(engine, ticket_id, result.run.run_id)
         assert run.status == RunStatus.FAILED.value
         assert run.metrics == {
@@ -553,7 +560,11 @@ def test_unexpected_workflow_failure_escalates_investigating_ticket_safely(
             record
             for record in caplog.records
             if record.name == "app.workflows.runner"
-            and record.getMessage() == "Workflow run failed safely"
+            and record.getMessage()
+            == (
+                "Workflow run failed safely: class=SyntheticWorkflowFailure "
+                "node=unknown code=WORKFLOW_EXECUTION_FAILED"
+            )
         )
         assert getattr(failure_record, "exception_class", None) == "SyntheticWorkflowFailure"
         assert getattr(failure_record, "node_name", None) == "unknown"
@@ -561,6 +572,7 @@ def test_unexpected_workflow_failure_escalates_investigating_ticket_safely(
         assert "synthetic internal detail" not in failure_record.getMessage()
     finally:
         runner.close()
+        workflow_logger.disabled = logger_was_disabled
 
 
 @pytest.mark.parametrize(
@@ -1061,6 +1073,9 @@ def test_unexpected_graph_node_failure_logs_class_and_checkpoint_node_without_de
             max_workflow_steps=25,
         ),
     )
+    workflow_logger = logging.getLogger("app.workflows.runner")
+    logger_was_disabled = workflow_logger.disabled
+    workflow_logger.disabled = False
     try:
         with caplog.at_level(logging.WARNING, logger="app.workflows.runner"):
             with Session(engine) as session:
@@ -1078,7 +1093,11 @@ def test_unexpected_graph_node_failure_logs_class_and_checkpoint_node_without_de
             record
             for record in caplog.records
             if record.name == "app.workflows.runner"
-            and record.getMessage() == "Workflow run failed safely"
+            and record.getMessage()
+            == (
+                "Workflow run failed safely: class=RuntimeError "
+                "node=retrieve_policy code=WORKFLOW_EXECUTION_FAILED"
+            )
         )
         assert getattr(failure_record, "exception_class", None) == "RuntimeError"
         assert getattr(failure_record, "node_name", None) == "retrieve_policy"
@@ -1088,6 +1107,7 @@ def test_unexpected_graph_node_failure_logs_class_and_checkpoint_node_without_de
         assert "API_KEY" not in failure_record.getMessage()
     finally:
         runner.close()
+        workflow_logger.disabled = logger_was_disabled
 
 
 def test_runner_resume_survives_executor_and_saver_recreation(

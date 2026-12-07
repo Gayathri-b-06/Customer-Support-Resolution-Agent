@@ -34,9 +34,14 @@ def test_failure_log_contains_only_exception_class_and_graph_node(
     )
     assert getattr(record, "exception_class", None) == "RuntimeError"
     assert getattr(record, "node_name", None) == "retrieve_policy"
+    assert record.getMessage() == (
+        "Workflow run failed safely: class=RuntimeError "
+        "node=retrieve_policy code=WORKFLOW_EXECUTION_FAILED"
+    )
     assert "synthetic customer text" not in record.getMessage()
     assert "private.invalid" not in record.getMessage()
     assert "API_KEY" not in record.getMessage()
+    assert "Traceback" not in record.getMessage()
     assert record.exc_info is None
 
 
