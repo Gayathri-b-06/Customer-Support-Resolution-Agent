@@ -316,7 +316,23 @@ def test_groq_schema_matches_pydantic_and_requires_every_field(
     sent_schema = cast(dict[str, object], json_schema["schema"])
     assert sent_schema == llm_client_module._strict_schema(output_model.model_json_schema())
     _assert_closed_required_objects(sent_schema)
+    _assert_strict_schema_clean(sent_schema)
     assert all(field.is_required() for field in output_model.model_fields.values())
+
+
+def test_strict_schema_inlines_refs_drops_metadata_and_normalizes_name() -> None:
+    class NestedOutput(BaseModel):
+        label: str = "synthetic default"
+
+    class _SmokeOutput(BaseModel):
+        nested: NestedOutput
+        optional_note: str | None = None
+
+    schema = llm_client_module._strict_schema(_SmokeOutput.model_json_schema())
+
+    assert "$defs" not in schema
+    _assert_strict_schema_clean(schema)
+    assert llm_client_module._schema_name(_SmokeOutput) == "smoke_output"
 
 
 def _assert_closed_required_objects(schema: dict[str, object]) -> None:
@@ -332,6 +348,25 @@ def _assert_closed_required_objects(schema: dict[str, object]) -> None:
         for child in definitions.values():
             if isinstance(child, dict):
                 _assert_closed_required_objects(child)
+
+
+def _assert_strict_schema_clean(value: object) -> None:
+    if isinstance(value, dict):
+        assert "$ref" not in value
+        assert "title" not in value
+        assert "default" not in value
+        properties = value.get("properties")
+        if isinstance(properties, dict):
+            assert value["required"] == list(properties)
+            assert value["additionalProperties"] is False
+            for child in properties.values():
+                _assert_strict_schema_clean(child)
+        for key, child in value.items():
+            if key != "properties":
+                _assert_strict_schema_clean(child)
+    elif isinstance(value, list):
+        for child in value:
+            _assert_strict_schema_clean(child)
 
 
 def test_tool_call_is_separate_and_validates_arguments() -> None:

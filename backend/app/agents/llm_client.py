@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import re
 import threading
 import time
 from collections import deque
@@ -601,29 +602,89 @@ def _combined_usage(first: LLMUsage, second: LLMUsage) -> LLMUsage:
 
 
 def _strict_schema(schema: dict[str, object]) -> dict[str, object]:
-    """Close every object and mark every property required for Groq strict mode."""
-    result = dict(schema)
+    """Inline local refs and normalize a Pydantic schema for Groq strict mode."""
+    return _normalize_strict_schema(schema, schema, ())
+
+
+def _normalize_strict_schema(
+    schema: dict[str, object],
+    root_schema: dict[str, object],
+    ref_stack: tuple[str, ...],
+) -> dict[str, object]:
+    reference = schema.get("$ref")
+    if isinstance(reference, str):
+        if reference in ref_stack:
+            raise ValueError("Recursive JSON Schema references cannot be inlined")
+        target = _resolve_schema_ref(reference, root_schema)
+        merged = dict(target)
+        merged.update({key: value for key, value in schema.items() if key != "$ref"})
+        return _normalize_strict_schema(merged, root_schema, (*ref_stack, reference))
+
+    result: dict[str, object] = {}
+    for key, value in schema.items():
+        if key in {"$defs", "$ref", "title", "default"}:
+            continue
+        if key == "properties" and isinstance(value, dict):
+            result[key] = {
+                name: _normalize_strict_schema(child, root_schema, ref_stack)
+                if isinstance(child, dict)
+                else child
+                for name, child in value.items()
+            }
+        elif isinstance(value, dict):
+            result[key] = _normalize_strict_schema(value, root_schema, ref_stack)
+        elif isinstance(value, list):
+            result[key] = [
+                _normalize_strict_schema(child, root_schema, ref_stack)
+                if isinstance(child, dict)
+                else child
+                for child in value
+            ]
+        else:
+            result[key] = value
+
     properties = result.get("properties")
-    if isinstance(properties, dict):
-        result["required"] = list(properties)
+    if isinstance(properties, dict) or result.get("type") == "object":
+        result["required"] = list(properties) if isinstance(properties, dict) else []
         result["additionalProperties"] = False
-        for name, child in properties.items():
-            if isinstance(child, dict):
-                properties[name] = _strict_schema(child)
-    definitions = result.get("$defs")
-    if isinstance(definitions, dict):
-        result["$defs"] = {
-            name: _strict_schema(value) if isinstance(value, dict) else value
-            for name, value in definitions.items()
-        }
     return result
 
 
+def _resolve_schema_ref(reference: str, root_schema: dict[str, object]) -> dict[str, object]:
+    if reference == "#":
+        return root_schema
+    if not reference.startswith("#/"):
+        raise ValueError("Only local JSON Schema references can be inlined")
+
+    current: object = root_schema
+    for token in reference[2:].split("/"):
+        key = token.replace("~1", "/").replace("~0", "~")
+        if isinstance(current, dict):
+            current = current.get(key)
+        elif isinstance(current, list):
+            try:
+                current = current[int(key)]
+            except (ValueError, IndexError):
+                raise ValueError("Unresolvable JSON Schema reference") from None
+        else:
+            raise ValueError("Unresolvable JSON Schema reference")
+        if current is None:
+            raise ValueError("Unresolvable JSON Schema reference")
+    if not isinstance(current, dict):
+        raise ValueError("JSON Schema reference must resolve to an object")
+    return current
+
+
 def _schema_name(model: type[BaseModel]) -> str:
-    name = model.__name__.lower()
-    return "".join(
-        character if character.isalnum() or character == "_" else "_" for character in name
-    )
+    raw_name = model.__name__.strip("_-")
+    name = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", raw_name)
+    name = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", name)
+    name = "".join(
+        character if character.isalnum() or character in "_-" else "_"
+        for character in name
+    ).strip("_-").lower()
+    name = name[:64].rstrip("_-")
+    return name if name and name[0].isalnum() else "schema_output"
 
 
 def _tool_schema(tool: ToolDefinition) -> dict[str, object]:
