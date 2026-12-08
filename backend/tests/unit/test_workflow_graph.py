@@ -46,7 +46,7 @@ def _handlers(
         "wait_for_customer": wait_for_customer,
         "answer_only": mark("answer_only"),
         "escalate": mark("escalate"),
-        "draft_proposal": mark("draft_proposal"),
+        "draft_proposal": mark("draft_proposal", {"proposal_draft": {"synthetic": True}}),
         "validate_proposal": mark("validate_proposal"),
         "save_proposal": save_proposal_stub,
         "wait_for_approval": wait_for_approval_stub,
@@ -133,6 +133,102 @@ def test_eligible_graph_stops_with_phase3_status_after_no_write_stubs() -> None:
         "validate_proposal",
         "finish",
     ]
+
+
+def test_failed_proposal_draft_escalates_without_saving_proposal_or_approval() -> None:
+    trace: list[str] = []
+    persisted_records: list[str] = []
+
+    def rules(_state: WorkflowState) -> dict[str, object]:
+        trace.append("run_rules")
+        return {"eligibility_outcome": EligibilityOutcome.ELIGIBLE}
+
+    def failed_draft(_state: WorkflowState) -> dict[str, object]:
+        trace.append("draft_proposal")
+        return {
+            "run_status": "failed",
+            "error_details": {"reason_code": "DRAFT_REFERENCE_UNKNOWN"},
+        }
+
+    def save(_state: WorkflowState) -> dict[str, object]:
+        trace.append("save_proposal")
+        persisted_records.extend(("proposal", "approval"))
+        return {"proposal_id": "synthetic-proposal", "approval_id": "synthetic-approval"}
+
+    def escalate(_state: WorkflowState) -> dict[str, object]:
+        trace.append("escalate")
+        return {"run_status": "escalated"}
+
+    handlers = _handlers(trace, run_rules=rules) | {
+        "draft_proposal": failed_draft,
+        "escalate": escalate,
+        "save_proposal": save,
+    }
+    graph = build_workflow_graph(handlers, max_workflow_steps=25)
+
+    result = invoke_workflow(
+        graph,
+        {
+            "run_id": "synthetic-failed-draft-run",
+            "complaint_category": ComplaintCategory.REFUND_REQUEST,
+            "step_count": 0,
+        },
+        run_id="synthetic-failed-draft-run",
+    )
+
+    assert not isinstance(result, WorkflowStepLimitExceeded)
+    assert result["run_status"] == "escalated"
+    assert trace[-2:] == ["escalate", "finish"]
+    assert "save_proposal" not in trace
+    assert persisted_records == []
+
+
+def test_invalid_proposal_validation_escalates_without_saving_proposal_or_approval() -> None:
+    trace: list[str] = []
+    persisted_records: list[str] = []
+
+    def rules(_state: WorkflowState) -> dict[str, object]:
+        trace.append("run_rules")
+        return {"eligibility_outcome": EligibilityOutcome.ELIGIBLE}
+
+    def invalid_validation(_state: WorkflowState) -> dict[str, object]:
+        trace.append("validate_proposal")
+        return {
+            "run_status": "failed",
+            "error_details": {"reason_code": "DRAFT_VALIDATION_FAILED"},
+        }
+
+    def save(_state: WorkflowState) -> dict[str, object]:
+        trace.append("save_proposal")
+        persisted_records.extend(("proposal", "approval"))
+        return {"proposal_id": "synthetic-proposal", "approval_id": "synthetic-approval"}
+
+    def escalate(_state: WorkflowState) -> dict[str, object]:
+        trace.append("escalate")
+        return {"run_status": "escalated"}
+
+    handlers = _handlers(trace, run_rules=rules) | {
+        "escalate": escalate,
+        "validate_proposal": invalid_validation,
+        "save_proposal": save,
+    }
+    graph = build_workflow_graph(handlers, max_workflow_steps=25)
+
+    result = invoke_workflow(
+        graph,
+        {
+            "run_id": "synthetic-invalid-draft-run",
+            "complaint_category": ComplaintCategory.REFUND_REQUEST,
+            "step_count": 0,
+        },
+        run_id="synthetic-invalid-draft-run",
+    )
+
+    assert not isinstance(result, WorkflowStepLimitExceeded)
+    assert result["run_status"] == "escalated"
+    assert trace[-2:] == ["escalate", "finish"]
+    assert "save_proposal" not in trace
+    assert persisted_records == []
 
 
 def test_interrupt_resumes_and_repeats_only_pure_wait_node() -> None:

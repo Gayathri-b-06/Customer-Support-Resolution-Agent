@@ -17,6 +17,20 @@ from app.workflows.state import WorkflowState
 WorkflowHandler = Callable[[WorkflowState], dict[str, object]]
 
 
+def _route_after_draft(state: WorkflowState) -> str:
+    if state.get("run_status") == "failed" or not isinstance(
+        state.get("proposal_draft"), dict
+    ):
+        return "escalate"
+    return "validate_proposal"
+
+
+def _route_after_validation(state: WorkflowState) -> str:
+    if state.get("run_status") == "failed":
+        return "escalate"
+    return "save_proposal"
+
+
 @dataclass(frozen=True)
 class WorkflowGraph:
     compiled: CompiledStateGraph[WorkflowState, None, WorkflowState, WorkflowState]
@@ -147,8 +161,16 @@ def build_workflow_graph(
     builder.add_edge("wait_for_customer", "gather_facts")
     builder.add_edge("answer_only", "finish")
     builder.add_edge("escalate", "finish")
-    builder.add_edge("draft_proposal", "validate_proposal")
-    builder.add_edge("validate_proposal", "save_proposal")
+    builder.add_conditional_edges(
+        "draft_proposal",
+        _route_after_draft,
+        {"validate_proposal": "validate_proposal", "escalate": "escalate"},
+    )
+    builder.add_conditional_edges(
+        "validate_proposal",
+        _route_after_validation,
+        {"save_proposal": "save_proposal", "escalate": "escalate"},
+    )
     builder.add_edge("save_proposal", "wait_for_approval")
     builder.add_edge("wait_for_approval", "execute_refund")
     builder.add_edge("execute_refund", "finish")
