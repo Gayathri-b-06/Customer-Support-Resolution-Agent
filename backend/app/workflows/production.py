@@ -126,7 +126,7 @@ class AuditedReadTool:
             self._record(False)
             raise
         model_dump = getattr(result, "model_dump", None)
-        serialized = model_dump(mode="json") if callable(model_dump) else {}
+        serialized = model_dump() if callable(model_dump) else {}
         success = isinstance(serialized, dict) and serialized.get("success") is not False
         self._record(success)
         return result
