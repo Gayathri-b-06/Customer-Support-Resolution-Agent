@@ -1179,6 +1179,77 @@ def test_failed_proposal_draft_escalates_ticket_without_saving_records(
         runner.close()
 
 
+def test_draft_failure_reason_is_preserved_in_metrics_and_safe_log(
+    prepared_test_database: MigrationControl,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    engine = prepared_test_database.engine
+    _ticket_id, customer_id, user_id, display_id = _new_ticket(engine, "91015")
+    handlers = _checkpoint_handlers()
+
+    def eligible_rules(_state: WorkflowState) -> dict[str, object]:
+        return {"eligibility_outcome": EligibilityOutcome.ELIGIBLE}
+
+    def failed_draft(_state: WorkflowState) -> dict[str, object]:
+        return {
+            "run_status": "failed",
+            "error_details": {
+                "reason_code": "DRAFT_REFERENCE_UNKNOWN",
+                "detail": "synthetic customer text; amount=249900",
+            },
+        }
+
+    def escalated(_state: WorkflowState) -> dict[str, object]:
+        return {"run_status": RunStatus.ESCALATED.value}
+
+    handlers["run_rules"] = eligible_rules
+    handlers["draft_proposal"] = failed_draft
+    handlers["escalate"] = escalated
+    runner = _runner(
+        engine,
+        PostgresWorkflowExecutor(
+            prepared_test_database.database_url,
+            handlers,
+            max_workflow_steps=25,
+        ),
+    )
+    workflow_logger = logging.getLogger("app.workflows.runner")
+    logger_was_disabled = workflow_logger.disabled
+    workflow_logger.disabled = False
+    try:
+        with caplog.at_level(logging.WARNING, logger="app.workflows.runner"):
+            with Session(engine) as session:
+                started = runner.start(
+                    session,
+                    customer_id=customer_id,
+                    authenticated_user_id=user_id,
+                    ticket_display_id=display_id,
+                )
+            future = runner._get_future(started.run.run_id)
+            assert future is not None
+            future.result(timeout=5)
+
+        _ticket, run = _ticket_and_run(engine, _ticket_id, started.run.run_id)
+        assert run.status == RunStatus.ESCALATED.value
+        assert run.metrics is not None
+        assert run.metrics["reason_code"] == "DRAFT_REFERENCE_UNKNOWN"
+        failure_record = next(
+            record
+            for record in caplog.records
+            if record.name == "app.workflows.runner"
+            and record.getMessage().startswith(
+                "Workflow run failed safely: class=AgentBaselineFailure "
+                "node=draft_proposal code=DRAFT_REFERENCE_UNKNOWN"
+            )
+        )
+        assert failure_record.exc_info is None
+        assert "synthetic customer text" not in failure_record.getMessage()
+        assert "249900" not in failure_record.getMessage()
+    finally:
+        runner.close()
+        workflow_logger.disabled = logger_was_disabled
+
+
 def test_runner_resume_survives_executor_and_saver_recreation(
     prepared_test_database: MigrationControl,
 ) -> None:

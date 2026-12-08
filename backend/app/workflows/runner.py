@@ -18,6 +18,7 @@ from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.agents.llm_client import LLMTimeoutError
+from app.agents.single_agent import AgentBaselineFailure
 from app.clients.errors import EmbeddingUnavailableError
 from app.config import Settings
 from app.db.models.models import Ticket
@@ -44,6 +45,9 @@ RECOVERY_BATCH_SIZE = 100
 _PHASE3_STUB_STATUS = "not_implemented_until_phase3"
 _BACKEND_ROOT = Path(__file__).resolve().parents[2]
 _SAFE_FUNCTION_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}\Z")
+_DRAFT_FAILURE_CODES = frozenset(code.value for code in AgentBaselineFailure) | frozenset(
+    {"DRAFT_NOT_ELIGIBLE", "DRAFT_MISSING", "DRAFT_VALIDATION_FAILED"}
+)
 
 
 class WorkflowExecutor(Protocol):
@@ -485,6 +489,9 @@ class WorkflowRunner:
             else:
                 state_result = result
                 failure_reason = None
+            draft_failure = _draft_failure_diagnostics(state_result)
+            if draft_failure is not None:
+                _log_draft_failure(*draft_failure)
             self._save_result(run_id, state_result, failure_reason)
         except WorkflowCheckpointMissingError:
             self._fail_missing_checkpoint(run_id)
@@ -660,6 +667,30 @@ def _log_workflow_failure(
     )
 
 
+def _draft_failure_diagnostics(state: WorkflowState) -> tuple[str, str, str] | None:
+    details = state.get("error_details")
+    if not isinstance(details, Mapping):
+        return None
+    code = details.get("reason_code")
+    if not isinstance(code, str) or code not in _DRAFT_FAILURE_CODES:
+        return None
+    if code in {failure.value for failure in AgentBaselineFailure}:
+        return code, "draft_proposal", "AgentBaselineFailure"
+    if code == "DRAFT_VALIDATION_FAILED":
+        return code, "validate_proposal", "ProposalValidationFailure"
+    return code, "draft_proposal", "ProposalDraftFailure"
+
+
+def _log_draft_failure(code: str, node_name: str, failure_class: str) -> None:
+    logger.warning(
+        "Workflow run failed safely: class=%s node=%s code=%s",
+        failure_class,
+        node_name,
+        code,
+        extra={"reason_code": code, "node_name": node_name},
+    )
+
+
 def _last_app_frames(error: BaseException) -> str:
     """Return up to three relative app frames, without locals or library paths."""
     frames: list[str] = []
@@ -704,6 +735,9 @@ def _map_final_status(state: WorkflowState) -> tuple[RunStatus, dict[str, object
     if raw_status == RunStatus.AWAITING_RECONCILIATION.value:
         return RunStatus.AWAITING_RECONCILIATION, {}
     if raw_status == RunStatus.ESCALATED.value:
+        draft_failure = _draft_failure_diagnostics(state)
+        if draft_failure is not None:
+            return RunStatus.ESCALATED, {"reason_code": draft_failure[0]}
         reasons = state.get("reason_codes", [])
         if reasons and isinstance(reasons[0], str):
             try:
@@ -712,7 +746,11 @@ def _map_final_status(state: WorkflowState) -> tuple[RunStatus, dict[str, object
                 pass
         return RunStatus.ESCALATED, {}
     if raw_status == RunStatus.FAILED.value:
-        return RunStatus.FAILED, {"failure_reason": "WORKFLOW_REPORTED_FAILURE"}
+        failed_metrics: dict[str, object] = {"failure_reason": "WORKFLOW_REPORTED_FAILURE"}
+        draft_failure = _draft_failure_diagnostics(state)
+        if draft_failure is not None:
+            failed_metrics["reason_code"] = draft_failure[0]
+        return RunStatus.FAILED, failed_metrics
     if raw_status == RunStatus.RUNNING.value:
         return RunStatus.RUNNING, {}
     if raw_status == RunStatus.COMPLETED.value:
