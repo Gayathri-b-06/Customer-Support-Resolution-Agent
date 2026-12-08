@@ -184,6 +184,9 @@ def apply_ticket_status_from_workflow(
     if state.get("run_status") == "waiting_for_customer_info" or state.get("__interrupt__"):
         change_ticket_status(session, ticket.id, current, TicketStatus.NEEDS_INFORMATION, now)
         return
+    if state.get("run_status") == RunStatus.ESCALATED.value:
+        change_ticket_status(session, ticket.id, current, TicketStatus.ESCALATED, now)
+        return
     outcome = state.get("eligibility_outcome")
     if outcome is None:
         return

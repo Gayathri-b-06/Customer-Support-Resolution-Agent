@@ -1111,6 +1111,74 @@ def test_unexpected_graph_node_failure_logs_class_and_checkpoint_node_without_de
         workflow_logger.disabled = logger_was_disabled
 
 
+def test_failed_proposal_draft_escalates_ticket_without_saving_records(
+    prepared_test_database: MigrationControl,
+) -> None:
+    engine = prepared_test_database.engine
+    ticket_id, customer_id, user_id, display_id = _new_ticket(engine, "91014")
+    handlers = _checkpoint_handlers()
+    saved_records: list[str] = []
+
+    def eligible_rules(_state: WorkflowState) -> dict[str, object]:
+        return {"eligibility_outcome": EligibilityOutcome.ELIGIBLE}
+
+    def failed_draft(_state: WorkflowState) -> dict[str, object]:
+        return {
+            "run_status": "failed",
+            "error_details": {"reason_code": "DRAFT_REFERENCE_UNKNOWN"},
+        }
+
+    def escalated(_state: WorkflowState) -> dict[str, object]:
+        return {"run_status": RunStatus.ESCALATED.value}
+
+    def save_proposal(_state: WorkflowState) -> dict[str, object]:
+        saved_records.extend(("proposal", "approval"))
+        return {"proposal_id": "synthetic-proposal", "approval_id": "synthetic-approval"}
+
+    handlers["run_rules"] = eligible_rules
+    handlers["draft_proposal"] = failed_draft
+    handlers["escalate"] = escalated
+    handlers["save_proposal"] = save_proposal
+    runner = _runner(
+        engine,
+        PostgresWorkflowExecutor(
+            prepared_test_database.database_url,
+            handlers,
+            max_workflow_steps=25,
+        ),
+    )
+    try:
+        with Session(engine) as session:
+            started = runner.start(
+                session,
+                customer_id=customer_id,
+                authenticated_user_id=user_id,
+                ticket_display_id=display_id,
+            )
+        future = runner._get_future(started.run.run_id)
+        assert future is not None
+        future.result(timeout=5)
+
+        ticket, run = _ticket_and_run(engine, ticket_id, started.run.run_id)
+        assert ticket.status == TicketStatus.ESCALATED.value
+        assert run.status == RunStatus.ESCALATED.value
+        assert saved_records == []
+        with Session(engine) as session:
+            assert session.scalar(
+                select(func.count()).select_from(ActionProposal).where(
+                    ActionProposal.run_id == started.run.run_id
+                )
+            ) == 0
+            assert session.scalar(
+                select(func.count())
+                .select_from(Approval)
+                .join(ActionProposal, Approval.proposal_id == ActionProposal.id)
+                .where(ActionProposal.run_id == started.run.run_id)
+            ) == 0
+    finally:
+        runner.close()
+
+
 def test_runner_resume_survives_executor_and_saver_recreation(
     prepared_test_database: MigrationControl,
 ) -> None:
