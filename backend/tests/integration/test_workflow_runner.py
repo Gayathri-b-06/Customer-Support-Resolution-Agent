@@ -1195,6 +1195,8 @@ def test_draft_failure_reason_is_preserved_in_metrics_and_safe_log(
             "run_status": "failed",
             "error_details": {
                 "reason_code": "DRAFT_REFERENCE_UNKNOWN",
+                "reference_failure_category": "unknown_evidence_ref",
+                "offending_reference_count": 2,
                 "detail": "synthetic customer text; amount=249900",
             },
         }
@@ -1233,18 +1235,23 @@ def test_draft_failure_reason_is_preserved_in_metrics_and_safe_log(
         assert run.status == RunStatus.ESCALATED.value
         assert run.metrics is not None
         assert run.metrics["reason_code"] == "DRAFT_REFERENCE_UNKNOWN"
+        assert run.metrics["reference_failure_category"] == "unknown_evidence_ref"
+        assert run.metrics["offending_reference_count"] == 2
         failure_record = next(
             record
             for record in caplog.records
             if record.name == "app.workflows.runner"
             and record.getMessage().startswith(
                 "Workflow run failed safely: class=AgentBaselineFailure "
-                "node=draft_proposal code=DRAFT_REFERENCE_UNKNOWN"
+                "node=draft_proposal code=DRAFT_REFERENCE_UNKNOWN "
+                "reference_category=unknown_evidence_ref offending_reference_count=2"
             )
         )
         assert failure_record.exc_info is None
         assert "synthetic customer text" not in failure_record.getMessage()
         assert "249900" not in failure_record.getMessage()
+        assert "synthetic customer text" not in str(run.metrics)
+        assert "249900" not in str(run.metrics)
     finally:
         runner.close()
         workflow_logger.disabled = logger_was_disabled

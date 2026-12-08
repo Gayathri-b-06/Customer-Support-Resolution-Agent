@@ -18,7 +18,7 @@ from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.agents.llm_client import LLMTimeoutError
-from app.agents.single_agent import AgentBaselineFailure
+from app.agents.single_agent import AgentBaselineFailure, DraftReferenceFailureCategory
 from app.clients.errors import EmbeddingUnavailableError
 from app.config import Settings
 from app.db.models.models import Ticket
@@ -667,21 +667,67 @@ def _log_workflow_failure(
     )
 
 
-def _draft_failure_diagnostics(state: WorkflowState) -> tuple[str, str, str] | None:
+def _draft_failure_diagnostics(
+    state: WorkflowState,
+) -> tuple[str, str, str, str | None, int | None] | None:
     details = state.get("error_details")
     if not isinstance(details, Mapping):
         return None
     code = details.get("reason_code")
     if not isinstance(code, str) or code not in _DRAFT_FAILURE_CODES:
         return None
+    reference_category: str | None = None
+    offending_reference_count: int | None = None
+    raw_category = details.get("reference_failure_category")
+    raw_count = details.get("offending_reference_count")
+    allowed_categories = {category.value for category in DraftReferenceFailureCategory}
+    if (
+        code == AgentBaselineFailure.DRAFT_REFERENCE_UNKNOWN.value
+        and isinstance(raw_category, str)
+        and raw_category in allowed_categories
+        and isinstance(raw_count, int)
+        and not isinstance(raw_count, bool)
+        and 0 <= raw_count <= 10000
+    ):
+        reference_category = raw_category
+        offending_reference_count = raw_count
     if code in {failure.value for failure in AgentBaselineFailure}:
-        return code, "draft_proposal", "AgentBaselineFailure"
+        return (
+            code,
+            "draft_proposal",
+            "AgentBaselineFailure",
+            reference_category,
+            offending_reference_count,
+        )
     if code == "DRAFT_VALIDATION_FAILED":
-        return code, "validate_proposal", "ProposalValidationFailure"
-    return code, "draft_proposal", "ProposalDraftFailure"
+        return code, "validate_proposal", "ProposalValidationFailure", None, None
+    return code, "draft_proposal", "ProposalDraftFailure", None, None
 
 
-def _log_draft_failure(code: str, node_name: str, failure_class: str) -> None:
+def _log_draft_failure(
+    code: str,
+    node_name: str,
+    failure_class: str,
+    reference_category: str | None,
+    offending_reference_count: int | None,
+) -> None:
+    if reference_category is not None and offending_reference_count is not None:
+        logger.warning(
+            "Workflow run failed safely: class=%s node=%s code=%s "
+            "reference_category=%s offending_reference_count=%s",
+            failure_class,
+            node_name,
+            code,
+            reference_category,
+            offending_reference_count,
+            extra={
+                "reason_code": code,
+                "node_name": node_name,
+                "reference_category": reference_category,
+                "offending_reference_count": offending_reference_count,
+            },
+        )
+        return
     logger.warning(
         "Workflow run failed safely: class=%s node=%s code=%s",
         failure_class,
@@ -737,7 +783,11 @@ def _map_final_status(state: WorkflowState) -> tuple[RunStatus, dict[str, object
     if raw_status == RunStatus.ESCALATED.value:
         draft_failure = _draft_failure_diagnostics(state)
         if draft_failure is not None:
-            return RunStatus.ESCALATED, {"reason_code": draft_failure[0]}
+            failure_metrics: dict[str, object] = {"reason_code": draft_failure[0]}
+            if draft_failure[3] is not None and draft_failure[4] is not None:
+                failure_metrics["reference_failure_category"] = draft_failure[3]
+                failure_metrics["offending_reference_count"] = draft_failure[4]
+            return RunStatus.ESCALATED, failure_metrics
         reasons = state.get("reason_codes", [])
         if reasons and isinstance(reasons[0], str):
             try:
@@ -750,6 +800,9 @@ def _map_final_status(state: WorkflowState) -> tuple[RunStatus, dict[str, object
         draft_failure = _draft_failure_diagnostics(state)
         if draft_failure is not None:
             failed_metrics["reason_code"] = draft_failure[0]
+            if draft_failure[3] is not None and draft_failure[4] is not None:
+                failed_metrics["reference_failure_category"] = draft_failure[3]
+                failed_metrics["offending_reference_count"] = draft_failure[4]
         return RunStatus.FAILED, failed_metrics
     if raw_status == RunStatus.RUNNING.value:
         return RunStatus.RUNNING, {}

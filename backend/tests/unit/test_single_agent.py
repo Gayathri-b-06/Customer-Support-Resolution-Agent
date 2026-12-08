@@ -503,6 +503,42 @@ def test_eligible_draft_without_policy_references_is_rejected() -> None:
     assert result.draft is None
 
 
+def test_missing_policy_references_has_safe_draft_diagnostic() -> None:
+    tool = FakeTool("get_order", "Read verified order", EmptyArguments, SuccessOutput({}))
+    fake = FakeLLM((_finish_round(),), _draft(policy_refs=()))
+
+    result = _run(fake, (tool,))
+
+    assert result.reference_failure_category == "missing_policy_refs"
+    assert result.offending_reference_count == 0
+
+
+def test_unknown_evidence_reference_has_safe_draft_diagnostic() -> None:
+    tool = FakeTool("get_order", "Read verified order", EmptyArguments, SuccessOutput({}))
+    fake = FakeLLM(
+        (_finish_round(),),
+        _draft(evidence_refs=("ORD102", "UNKNOWN-SYNTHETIC-REF")),
+    )
+
+    result = _run(fake, (tool,))
+
+    assert result.reference_failure_category == "unknown_evidence_ref"
+    assert result.offending_reference_count == 1
+
+
+def test_unknown_policy_reference_has_safe_draft_diagnostic() -> None:
+    tool = FakeTool("get_order", "Read verified order", EmptyArguments, SuccessOutput({}))
+    fake = FakeLLM(
+        (_finish_round(),),
+        _draft(policy_refs=("refund-policy:v9:unknown-section",)),
+    )
+
+    result = _run(fake, (tool,))
+
+    assert result.reference_failure_category == "unknown_policy_ref"
+    assert result.offending_reference_count == 1
+
+
 def test_policy_citation_from_a_tool_result_is_a_valid_policy_reference() -> None:
     search_output = SuccessOutput(
         data={

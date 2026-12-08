@@ -671,14 +671,22 @@ def _build_handlers(
                 max_tool_rounds=settings.max_agent_tool_rounds,
             )
             if baseline.failure is not None or baseline.draft is None:
+                error_details: dict[str, object] = {
+                    "reason_code": (
+                        baseline.failure.value if baseline.failure else "DRAFT_MISSING"
+                    )
+                }
+                if baseline.reference_failure_category is not None:
+                    error_details["reference_failure_category"] = (
+                        baseline.reference_failure_category.value
+                    )
+                    error_details["offending_reference_count"] = (
+                        baseline.offending_reference_count
+                    )
                 return {
                     "run_status": "failed",
                     "model_call_count": budget.calls_used,
-                    "error_details": {
-                        "reason_code": (
-                            baseline.failure.value if baseline.failure else "DRAFT_MISSING"
-                        )
-                    },
+                    "error_details": error_details,
                 }
             card = build_refund_proposal_card(baseline.amount_paise or 0)
             message_service.add_agent_card_message(

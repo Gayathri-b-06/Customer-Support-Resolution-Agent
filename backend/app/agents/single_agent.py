@@ -44,6 +44,12 @@ class AgentBaselineFailure(StrEnum):
     DRAFT_REFERENCE_UNKNOWN = "DRAFT_REFERENCE_UNKNOWN"
 
 
+class DraftReferenceFailureCategory(StrEnum):
+    MISSING_POLICY_REFS = "missing_policy_refs"
+    UNKNOWN_EVIDENCE_REF = "unknown_evidence_ref"
+    UNKNOWN_POLICY_REF = "unknown_policy_ref"
+
+
 @dataclass(frozen=True)
 class VerifiedEligibility:
     """Plain code-computed facts passed into the agent; no service objects cross this boundary."""
@@ -61,6 +67,8 @@ class AgentBaselineResult:
     draft: DraftProposal | None
     failure: AgentBaselineFailure | None
     prompt_version: str
+    reference_failure_category: DraftReferenceFailureCategory | None = None
+    offending_reference_count: int = 0
 
 
 def run_single_agent(
@@ -138,12 +146,29 @@ def run_single_agent(
     draft = structured.value
     if draft.action is not ProposalAction.REQUEST_REFUND_APPROVAL:
         return _failure_result(verified, AgentBaselineFailure.DRAFT_MISMATCH)
-    if (
-        not draft.policy_refs
-        or not set(draft.evidence_refs).issubset(gathered_facts)
-        or not set(draft.policy_refs).issubset(gathered_policy_refs)
-    ):
-        return _failure_result(verified, AgentBaselineFailure.DRAFT_REFERENCE_UNKNOWN)
+    missing_evidence_refs = set(draft.evidence_refs) - gathered_facts
+    missing_policy_refs = set(draft.policy_refs) - gathered_policy_refs
+    if not draft.policy_refs:
+        return _failure_result(
+            verified,
+            AgentBaselineFailure.DRAFT_REFERENCE_UNKNOWN,
+            reference_failure_category=DraftReferenceFailureCategory.MISSING_POLICY_REFS,
+            offending_reference_count=0,
+        )
+    if missing_evidence_refs:
+        return _failure_result(
+            verified,
+            AgentBaselineFailure.DRAFT_REFERENCE_UNKNOWN,
+            reference_failure_category=DraftReferenceFailureCategory.UNKNOWN_EVIDENCE_REF,
+            offending_reference_count=len(missing_evidence_refs),
+        )
+    if missing_policy_refs:
+        return _failure_result(
+            verified,
+            AgentBaselineFailure.DRAFT_REFERENCE_UNKNOWN,
+            reference_failure_category=DraftReferenceFailureCategory.UNKNOWN_POLICY_REF,
+            offending_reference_count=len(missing_policy_refs),
+        )
     return AgentBaselineResult(
         outcome=verified.outcome,
         amount_paise=verified.amount_paise,
@@ -251,7 +276,11 @@ def _policy_refs_from_output(tool_name: str, output: dict[str, object]) -> set[s
 
 
 def _failure_result(
-    verified: VerifiedEligibility, failure: AgentBaselineFailure
+    verified: VerifiedEligibility,
+    failure: AgentBaselineFailure,
+    *,
+    reference_failure_category: DraftReferenceFailureCategory | None = None,
+    offending_reference_count: int = 0,
 ) -> AgentBaselineResult:
     return AgentBaselineResult(
         outcome=verified.outcome,
@@ -259,4 +288,6 @@ def _failure_result(
         draft=None,
         failure=failure,
         prompt_version=PROMPT_VERSION,
+        reference_failure_category=reference_failure_category,
+        offending_reference_count=offending_reference_count,
     )
