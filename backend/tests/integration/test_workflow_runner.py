@@ -560,10 +560,10 @@ def test_unexpected_workflow_failure_escalates_investigating_ticket_safely(
             record
             for record in caplog.records
             if record.name == "app.workflows.runner"
-            and record.getMessage()
-            == (
+            and record.getMessage().startswith(
                 "Workflow run failed safely: class=SyntheticWorkflowFailure "
-                "node=unknown code=WORKFLOW_EXECUTION_FAILED"
+                "node=unknown code=WORKFLOW_EXECUTION_FAILED "
+                "frames=app/workflows/runner.py:"
             )
         )
         assert getattr(failure_record, "exception_class", None) == "SyntheticWorkflowFailure"
@@ -1093,14 +1093,15 @@ def test_unexpected_graph_node_failure_logs_class_and_checkpoint_node_without_de
             record
             for record in caplog.records
             if record.name == "app.workflows.runner"
-            and record.getMessage()
-            == (
+            and record.getMessage().startswith(
                 "Workflow run failed safely: class=RuntimeError "
-                "node=retrieve_policy code=WORKFLOW_EXECUTION_FAILED"
+                "node=retrieve_policy code=WORKFLOW_EXECUTION_FAILED "
+                "frames=app/workflows/runner.py:"
             )
         )
         assert getattr(failure_record, "exception_class", None) == "RuntimeError"
         assert getattr(failure_record, "node_name", None) == "retrieve_policy"
+        assert " <- app/workflows/graph.py:" in failure_record.getMessage()
         assert failure_record.exc_info is None
         assert "synthetic customer text" not in failure_record.getMessage()
         assert "private.invalid" not in failure_record.getMessage()

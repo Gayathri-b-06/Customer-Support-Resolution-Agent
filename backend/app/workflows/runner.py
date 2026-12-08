@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import logging
+import re
+import traceback
 from collections.abc import Mapping
 from concurrent.futures import Future, ThreadPoolExecutor, TimeoutError
 from dataclasses import dataclass
+from pathlib import Path
 from threading import Lock
 from typing import Protocol, cast
 from uuid import UUID, uuid4
@@ -39,6 +42,8 @@ from app.workflows.state import WorkflowState
 logger = logging.getLogger(__name__)
 RECOVERY_BATCH_SIZE = 100
 _PHASE3_STUB_STATUS = "not_implemented_until_phase3"
+_BACKEND_ROOT = Path(__file__).resolve().parents[2]
+_SAFE_FUNCTION_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}\Z")
 
 
 class WorkflowExecutor(Protocol):
@@ -639,17 +644,38 @@ def _log_workflow_failure(
         node_name if isinstance(node_name, str) and node_name in NODE_NAMES else "unknown"
     )
     safe_reason = reason or _workflow_failure_reason(error)
+    safe_frames = _last_app_frames(error)
     logger.warning(
-        "Workflow run failed safely: class=%s node=%s code=%s",
+        "Workflow run failed safely: class=%s node=%s code=%s frames=%s",
         exception_class,
         safe_node_name,
         safe_reason.value,
+        safe_frames,
         extra={
             "reason_code": safe_reason.value,
             "exception_class": exception_class,
             "node_name": safe_node_name,
+            "app_frames": safe_frames,
         },
     )
+
+
+def _last_app_frames(error: BaseException) -> str:
+    """Return up to three relative app frames, without locals or library paths."""
+    frames: list[str] = []
+    for frame in traceback.extract_tb(error.__traceback__):
+        try:
+            relative_path = Path(frame.filename).resolve().relative_to(_BACKEND_ROOT)
+        except (OSError, ValueError):
+            continue
+        path = relative_path.as_posix()
+        if not path.startswith("app/"):
+            continue
+        function = frame.name
+        if not _SAFE_FUNCTION_NAME.fullmatch(function):
+            function = "unknown"
+        frames.append(f"{path}:{frame.lineno} {function}")
+    return " <- ".join(frames[-3:]) if frames else "none"
 
 
 def _map_final_status(state: WorkflowState) -> tuple[RunStatus, dict[str, object]]:
