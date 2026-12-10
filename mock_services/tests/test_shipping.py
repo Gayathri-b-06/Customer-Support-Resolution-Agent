@@ -4,14 +4,39 @@ from fastapi.testclient import TestClient
 
 
 def test_shipping_returns_required_seeded_statuses(client: TestClient) -> None:
+    assert client.get("/shipping/orders/ORD102").json() == {
+        "order_reference": "ORD102",
+        "status": "delivered",
+        "carrier": "Synthetic Parcel",
+        "tracking_reference": "MOCK-ORD102",
+    }
     assert client.get("/shipping/orders/ORD113").json()["status"] == "processing"
     assert client.get("/shipping/orders/ORD114").json()["status"] == "in_transit"
     assert client.get("/shipping/orders/ORD110").json()["status"] == "delivered"
     assert client.get("/shipping/orders/ORD117").json()["status"] == "delivered"
 
 
+def test_shipping_returns_the_explicit_demo_order(client: TestClient) -> None:
+    response = client.get("/shipping/orders/ORD-DEMO-1")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "order_reference": "ORD-DEMO-1",
+        "status": "delivered",
+        "carrier": "Synthetic Parcel",
+        "tracking_reference": "MOCK-ORD-DEMO-1",
+    }
+
+
 def test_shipping_unknown_order_is_structured_not_found(client: TestClient) -> None:
     response = client.get("/shipping/orders/ORD999")
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "NOT_FOUND"
+
+
+def test_shipping_demo_prefix_does_not_make_unknown_ids_valid(client: TestClient) -> None:
+    response = client.get("/shipping/orders/ORD-NOPE-9")
+
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "NOT_FOUND"
 
