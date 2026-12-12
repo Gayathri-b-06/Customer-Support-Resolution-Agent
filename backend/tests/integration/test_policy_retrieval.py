@@ -15,12 +15,13 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.clients.embedding_client import EmbeddingInputType, EmbeddingVector
 from app.clients.errors import EmbeddingUnavailableError
-from app.domain.enums import ComplaintCategory, ReasonCode
+from app.domain.enums import ComplaintCategory, EligibilityOutcome, ReasonCode
 from app.policies import retrieval as retrieval_module
 from app.policies.retrieval import (
     RETRIEVAL_RESULT_COUNT,
     retrieve_policy,
 )
+from app.workflows.routing import apply_policy_retrieval_gate
 from scripts.ingest_policies import (
     ingest_policies,
     ingest_policies_with_embeddings,
@@ -32,6 +33,10 @@ from scripts.ingest_policies import (
 pytestmark = pytest.mark.integration
 
 TEST_MODEL = "synthetic-embedding-model"
+CUSTOMER_REFUND_REQUEST = (
+    "I would like to request a refund for this order. The return has been received "
+    "and inspection has passed. Please process my refund."
+)
 
 
 class StubEmbeddingProvider:
@@ -115,6 +120,116 @@ def _insert_active_refund_document(engine: Engine) -> tuple[UUID, UUID, UUID, UU
             {"id": ids[0]},
         )
     return document_id, ids[0], ids[1], ids[2]
+
+
+def _add_v2_embeddings(engine: Engine) -> None:
+    with engine.begin() as connection:
+        document_id = connection.execute(
+            text(
+                "SELECT id FROM app.policy_documents "
+                "WHERE document_key = 'refund-eligibility' AND version = 'v2'"
+            )
+        ).scalar_one()
+        connection.execute(
+            text(
+                "UPDATE app.policy_chunks SET embedding = CAST(:embedding AS vector(2048)), "
+                "metadata = metadata || CAST(:metadata AS jsonb) WHERE document_id = :document_id"
+            ),
+            {
+                "embedding": "[" + ",".join("0.1" for _ in range(2048)) + "]",
+                "metadata": json.dumps({"embedding_model": TEST_MODEL}),
+                "document_id": document_id,
+            },
+        )
+
+
+def test_refund_request_retrieves_v2_passage_with_embeddings(
+    migrated_engine: Engine,
+) -> None:
+    with migrated_engine.begin() as connection:
+        ingest_policies(connection, load_documents())
+    _add_v2_embeddings(migrated_engine)
+
+    provider = StubEmbeddingProvider()
+    with migrated_engine.begin() as connection:
+        result = retrieve_policy(
+            connection,
+            provider,
+            category=ComplaintCategory.REFUND_REQUEST,
+            policy_date=date(2026, 9, 25),
+            query=CUSTOMER_REFUND_REQUEST,
+        )
+
+    assert result.passages
+    assert {passage.version for passage in result.passages} == {"v2"}
+    assert provider.input_types == ["query"]
+
+
+def test_refund_request_uses_relevant_keyword_fallback_without_embeddings(
+    migrated_engine: Engine,
+) -> None:
+    with migrated_engine.begin() as connection:
+        ingest_policies(connection, load_documents())
+        provider = StubEmbeddingProvider()
+        result = retrieve_policy(
+            connection,
+            provider,
+            category=ComplaintCategory.REFUND_REQUEST,
+            policy_date=date(2026, 9, 25),
+            query=CUSTOMER_REFUND_REQUEST,
+        )
+
+    assert result.passages
+    assert {passage.version for passage in result.passages} == {"v2"}
+    assert result.keyword_only
+    assert provider.input_types == []
+
+
+def test_refund_request_uses_keyword_fallback_when_vector_search_fails(
+    migrated_engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with migrated_engine.begin() as connection:
+        ingest_policies(connection, load_documents())
+    _add_v2_embeddings(migrated_engine)
+
+    def fail_vector_search(*_args: object, **_kwargs: object) -> tuple[object, ...]:
+        raise SQLAlchemyError("synthetic vector query failure")
+
+    monkeypatch.setattr(retrieval_module, "search_policy_vectors", fail_vector_search)
+    provider = StubEmbeddingProvider()
+    with migrated_engine.begin() as connection:
+        result = retrieve_policy(
+            connection,
+            provider,
+            category=ComplaintCategory.REFUND_REQUEST,
+            policy_date=date(2026, 9, 25),
+            query=CUSTOMER_REFUND_REQUEST,
+        )
+
+    assert result.passages
+    assert {passage.version for passage in result.passages} == {"v2"}
+    assert result.keyword_only
+    assert provider.input_types == ["query"]
+
+
+def test_refund_request_without_relevant_passage_still_escalates(
+    migrated_engine: Engine,
+) -> None:
+    with migrated_engine.begin() as connection:
+        ingest_policies(connection, load_documents())
+        result = retrieve_policy(
+            connection,
+            StubEmbeddingProvider(),
+            category=ComplaintCategory.REFUND_REQUEST,
+            policy_date=date(2026, 9, 25),
+            query="quasar telescope asteroid",
+        )
+
+    assert result.passages == ()
+    assert apply_policy_retrieval_gate(EligibilityOutcome.ELIGIBLE, result.passages) == (
+        EligibilityOutcome.ESCALATE,
+        ReasonCode.POLICY_NOT_FOUND,
+    )
 
 
 def test_retrieval_fuses_keyword_and_vector_ranks_with_citations(

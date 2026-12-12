@@ -11,6 +11,19 @@ from uuid import UUID
 from sqlalchemy import Connection, bindparam, text
 from sqlalchemy.engine import RowMapping
 
+_RELAXED_QUERY = """
+to_tsquery(
+    'english',
+    COALESCE(
+        (
+            SELECT string_agg(quote_literal(term), ' | ')
+            FROM unnest(tsvector_to_array(to_tsvector('english', :query))) AS terms(term)
+        ),
+        ''
+    )
+)
+"""
+
 
 @dataclass(frozen=True)
 class PolicyChunkMatch:
@@ -50,7 +63,7 @@ def find_applicable_documents(
 def search_policy_keywords(
     connection: Connection, *, document_ids: Sequence[UUID], query: str, limit: int
 ) -> tuple[PolicyChunkMatch, ...]:
-    statement = text(
+    strict_statement = text(
         """
         SELECT chunk.id AS chunk_id, document.document_key AS document,
                document.version, chunk.section_ref AS section, chunk.content
@@ -67,7 +80,29 @@ def search_policy_keywords(
         """
     ).bindparams(bindparam("document_ids", expanding=True))
     rows = connection.execute(
-        statement,
+        strict_statement,
+        {"document_ids": tuple(document_ids), "query": query, "limit": limit},
+    ).mappings()
+    strict_matches = tuple(_match(row) for row in rows)
+    if strict_matches:
+        return strict_matches
+
+    relaxed_statement = text(
+        f"""
+        WITH query_terms AS (SELECT {_RELAXED_QUERY} AS tsquery)
+        SELECT chunk.id AS chunk_id, document.document_key AS document,
+               document.version, chunk.section_ref AS section, chunk.content
+        FROM app.policy_chunks AS chunk
+        JOIN app.policy_documents AS document ON document.id = chunk.document_id
+        CROSS JOIN query_terms
+        WHERE chunk.document_id IN :document_ids
+          AND chunk.search_vector @@ query_terms.tsquery
+        ORDER BY ts_rank_cd(chunk.search_vector, query_terms.tsquery) DESC, chunk.id
+        LIMIT :limit
+        """
+    ).bindparams(bindparam("document_ids", expanding=True))
+    rows = connection.execute(
+        relaxed_statement,
         {"document_ids": tuple(document_ids), "query": query, "limit": limit},
     ).mappings()
     return tuple(_match(row) for row in rows)
@@ -98,11 +133,11 @@ def keyword_matches_have_embeddings(
     connection: Connection, *, document_ids: Sequence[UUID], model: str, query: str
 ) -> bool:
     statement = text(
-        """
+        f"""
         SELECT EXISTS (
             SELECT 1 FROM app.policy_chunks
             WHERE document_id IN :document_ids
-              AND search_vector @@ plainto_tsquery('english', :query)
+              AND search_vector @@ ({_RELAXED_QUERY})
               AND embedding IS NOT NULL
               AND metadata ->> 'embedding_model' = :model
         )
