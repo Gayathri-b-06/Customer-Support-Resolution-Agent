@@ -156,9 +156,10 @@ describe("authenticated app shell and route guards", () => {
     const reviewerNav = screen.getByRole("navigation", { name: "Reviewer navigation" });
     expect(within(reviewerNav).getByRole("link", { name: "Review Queue" })).toBeInTheDocument();
     for (const label of ["All Tickets", "Policies"]) {
-      const disabledItem = within(reviewerNav).getByRole("button", { name: new RegExp(label) });
+      const disabledItem = within(reviewerNav).getByRole("button", { name: new RegExp(`${label}.*Unavailable in V1`) });
       expect(disabledItem).toBeDisabled();
       expect(disabledItem).toHaveClass("disabled-nav");
+      expect(within(disabledItem).getByText("Unavailable in V1")).toBeVisible();
       expect(within(reviewerNav).queryByRole("link", { name: label })).not.toBeInTheDocument();
     }
     expect(within(reviewerNav).getByRole("button", { name: "Log Out" })).toBeInTheDocument();

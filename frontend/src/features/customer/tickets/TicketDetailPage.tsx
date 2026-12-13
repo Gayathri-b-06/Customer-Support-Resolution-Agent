@@ -120,7 +120,7 @@ export function TicketDetailPage() {
     try {
       await createMessage.mutateAsync({ body });
       setDraft("");
-      setSentAnnouncement("Message sent. An agent reply is not available yet.");
+      setSentAnnouncement("Message sent.");
       toast.showToast("Message sent.");
       messageRef.current?.focus();
     } catch (error) {
@@ -160,7 +160,7 @@ export function TicketDetailPage() {
   }
 
   const conversation = messages.data.items.length === 0 ? (
-    <EmptyState title="No messages yet" detail="Messages you send are saved here. An agent reply is not available yet." />
+    <EmptyState title="No messages yet" detail="Use the box below to add details or ask a question." />
   ) : <ol className="customer-message-list">
     {messages.data.items.map((message) => <li className="customer-message-entry" key={message.id}>
       <ChatBubble message={message} />
@@ -181,7 +181,7 @@ export function TicketDetailPage() {
     { id: "chat", label: "Chat", count: messages.data.total, content: <section className="customer-page" aria-label="Conversation">
       {conversation}
       {hasUploadRequest && photoUploadForm}
-      {!readOnlyHistory && <p className="customer-field-hint">There is no agent reply in this phase.</p>}
+      {!readOnlyHistory && <p className="customer-field-hint">Use the box below to add details or ask a question.</p>}
       {!readOnlyHistory && <form className="customer-form" onSubmit={(event) => { void sendMessage(event); }}>
         <div className="customer-field"><label htmlFor="ticket-message">Your message</label><textarea ref={messageRef} id="ticket-message" value={draft} maxLength={MAX_MESSAGE_LENGTH} onChange={(event) => setDraft(event.currentTarget.value)} aria-describedby={messageError ? "ticket-message-count ticket-message-error" : "ticket-message-count"} /></div>
         <p id="ticket-message-count" className="customer-field-hint">{draft.length} / {MAX_MESSAGE_LENGTH} characters</p>

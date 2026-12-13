@@ -257,7 +257,7 @@ describe("customer screens", () => {
     expect(screen.getByText("Older message")).toBeInTheDocument();
     expect(useMessages).toHaveBeenCalledWith("TKT-102", { limit: 500, offset: 0 });
     expect(screen.queryByLabelText("Your message")).not.toBeInTheDocument();
-    expect(screen.queryByText("There is no agent reply in this phase.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Use the box below to add details or ask a question.")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Send message" })).not.toBeInTheDocument();
   });
 
@@ -284,6 +284,7 @@ describe("customer screens", () => {
     renderPage("/complaints/TKT-102", <TicketDetailPage />);
     fireEvent.click(screen.getByRole("tab", { name: "Chat, 0" }));
     expect(screen.getByRole("heading", { name: "No messages yet" })).toBeInTheDocument();
+    expect(screen.getAllByText("Use the box below to add details or ask a question.")).toHaveLength(2);
     fireEvent.click(screen.getByRole("tab", { name: "Evidence, 0" }));
     expect(screen.getByText("0 photos saved on this ticket.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "No photos yet" })).toBeInTheDocument();
@@ -430,6 +431,7 @@ describe("customer screens", () => {
     fireEvent.change(screen.getByLabelText("Your message"), { target: { value: "A follow-up question" } });
     fireEvent.submit(screen.getByRole("button", { name: "Send message" }).closest("form")!);
     await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ body: "A follow-up question" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Message sent.");
   });
 
   it("links a chat send error to the message field", async () => {

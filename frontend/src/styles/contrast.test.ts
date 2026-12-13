@@ -66,4 +66,10 @@ describe("approved design-token contrast targets", () => {
     expect(tokens.get("--color-text-on-nav-active")).toBe("var(--color-text-secondary)");
     expect(contrastRatio(tokens, "--color-text-muted", "--color-nav-active")).toBeLessThan(4.5);
   });
+
+  it("keeps the disabled navigation label readable against the sidebar", () => {
+    const styles = readFileSync(resolve(process.cwd(), "src/app/app.css"), "utf8");
+    expect(styles).toMatch(/\.side-navigation \.disabled-nav\s*\{[^}]*color:\s*var\(--color-text-muted\)/u);
+    expect(contrastRatio(tokens, "--color-text-muted", "--color-sidebar-bg")).toBeGreaterThanOrEqual(4.5);
+  });
 });

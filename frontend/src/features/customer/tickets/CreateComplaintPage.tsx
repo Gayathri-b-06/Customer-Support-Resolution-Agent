@@ -62,7 +62,7 @@ export function CreateComplaintPage() {
   return <div className="customer-page">
     <FocusableHeading headingRef={headingRef}>Start a new complaint</FocusableHeading>
     <p className="customer-page-subtitle">Choose a topic and tell us what happened.</p>
-    {/* I keep this short form until Phase 2 replaces it with the chat intake. */}
+    {/* I collect the initial category, order and message before opening the saved ticket conversation. */}
     <Card>
       <form className="customer-form" onSubmit={(event) => { void submit(event); }}>
         <fieldset>

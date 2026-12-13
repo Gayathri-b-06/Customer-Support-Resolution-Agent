@@ -22,6 +22,7 @@
 .side-navigation a[aria-current="page"] { background: var(--color-nav-active); color: var(--color-text-on-nav-active); font-weight: 600; }
 .side-navigation svg { width: 1.15rem; height: 1.15rem; flex: 0 0 auto; }
 .side-navigation .disabled-nav { color: var(--color-text-muted); cursor: not-allowed; }
+.side-navigation .nav-unavailable-label { font-size: .7rem; line-height: 1.2; }
 .side-navigation .signout-nav { margin-top: auto; }
 .drawer-close, .mobile-menu-button, .drawer-scrim { display: none; }
 main { min-width: 0; padding: 2rem; }
