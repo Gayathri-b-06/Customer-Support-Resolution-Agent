@@ -1,4 +1,5 @@
 import { ESLint } from "eslint";
+import react from "eslint-plugin-react";
 import { readdirSync, readFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -39,7 +40,15 @@ describe("source style guardrails", () => {
   });
 
   it("react/no-danger reports unsafe HTML insertion", async () => {
-    const eslint = new ESLint();
+    const eslint = new ESLint({
+      overrideConfigFile: true,
+      overrideConfig: [{
+        files: ["**/*.tsx"],
+        languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } },
+        plugins: { react },
+        rules: { "react/no-danger": "error" },
+      }],
+    });
     const results = await eslint.lintText(
       'export const Unsafe = () => <div dangerouslySetInnerHTML={{ __html: "untrusted" }} />;',
       { filePath: "src/app/NoDangerProbe.tsx" },
@@ -50,4 +59,11 @@ describe("source style guardrails", () => {
 
     expect(ruleIds).toContain("react/no-danger");
   }, 30000);
+
+  it("project ESLint config enables react/no-danger as an error", async () => {
+    const eslint = new ESLint();
+    const config = await eslint.calculateConfigForFile("src/app/probe.tsx");
+
+    expect([2, "error"]).toContain(config?.rules["react/no-danger"]?.[0]);
+  });
 });
