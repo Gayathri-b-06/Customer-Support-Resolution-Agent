@@ -3,7 +3,7 @@
 Owner: Gayathri Bura
 Purpose of this file: the project's running memory. It records what is finished, what was decided and why, what is still open, and where we are now, so the AI tool can pick up the project in any session without re-asking. Tasks live in tracker.md; rules live in rules.md.
 
-Last updated: 2026-12-05
+Last updated: 2026-12-12
 
 ---
 
@@ -25,8 +25,8 @@ An AI support system for a fictional online electronics retailer. A customer sta
 | ------------- | ----------------------------------------------------------------------- |
 | Current phase | Phase 5 frontend                                                     |
 | Code written  | P1 foundations; Phase 2 workflow; Phase 3 approval, refunds and recovery; Phase 4 dataset and evaluation; Phase 5 customer/reviewer screens and shared components |
-| Repository    | P5-4 is owner-marked DONE; P5-5 remains REVIEW; P5-6, P5-6d and P5-7 are REVIEW; P5-6b, P5-6c and P5-6e remain TODO |
-| Current focus | P5-6d success checkmark draw is REVIEW, awaiting owner review |
+| Repository    | P5-4 is owner-marked DONE; P3-17 to P3-20 are recorded as REVIEW; P5-5, P5-6, P5-6d and P5-7 remain REVIEW |
+| Current focus | Owner review of P3-17 to P3-20; no implementation task is currently in progress |
 | Blocked on    | None                                                                   |
 
 ## 3. What is finished so far
@@ -101,6 +101,7 @@ Important naming note: the repository contains one PRD file, `docs/prd.md`, and 
 | D-51 | P3-2 accepts decisions only from a database-loaded reviewer who is not the ticket's customer, revalidates the immutable proposal and current eligibility with the code clock, and records decisions under a row lock. Approval leaves the ticket `awaiting_review` until a refund operation exists; only the persisted approved decision can resume the same workflow thread. Expired approvals are reissued once per old approval. | 2026-11-20 | Owner-approved P3-2 plan |
 | D-52 | P3-3b allows a reviewer to download photo evidence only when the ticket currently appears in a reviewer queue tab; the evidence and ticket are checked together on every download. Customers continue through the shared ownership guard, so foreign and missing evidence remain the same 404. Upload and evidence-list access remain customer-only. | 2026-11-21 | P3-3b implementation |
 | D-53 | Backend tests build the app through one shared helper that injects synthetic health by default. If a test explicitly requests a database health probe, the helper validates and uses only the guarded local test database URL; a source scan catches direct app-factory calls elsewhere in tests. | 2026-11-23 | Owner-approved P3-13 plan |
+| D-54 | P5-4b evidence metadata is superseded by P1-12b's owned ticket-evidence listing endpoint and public metadata fields; no separate P5-4b implementation is needed. | 2026-12-12 | Owner instruction |
 
 ## 5. Confirmed assumptions
 
@@ -305,6 +306,7 @@ Owner accepted and marked P1-17 DONE on 2026-11-08. Backend full suite: 757 pass
 | 2026-11-23 | P3-13 safe test app | Added one test helper that injects synthetic health by default, validates the guarded test URL before an explicit database health probe, and is enforced by an AST scan of backend tests. Focused tests: 11 passed; full backend: 1102 passed with 3 existing warnings. Ruff, strict mypy (182 files), all 4 import contracts and diff-check passed. Code commit `c2824a3`; P3-13 is REVIEW. No app code changed. |
 | 2026-12-05 | P1-17b walkthrough temp | Walkthrough now uses an OS temporary directory instead of `backend/.pytest-tmp`; the focused cleanup test verifies it does not request the pytest temp folder. Four unit tests passed. Code commit `7901c77`; P1-17b is REVIEW. |
 | 2026-12-05 | P4-10 EV-MI-03 expectation | Both saved full runs returned ticket `awaiting_review` and run `waiting_for_approval`. PRD 7.8 makes eligibility code-owned; unclear classifier output alone does not imply missing required facts. Changed only that case's expected statuses/title and refreshed the manifest checksum/changelog. Dataset validation 10 passed; Ruff, strict mypy (204 files), all 4 import contracts passed. P4-10 is REVIEW. |
+| 2026-12-12 | Live-fix tracker refresh | Updated tracker statuses and review notes for P0-5/P0-6, recorded P5-4b as superseded by P1-12b, and added P3-17 through P3-20 for the committed smoke, draft-reference diagnostic, demo seeder/fixture, and retrieval fallback work. Related commits: `7481d42`, `ba05325`, `c9af52a`, `21c215f`. |
 
 ## P1-F3 route map and behavior
 
@@ -757,6 +759,16 @@ The warning message now includes only the allowlisted exception class, known gra
 
 Added `backend/scripts/live_smoke.py`, which reads only the current process environment and sends one structured Groq call plus one synthetic NVIDIA embedding call using the configured `LLM_MODEL` and `EMBEDDING_MODEL`. LLM retries are zero and the per-run budget of one also blocks the structured-output repair request from sending a second call. Output is limited to one line per step with step, success/fail, exception class and HTTP status; no key, URL, response body or exception message is printed. Mocked tests cover success, provider failures, missing config and invalid structured output (one actual LLM request). Verification: smoke tests 4 passed; full unit suite 796 passed; Ruff, strict mypy (198 files), and four import contracts passed. No live provider request was run. P3-17 is REVIEW; owner decides DONE. Run from `backend` with `..\\.venv\\Scripts\\python.exe -m scripts.live_smoke` after setting `GROQ_API_KEY`, `LLM_MODEL`, `NVIDIA_API_KEY`, `EMBEDDING_MODEL`, and `PROVIDER_TIMEOUT_SECONDS` in the process environment.
 
+### P3-17 structured-schema 400 diagnostic follow-up (2026-12-07)
+
+A trial that removed Pydantic `title` metadata from the shared strict-schema normalizer did not clear the live HTTP 400 and was reverted at the owner's direction; `llm_client.py` behavior remains unchanged. The approved `live_smoke.py` diagnostic now maps structured provider type/code/param fields into fixed categories and prints only the category and sanitized parameter name. Mocked tests cover all five categories and verify message text and unknown parameter text are not printed. P2-0 comparison: its successful strict request used a string enum field, `reasoning_effort=low`, and 256 completion tokens; this smoke request uses a boolean field, omits reasoning effort, and uses 32 completion tokens. The owner will run the diagnostic once and return its summary before further changes.
+
 ## P5-3b ESLint rule-probe verification (2026-12-13)
 
-The `react/no-danger` probe uses an isolated ESLint config with the real installed React plugin and unchanged unsafe JSX/assertion. A second test calls `new ESLint().calculateConfigForFile("src/app/probe.tsx")` and confirms the project config enables the rule at severity 2. Removing only the project rule caused the expected failure (`undefined` severity); restoring it left `eslint.config.js` clean. The isolated quality test file passed 4/4, the full frontend suite passed 297/297 across 13 files, and lint, typecheck and build passed. The probe timeout was not raised. P5-3b is REVIEW; owner decides DONE.
+The `react/no-danger` probe uses an isolated ESLint config with the real installed React plugin and unchanged unsafe JSX/assertion. A second test calls `new ESLint().calculateConfigForFile("src/app/probe.tsx")` and confirms the project config enables the rule at severity 2. Removing only the project rule caused the expected failure (`undefined` severity); restoring the rule left `eslint.config.js` clean. The isolated quality test file passed 4/4, the full frontend suite passed 297/297 across 13 files, and lint, typecheck and build passed. The probe timeout was not raised. P5-3b is REVIEW; owner decides DONE.
+
+## P3-19 Demo C preparation (2026-12-13)
+
+Added an explicit delivered `ORD-DEMO-2` shipping fixture and expanded the guarded fixture-match test plus mock API test. The fixture timestamp matches the deterministic seeder test clock; the real seeder uses the current clock minus three days, and the shipping API does not return this metadata. Added `docs/runbooks/demo-c-timeout-after-accept.md` with local URL checks, exact dry-run/insert commands, one-shot mock fault setup, reviewer approval, read-only SQL, provider lookup, and startup recovery screenshots.
+
+Approved mock follow-up: the first provider lookup after `timeout_after_accept` changes the existing accepted operation to `confirmed`. This is lookup-count based, not elapsed-time based, so it is deterministic and needs no clock. A same-key replay returns that same operation; it does not create another provider record. The runbook now expects startup recovery to persist one succeeded operation, resolve the ticket, and complete the run. Mock suite: 47 passed; backend payment-client tests: 24 passed; seeder fixture/guard tests: 5 passed. Ruff passed for backend and mock; strict mypy passed (199 backend files, 20 mock files); all four import contracts passed. The database-backed seeder tests were not run because `TEST_DATABASE_URL` was absent; no `.env` or development database was accessed. P3-19 remains REVIEW; only the owner marks DONE.
