@@ -60,9 +60,10 @@ def build_payments_router() -> APIRouter:
                     provider_reference=f"mock_refund_{uuid4().hex}",
                     payload=payload,
                     status=status,
-                    confirm_on_lookup=behavior.name == "accept_pending",
+                    confirm_on_lookup=behavior.name
+                    in {"accept_pending", "timeout_after_accept"},
                 )
-                # I leave timeout-after-accept as accepted; Phase 3 reconciles it to processing.
+                # I confirm these accepted operations on their first provider lookup.
                 state.payment_by_key[idempotency_key] = operation
                 state.payment_key_by_reference[operation.provider_reference] = idempotency_key
 

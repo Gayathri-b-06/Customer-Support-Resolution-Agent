@@ -60,7 +60,8 @@ def _counts(engine: Engine) -> tuple[int, int, int]:
         )  # type: ignore[return-value]
 
 
-def test_demo_seeder_id_has_matching_shipping_fixture() -> None:
+@pytest.mark.parametrize("demo_order_id", ["ORD-DEMO-1", "ORD-DEMO-2"])
+def test_demo_seeder_id_has_matching_shipping_fixture(demo_order_id: str) -> None:
     fixture_data = json.loads(SHIPPING_FIXTURES_PATH.read_text(encoding="utf-8"))
     assert isinstance(fixture_data, dict)
     fixture_rows = fixture_data.get("orders")
@@ -68,7 +69,7 @@ def test_demo_seeder_id_has_matching_shipping_fixture() -> None:
     demo_rows = [
         row
         for row in fixture_rows
-        if isinstance(row, dict) and row.get("order_reference") == DEMO_ORDER_ID
+        if isinstance(row, dict) and row.get("order_reference") == demo_order_id
     ]
     assert len(demo_rows) == 1
     demo_row = demo_rows[0]

@@ -194,7 +194,7 @@ def test_accept_pending_flips_only_on_first_get_lookup(client: TestClient) -> No
     )
 
 
-def test_timeout_after_accept_stays_accepted_and_demo_c_retry_reuses_operation(
+def test_timeout_after_accept_confirms_on_lookup_and_replay_reuses_operation(
     mock_app: FastAPI,
 ) -> None:
     async def run_timeout_and_retry() -> tuple[httpx.Response, httpx.Response, httpx.Response]:
@@ -228,9 +228,9 @@ def test_timeout_after_accept_stays_accepted_and_demo_c_retry_reuses_operation(
 
     lookup, retry, ref_lookup = asyncio.run(run_timeout_and_retry())
     assert lookup.status_code == retry.status_code == ref_lookup.status_code == 200
-    assert lookup.json()["status"] == "accepted"
+    assert lookup.json()["status"] == "confirmed"
     assert retry.json() == lookup.json()
-    assert ref_lookup.json()["status"] == "accepted"
+    assert ref_lookup.json()["status"] == "confirmed"
     state: MockState = mock_app.state.mock_state
     assert len(state.payment_by_key) == 1
     assert len(state.payment_key_by_reference) == 1
@@ -265,7 +265,7 @@ def test_payment_missing_lookups_use_structured_not_found(client: TestClient) ->
     assert by_key.json() == by_reference.json()
 
 
-def test_timeout_after_accept_does_not_flip_until_an_accept_pending_operation(
+def test_timeout_after_accept_replay_is_idempotent_and_accept_pending_is_unchanged(
     client: TestClient,
 ) -> None:
     assert client.put(
@@ -274,15 +274,25 @@ def test_timeout_after_accept_does_not_flip_until_an_accept_pending_operation(
     ).status_code == 200
     uncertain = _post(client)
     assert uncertain.json()["status"] == "accepted"
+    replay_before_lookup = _post(client)
+    assert replay_before_lookup.json() == uncertain.json()
     key_lookup = client.get("/payments/refunds/by-key/refund-102")
-    assert key_lookup.json()["status"] == "accepted"
+    assert key_lookup.json()["status"] == "confirmed"
+    replay_after_lookup = _post(client)
+    assert replay_after_lookup.json() == key_lookup.json()
 
     assert client.put(
         "/admin/payments/next-behavior", json={"behavior": "accept_pending"}
     ).status_code == 200
-    replay = _post(client)
-    assert replay.json()["status"] == "accepted"
-    assert client.get("/payments/refunds/by-key/refund-102").json()["status"] == "accepted"
+    accepted_pending = _post(client, key="refund-103")
+    assert accepted_pending.json()["status"] == "accepted"
+    assert (
+        client.get("/payments/refunds/by-key/refund-103").json()["status"]
+        == "confirmed"
+    )
+    state: MockState = client.app.state.mock_state  # type: ignore[attr-defined]
+    assert len(state.payment_by_key) == 2
+    assert len(state.payment_key_by_reference) == 2
 
 
 def test_payment_schema_and_errors_never_echo_invalid_payload(client: TestClient) -> None:

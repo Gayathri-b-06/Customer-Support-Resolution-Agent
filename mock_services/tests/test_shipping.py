@@ -1,5 +1,6 @@
 """Synthetic shipping fixture and one-shot behavior tests."""
 
+import pytest
 from fastapi.testclient import TestClient
 
 
@@ -16,15 +17,18 @@ def test_shipping_returns_required_seeded_statuses(client: TestClient) -> None:
     assert client.get("/shipping/orders/ORD117").json()["status"] == "delivered"
 
 
-def test_shipping_returns_the_explicit_demo_order(client: TestClient) -> None:
-    response = client.get("/shipping/orders/ORD-DEMO-1")
+@pytest.mark.parametrize("demo_order_id", ["ORD-DEMO-1", "ORD-DEMO-2"])
+def test_shipping_returns_the_explicit_demo_order(
+    client: TestClient, demo_order_id: str
+) -> None:
+    response = client.get(f"/shipping/orders/{demo_order_id}")
 
     assert response.status_code == 200
     assert response.json() == {
-        "order_reference": "ORD-DEMO-1",
+        "order_reference": demo_order_id,
         "status": "delivered",
         "carrier": "Synthetic Parcel",
-        "tracking_reference": "MOCK-ORD-DEMO-1",
+        "tracking_reference": f"MOCK-{demo_order_id}",
     }
 
 
