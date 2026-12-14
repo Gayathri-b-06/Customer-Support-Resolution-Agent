@@ -60,7 +60,9 @@ def _counts(engine: Engine) -> tuple[int, int, int]:
         )  # type: ignore[return-value]
 
 
-@pytest.mark.parametrize("demo_order_id", ["ORD-DEMO-1", "ORD-DEMO-2"])
+@pytest.mark.parametrize(
+    "demo_order_id", ["ORD-DEMO-1", "ORD-DEMO-2", "ORD-DEMO-3"]
+)
 def test_demo_seeder_id_has_matching_shipping_fixture(demo_order_id: str) -> None:
     fixture_data = json.loads(SHIPPING_FIXTURES_PATH.read_text(encoding="utf-8"))
     assert isinstance(fixture_data, dict)
