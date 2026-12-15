@@ -40,6 +40,8 @@ EXPECTED_OPERATIONS = frozenset(
         ("get", "/runs/{run_id}/events"),
         ("get", "/approvals"),
         ("get", "/approvals/{approval_id}"),
+        ("get", "/policies"),
+        ("get", "/policies/{document_key}/{version}"),
         ("get", "/tickets/{ticket_id}/review"),
         ("post", "/approvals/{approval_id}/decision"),
         ("post", "/tickets/{ticket_id}/notes"),

@@ -31,7 +31,7 @@ def test_generated_schema_matches_committed_snapshot(live_schema: dict[str, Any]
 
 
 def test_schema_has_exact_implemented_method_and_path_pairs(live_schema: dict[str, Any]) -> None:
-    assert len(EXPECTED_OPERATIONS) == 21
+    assert len(EXPECTED_OPERATIONS) == 23
     assert_exact_operations(live_schema)
 
 
