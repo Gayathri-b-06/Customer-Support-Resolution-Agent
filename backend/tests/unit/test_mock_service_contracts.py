@@ -19,7 +19,14 @@ def test_mock_shipping_fixture_matches_every_seeded_order_status() -> None:
     }
     seeded_orders = build_seed_orders(datetime(2026, 10, 28, 12, tzinfo=UTC))
     expected_statuses = {order.display_id: order.shipment_status for order in seeded_orders}
-    assert fixture_statuses == expected_statuses
+    assert len(fixture_statuses) == len(fixture_orders)
+    assert set(expected_statuses).issubset(fixture_statuses)
+    assert {key: fixture_statuses[key] for key in expected_statuses} == expected_statuses
+    assert set(fixture_statuses) - set(expected_statuses) == {
+        "ORD-DEMO-1",
+        "ORD-DEMO-2",
+        "ORD-DEMO-3",
+    }
 
 
 def test_mock_ticket_status_data_matches_backend_enum() -> None:

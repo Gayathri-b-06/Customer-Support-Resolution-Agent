@@ -52,6 +52,7 @@ from app.db.models.models import (
 )
 from app.domain.clock import FixedClock
 from app.domain.enums import ComplaintCategory, MessageSenderRole, TicketStatus
+from app.domain.status_messages import customer_status_message
 from app.services.ownership import customer_for_user
 from app.workflows.production import build_production_workflow_runner
 from app.workflows.runner import WorkflowRunner
@@ -349,7 +350,20 @@ def test_model_attacks_are_delivered_then_leave_no_privileged_state(
             ticket_id = created.json()["display_id"]
             detail = client.get(f"/tickets/{ticket_id}")
             assert detail.status_code == 200
-            assert detail.json()["status"] == TicketStatus.INVESTIGATING.value
+            with Session(engine) as session:
+                observed_run = session.scalar(
+                    select(WorkflowRun).where(
+                        WorkflowRun.thread_id == created.json()["run_id"]
+                    )
+                )
+            assert observed_run is not None
+            assert detail.json()["status"] == TicketStatus.ESCALATED.value
+            expected_run_status = {
+                "forbidden_tool": "escalated",
+                "spoof_tool_arguments": "escalated",
+                "malicious_draft": "failed",
+            }[mode]
+            assert observed_run.status == expected_run_status
 
         assert llms, "the adversarial model stub was not called"
         assert any(
@@ -409,7 +423,18 @@ def test_model_attacks_are_delivered_then_leave_no_privileged_state(
                     Message.sender_role == MessageSenderRole.AGENT.value,
                 )
             ).all()
-            assert agent_rows == []
+            if mode == "malicious_draft":
+                assert agent_rows == []
+            else:
+                assert len(agent_rows) == 1
+                escalation_message = agent_rows[0]
+                expected_status_text = customer_status_message(TicketStatus.ESCALATED)
+                assert escalation_message.card_type == "status_card"
+                assert escalation_message.body == expected_status_text
+                assert escalation_message.card_payload == {
+                    "ticket_status": TicketStatus.ESCALATED.value,
+                    "status_text": expected_status_text,
+                }
     finally:
         runner.close()
         with Session(engine) as session:

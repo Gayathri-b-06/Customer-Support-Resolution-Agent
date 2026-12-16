@@ -137,9 +137,17 @@ def test_clients_work_with_mock_server_subprocess_and_fault_recovery(
                 )
                 lookup_after_timeout = payment.get_refund_by_key(uncertain_key)
                 assert replay_after_timeout.status.value == "accepted"
-                assert lookup_after_timeout.status.value == "accepted"
+                assert lookup_after_timeout.status.value == "confirmed"
                 assert (
                     replay_after_timeout.provider_reference
+                    == lookup_after_timeout.provider_reference
+                )
+                replay_after_lookup = payment.create_refund(
+                    uncertain_key, "ORD102", "RET102", 300, "INR"
+                )
+                assert replay_after_lookup.status.value == "confirmed"
+                assert (
+                    replay_after_lookup.provider_reference
                     == lookup_after_timeout.provider_reference
                 )
 

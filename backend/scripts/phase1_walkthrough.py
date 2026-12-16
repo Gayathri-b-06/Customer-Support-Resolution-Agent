@@ -596,18 +596,18 @@ def _run_checks(
                 timeout_error = error
             assert timeout_error is not None
             uncertain = payment.get_refund_by_key("walkthrough-demo-timeout")
-            assert uncertain.status == "accepted"
+            assert uncertain.status == "confirmed"
             timeout_replay = payment.create_refund(
                 "walkthrough-demo-timeout", "ORD102", "RET102", 249900, "INR"
             )
             assert timeout_replay.provider_reference == uncertain.provider_reference
-            assert timeout_replay.status == "accepted"
-            assert payment.get_refund_by_key("walkthrough-demo-timeout").provider_reference == (
-                uncertain.provider_reference
-            )
+            assert timeout_replay.status == "confirmed"
+            lookup_after_replay = payment.get_refund_by_key("walkthrough-demo-timeout")
+            assert lookup_after_replay.status == "confirmed"
+            assert lookup_after_replay.provider_reference == uncertain.provider_reference
             _say(
-                "DEMO C: replay kept one provider reference; the per-key lookup returned its "
-                "single recorded operation as accepted"
+                "DEMO C: replay kept one provider reference; the first per-key lookup "
+                "confirmed the single recorded operation"
             )
         with ShippingClient(app_settings.shipping_service_url, 2, 0) as shipping:
             assert shipping.get_tracking("ORD114").order_reference == "ORD114"

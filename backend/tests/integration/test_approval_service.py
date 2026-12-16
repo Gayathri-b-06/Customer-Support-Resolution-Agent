@@ -5,15 +5,21 @@ from __future__ import annotations
 from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from threading import Barrier
+from typing import cast
 from uuid import UUID, uuid4
 
 import pytest
 from langgraph.types import Command
+from pydantic import SecretStr
 from sqlalchemy import Engine, func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.agents.llm_client import LLMClient, PerRunBudget
 from app.agents.schemas import DraftProposal, ProposalAction
+from app.clients.embedding_client import EmbeddingProvider
+from app.config import Settings
 from app.db.models.models import (
     ActionProposal,
     Approval,
@@ -46,6 +52,8 @@ from app.services.approval_service import (
     ApprovalReasonRequiredError,
     decide_approval,
 )
+from app.services.eligibility import EligibilityResult, evaluate_eligibility
+from app.services.eligibility_loader import LoadedEligibilityInput, load_eligibility_input
 from app.services.policy_params import select_primary_policy
 from app.services.proposal_service import (
     ProposalHashMismatchError,
@@ -54,6 +62,7 @@ from app.services.proposal_service import (
 )
 from app.workflows.graph import WorkflowHandler, WorkflowStepLimitExceeded
 from app.workflows.nodes.wait_for_approval import wait_for_approval
+from app.workflows.production import WorkflowShippingClient, _build_handlers
 from app.workflows.runner import PostgresWorkflowExecutor, WorkflowRunner
 from app.workflows.state import WorkflowState
 from scripts.ingest_policies import ingest_policies_with_embeddings
@@ -184,6 +193,108 @@ def _reviewer_id(engine: Engine) -> UUID:
         reviewer = session.scalar(select(User).where(User.email == "reena.reviewer@example.test"))
         assert reviewer is not None
         return reviewer.id
+
+
+def _workflow_state_for_saved_proposal(
+    engine: Engine,
+    *,
+    approval_id: UUID,
+    proposal_id: UUID,
+    run_id: UUID,
+    ticket_id: UUID,
+    owner_id: UUID,
+    expected_amount_paise: int,
+) -> WorkflowState:
+    """Build realistic graph state and tie its amount to the eligibility engine."""
+    with Session(engine) as session:
+        ticket = session.get(Ticket, ticket_id)
+        proposal = session.get(ActionProposal, proposal_id)
+        assert ticket is not None and proposal is not None
+        ticket, state = run_service.owned_ticket_context(
+            session,
+            ticket.customer_id,
+            owner_id,
+            ticket.display_id,
+            run_id,
+        )
+        loaded = load_eligibility_input(session, ticket.display_id, ticket.customer_id)
+        assert isinstance(loaded, LoadedEligibilityInput)
+        decision = evaluate_eligibility(loaded.facts, loaded.policies, now=CLOCK.now_utc())
+        assert isinstance(decision, EligibilityResult)
+        assert decision.outcome is EligibilityOutcome.ELIGIBLE
+        assert decision.amount_paise == expected_amount_paise
+        assert proposal.amount_minor == decision.amount_paise
+        order = session.get(Order, ticket.order_id)
+        assert order is not None
+        policy = select_primary_policy(
+            ComplaintCategory(ticket.category), order.purchased_at, loaded.policies
+        ).policy
+        assert policy is not None
+        document = session.scalar(
+            select(PolicyDocument).where(
+                PolicyDocument.document_key == policy.document_key,
+                PolicyDocument.version == policy.version,
+            )
+        )
+        assert document is not None
+        chunk = session.scalar(
+            select(PolicyChunk)
+            .where(PolicyChunk.document_id == document.id)
+            .order_by(PolicyChunk.section_ref)
+            .limit(1)
+        )
+        assert chunk is not None
+        reference = f"{document.document_key}:{document.version}:{chunk.section_ref}"
+        draft = DraftProposal(
+            action=ProposalAction.REQUEST_REFUND_APPROVAL,
+            reason="The verified rules permit a reviewer to consider this amount.",
+            evidence_refs=(),
+            policy_refs=(reference,),
+            missing_information=(),
+        )
+        state.update(
+            {
+                "approval_id": str(approval_id),
+                "eligibility_outcome": decision.outcome,
+                "computed_amount_paise": decision.amount_paise,
+                "policy_references": [
+                    {
+                        "document": document.document_key,
+                        "version": document.version,
+                        "section": chunk.section_ref,
+                        "content": chunk.content,
+                    }
+                ],
+                "evidence_references": [],
+                "proposal_draft": draft.model_dump(mode="json"),
+            }
+        )
+        return state
+
+
+def _production_proposal_handlers(engine: Engine) -> dict[str, WorkflowHandler]:
+    """Use the production validation and save nodes without invoking providers."""
+    settings = Settings.model_construct(
+        database_url=SecretStr("postgresql+psycopg://synthetic:synthetic@127.0.0.1/unused"),
+        jwt_secret=SecretStr("synthetic-approval-workflow-secret-" + "x" * 40),
+        jwt_expiry_minutes=60,
+        evidence_dir=Path("."),
+        payment_service_url="http://127.0.0.1:8100/payments",
+        shipping_service_url="http://127.0.0.1:8100/shipping",
+        ticketing_service_url="http://127.0.0.1:8100/ticketing",
+        provider_timeout_seconds=5,
+    )
+    session_factory = sessionmaker(engine, expire_on_commit=False)
+    handlers = _build_handlers(
+        session_factory=session_factory,
+        clock=CLOCK,
+        settings=settings,
+        llm=cast(LLMClient, object()),
+        budget=PerRunBudget(1),
+        embedding=cast(EmbeddingProvider, object()),
+        shipping=cast(WorkflowShippingClient, object()),
+    )
+    return dict(handlers)
 
 
 def test_approval_validation_requires_reviewer_other_than_owner_and_pending_state(
@@ -596,7 +707,7 @@ def test_approved_run_resumes_same_thread_and_executes_p3_4(
     from tests.integration.test_refund_service import PaymentStub
 
     engine = approval_database.engine
-    approval_id, _proposal_id, run_id, ticket_id, owner_id = _pending_approval(engine)
+    approval_id, proposal_id, run_id, ticket_id, owner_id = _pending_approval(engine)
     handlers: dict[str, WorkflowHandler] = {
         name: _UnusedWorkflowHandler()
         for name in (
@@ -616,11 +727,24 @@ def test_approved_run_resumes_same_thread_and_executes_p3_4(
             "finish",
         )
     }
+    production_proposal_handlers = _production_proposal_handlers(engine)
+    handlers["validate_proposal"] = production_proposal_handlers["validate_proposal"]
+    handlers["save_proposal"] = production_proposal_handlers["save_proposal"]
     handlers["run_rules"] = lambda _state: {
         "eligibility_outcome": EligibilityOutcome.ELIGIBLE,
-        "policy_references": [{"document": "synthetic", "version": "v1", "section": "1"}],
     }
-    handlers["save_proposal"] = lambda _state: {"approval_id": str(approval_id)}
+    initial = _workflow_state_for_saved_proposal(
+        engine,
+        approval_id=approval_id,
+        proposal_id=proposal_id,
+        run_id=run_id,
+        ticket_id=ticket_id,
+        owner_id=owner_id,
+        expected_amount_paise=249900,
+    )
+    synthetic_draft = initial["proposal_draft"]
+    assert isinstance(synthetic_draft, dict)
+    handlers["draft_proposal"] = lambda _state: {"proposal_draft": synthetic_draft}
     handlers["wait_for_approval"] = wait_for_approval
     payment = PaymentStub("normal")
 
@@ -638,15 +762,6 @@ def test_approved_run_resumes_same_thread_and_executes_p3_4(
     executor = _CountingExecutor(
         PostgresWorkflowExecutor(approval_database.database_url, handlers, 25)
     )
-    initial: WorkflowState = {
-        "run_id": str(run_id),
-        "approval_id": str(approval_id),
-        "complaint_category": ComplaintCategory.REFUND_REQUEST,
-        "eligibility_outcome": EligibilityOutcome.ELIGIBLE,
-        "policy_references": [{"synthetic": "verified"}],
-        "step_count": 0,
-        "model_call_count": 0,
-    }
     runner = WorkflowRunner(
         engine=engine,
         session_factory=sessionmaker(engine, expire_on_commit=False),
@@ -721,7 +836,7 @@ def test_reissued_approval_resumes_checkpoint_with_replacement_id(
     from app.workflows.checkpointer import open_postgres_checkpointer
 
     engine = approval_database.engine
-    old_approval_id, _proposal_id, run_id, _ticket_id, _owner_id = _pending_approval(
+    old_approval_id, proposal_id, run_id, ticket_id, owner_id = _pending_approval(
         engine, order_display_id="ORD117", amount_minor=559900
     )
     interrupted_node_approval_ids: list[str] = []
@@ -745,11 +860,24 @@ def test_reissued_approval_resumes_checkpoint_with_replacement_id(
             "finish",
         )
     }
+    production_proposal_handlers = _production_proposal_handlers(engine)
+    handlers["validate_proposal"] = production_proposal_handlers["validate_proposal"]
+    handlers["save_proposal"] = production_proposal_handlers["save_proposal"]
     handlers["run_rules"] = lambda _state: {
         "eligibility_outcome": EligibilityOutcome.ELIGIBLE,
-        "policy_references": [{"document": "synthetic", "version": "v1", "section": "1"}],
     }
-    handlers["save_proposal"] = lambda _state: {"approval_id": str(old_approval_id)}
+    initial = _workflow_state_for_saved_proposal(
+        engine,
+        approval_id=old_approval_id,
+        proposal_id=proposal_id,
+        run_id=run_id,
+        ticket_id=ticket_id,
+        owner_id=owner_id,
+        expected_amount_paise=559900,
+    )
+    synthetic_draft = initial["proposal_draft"]
+    assert isinstance(synthetic_draft, dict)
+    handlers["draft_proposal"] = lambda _state: {"proposal_draft": synthetic_draft}
     def wait_for_approval_with_id(state: WorkflowState) -> dict[str, object]:
         interrupted_node_approval_ids.append(str(state["approval_id"]))
         return wait_for_approval(state)
@@ -774,15 +902,6 @@ def test_reissued_approval_resumes_checkpoint_with_replacement_id(
             run = session.get(WorkflowRun, run_id)
             assert run is not None
             run_service.transition_run(session, run, RunStatus.RUNNING, NOW)
-        initial: WorkflowState = {
-            "run_id": str(run_id),
-            "approval_id": str(old_approval_id),
-            "complaint_category": ComplaintCategory.REFUND_REQUEST,
-            "eligibility_outcome": EligibilityOutcome.ELIGIBLE,
-            "policy_references": [{"synthetic": "verified"}],
-            "step_count": 0,
-            "model_call_count": 0,
-        }
         first = executor.invoke(initial, run_id=str(run_id))
         assert isinstance(first, dict) and first.get("__interrupt__")
         runner._save_result(run_id, first, None)

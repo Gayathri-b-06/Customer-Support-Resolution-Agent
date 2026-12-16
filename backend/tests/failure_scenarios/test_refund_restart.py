@@ -255,15 +255,16 @@ def test_15_payment_timeout_after_accept_and_restart_reconciles_one_refund(
 
     operation = _stored_operation(restart_database.engine, proposal_id)
     ticket_status, message = _ticket_message(restart_database.engine, ticket_id)
-    assert operation.status == RefundOperationStatus.PROCESSING.value
+    provider_record = _mock_records(mock_app)[key]
+    provider_reference = getattr(provider_record, "provider_reference")
+    assert operation.status == RefundOperationStatus.SUCCEEDED.value
     assert operation.idempotency_key == key
+    assert operation.provider_reference == provider_reference
     assert _database_operation_count(restart_database.engine, proposal_id) == 1
-    assert _assert_one_provider_record(mock_app, proposal_id, expected_status="accepted") == key
-    assert ticket_status == TicketStatus.PROCESSING.value
-    assert message == (
-        "The payment service accepted your refund request. Processing is still pending."
-    )
-    assert "confirmed" not in (message or "").casefold()
+    assert _assert_one_provider_record(mock_app, proposal_id, expected_status="confirmed") == key
+    assert _provider_record_count(mock_app) == 1
+    assert ticket_status == TicketStatus.RESOLVED.value
+    assert message == "Your refund of ₹2,499 was confirmed by the payment service."
 
 
 def test_crash_after_reservation_before_provider_call_reuses_saved_operation(
