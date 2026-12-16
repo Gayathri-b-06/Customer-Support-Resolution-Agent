@@ -102,6 +102,7 @@ function SessionGate() {
         <Route path="/complaints" element={<ComplaintsPage />} />
         <Route path="/complaints/:id" element={<TicketDetailPage />} />
         <Route path="/reviewer" element={<ReviewerQueuePage />} />
+        <Route path="/reviewer/policies" element={<PagePlaceholder title="Policies" />} />
         <Route path="/reviewer/:approvalId" element={<ReviewerDetailPage />} />
         {PLACEHOLDER_ROUTES.filter((route) => route.path.startsWith("/reviewer/") && route.path !== "/reviewer/:approvalId").map((route) => (
           <Route key={route.path} path={route.path} element={<PagePlaceholder title={route.label} />} />

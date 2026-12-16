@@ -6,7 +6,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuthUserResponse } from "../api/generated";
 import { ApiError } from "../api/client";
-import { useCreateMessage, useCreateTicket, useDownloadEvidence, useLogin, useLogout, useMe, useMessages, useOrder, useOrders, useReviewerQueue, useTicket, useTickets, useUploadEvidence } from "../api/hooks";
+import { useApproval, useCreateMessage, useCreateTicket, useDownloadEvidence, useLogin, useLogout, useMe, useMessages, useOrder, useOrders, useReviewerQueue, useTicket, useTickets, useUploadEvidence } from "../api/hooks";
 import { safeReturnTarget } from "../features/auth/routeSafety";
 import { AppRoutes } from "./router";
 import { PLACEHOLDER_ROUTES } from "./routes";
@@ -108,6 +108,19 @@ describe("authenticated app shell and route guards", () => {
     renderAt(route.testPath, user);
     expect(screen.getByRole("heading", { level: 1, name: route.label })).toBeInTheDocument();
     expect(screen.getByText("This page is a placeholder for the next frontend task.")).toBeInTheDocument();
+  });
+
+  it("matches /reviewer/policies as a page instead of approval detail", () => {
+    vi.mocked(useApproval).mockReturnValue({ data: undefined, error: null, isPending: true, refetch: vi.fn() } as unknown as ReturnType<typeof useApproval>);
+    renderAt("/reviewer/policies", reviewer);
+    expect(screen.getByRole("heading", { level: 1, name: "Policies" })).toBeInTheDocument();
+    expect(useApproval).not.toHaveBeenCalled();
+  });
+
+  it("keeps /reviewer/:approvalId routed to approval detail", () => {
+    vi.mocked(useApproval).mockReturnValue({ data: undefined, error: null, isPending: true, refetch: vi.fn() } as unknown as ReturnType<typeof useApproval>);
+    renderAt("/reviewer/APR-102", reviewer);
+    expect(useApproval).toHaveBeenCalledWith("APR-102");
   });
 
   it("shows unknown pages inside the current role layout", () => {
