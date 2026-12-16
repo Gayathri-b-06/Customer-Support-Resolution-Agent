@@ -3,7 +3,7 @@
 Owner: Gayathri Bura
 Purpose of this file: the project's running memory. It records what is finished, what was decided and why, what is still open, and where we are now, so the AI tool can pick up the project in any session without re-asking. Tasks live in tracker.md; rules live in rules.md.
 
-Last updated: 2026-12-12
+Last updated: 2026-12-16
 
 ---
 
@@ -25,8 +25,8 @@ An AI support system for a fictional online electronics retailer. A customer sta
 | ------------- | ----------------------------------------------------------------------- |
 | Current phase | Phase 5 frontend                                                     |
 | Code written  | P1 foundations; Phase 2 workflow; Phase 3 approval, refunds and recovery; Phase 4 dataset and evaluation; Phase 5 customer/reviewer screens and shared components |
-| Repository    | P5-4 is owner-marked DONE; P3-17 to P3-20 are recorded as REVIEW; P5-5, P5-6, P5-6d and P5-7 remain REVIEW |
-| Current focus | Owner review of P3-17 to P3-20; no implementation task is currently in progress |
+| Repository    | P5-4 is owner-marked DONE; P3-17 to P3-20 are recorded as REVIEW; P5-5, P5-6, P5-6d and P5-7 remain REVIEW; P5-12 reviewer All Tickets API awaits owner review |
+| Current focus | Owner review of P5-12 and previously reviewed tasks; no implementation task is currently in progress |
 | Blocked on    | None                                                                   |
 
 ## 3. What is finished so far
@@ -770,5 +770,9 @@ The `react/no-danger` probe uses an isolated ESLint config with the real install
 ## P3-19 Demo C preparation (2026-12-13)
 
 Added an explicit delivered `ORD-DEMO-2` shipping fixture and expanded the guarded fixture-match test plus mock API test. The fixture timestamp matches the deterministic seeder test clock; the real seeder uses the current clock minus three days, and the shipping API does not return this metadata. Added `docs/runbooks/demo-c-timeout-after-accept.md` with local URL checks, exact dry-run/insert commands, one-shot mock fault setup, reviewer approval, read-only SQL, provider lookup, and startup recovery screenshots.
+
+## P5-12 reviewer All Tickets API (2026-12-16)
+
+Added reviewer-only `GET /reviewer/tickets` with paging, enum status/category filters, a separately computed total using the same filters, and deterministic `updated_at DESC, display_id ASC` ordering. The response contains only the six approved row fields and paging metadata; typed schemas forbid extras. Integration tests cover reviewer/customer/anonymous access, filters and bounds, exact key sets, no email leakage, total correctness, and stable paging with equal timestamps. Tests: 13 focused integration tests and 21 snapshot tests passed; full backend suite 1,311 passed and 2 deselected. Ruff and strict mypy passed. The full run used the guarded `csra_test` environment while disabling dotenv loading in memory; no `.env` was read. P5-12 awaits owner review.
 
 Approved mock follow-up: the first provider lookup after `timeout_after_accept` changes the existing accepted operation to `confirmed`. This is lookup-count based, not elapsed-time based, so it is deterministic and needs no clock. A same-key replay returns that same operation; it does not create another provider record. The runbook now expects startup recovery to persist one succeeded operation, resolve the ticket, and complete the run. Mock suite: 47 passed; backend payment-client tests: 24 passed; seeder fixture/guard tests: 5 passed. Ruff passed for backend and mock; strict mypy passed (199 backend files, 20 mock files); all four import contracts passed. The database-backed seeder tests were not run because `TEST_DATABASE_URL` was absent; no `.env` or development database was accessed. P3-19 remains REVIEW; only the owner marks DONE.

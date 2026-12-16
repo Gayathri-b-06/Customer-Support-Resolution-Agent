@@ -3,7 +3,7 @@
 Owner: Gayathri Bura
 Purpose of this file: the task list. The owner adds and prioritizes tasks. The AI tool reads this file at the start of every session and updates it as it works. Rules for the AI are in rules.md; progress context is in memory.md.
 
-Last updated: 2026-12-12
+Last updated: 2026-12-16
 
 ---
 
@@ -233,6 +233,7 @@ Done when: a fresh clone runs by the documented setup and reproduces the eval nu
 | P5-8  | README and architecture diagram                                   | TODO   | P4-3       | Honest scope, setup, results, limitations        |
 | P5-9  | Demo recordings A, B and C                                        | TODO   | P5-5       | Three recordings available                       |
 | P5-10 | Final checklist against prd.md section 20                         | TODO   | all        | Every box checked with evidence                  |
+| P5-12 | Reviewer All Tickets API                                           | REVIEW | P5-11      | Reviewer-only paged ticket list with enum filters, stable ordering, exact response schemas and no private fields; OpenAPI snapshot updated. Backend suite: 1,311 passed, 2 deselected; Ruff and strict mypy passed. Owner review pending. |
 
 ---
 
@@ -266,6 +267,7 @@ Done when: a fresh clone runs by the documented setup and reproduces the eval nu
 | 2026-10-20 | P0-1 to P0-4                  | Documents drafted: prd v1.3, architecture v1.0, design v1.0, rules v1.0,<br>tracker v1.0, memory v1.0. No code written yet. |
 | 2026-10-21 | P0-10                         | Repository initialized on `p0-10-repository-skeleton`; architecture<br>folders, package placeholders, `.gitignore` and README stub added. No<br>application code, manifests or Docker files added. Structural checks and<br>`git diff --check` passed; awaiting owner review. |
 | 2026-10-22 | P1-1                          | Local backend and mock-service skeleton completed under the approved<br>no-Docker deviation. `/health` checks the database and mock service<br>without exposing secrets. Validation: 3 pytest tests passed (1<br>third-party deprecation warning); Ruff, strict mypy, and import-linter<br>passed. Owner verified the live health endpoint as healthy. |
+| 2026-12-16 | P5-12                         | Added reviewer-only `GET /reviewer/tickets` with enum filters, paging bounds, separate filtered count, deterministic ordering, and strict public response fields. Integration tests verify authorization, exact keys, no email, totals, filters, and stable paging. Focused tests 13 passed; snapshot tests 21 passed; full backend suite 1,311 passed, 2 deselected; Ruff and strict mypy passed. P5-12 is REVIEW; owner decides DONE. |
 | 2026-10-23 | P1-2                          | Added validated Pydantic settings with an absolute project-root<br>environment-file path, secret redaction, and health-service integration.<br>Tests use monkeypatched environment values with file loading disabled.<br>Validation: 20 pytest tests passed (1 third-party deprecation warning);<br>Ruff, strict mypy, and import-linter passed. Awaiting owner live health<br>check. |
 | 2026-10-23 | P1-3                          | Added pure domain enums (only PRD-defined values), integer-paise<br>helpers, approved refund/ticket/run state machines, fixed status<br>messages, and injectable Asia/Kolkata clocks. Added a direct tzdata pin<br>and strengthened the domain import boundary. Validation: 355 pytest<br>tests passed (1 third-party deprecation warning); Ruff, strict mypy,<br>import-linter, and `git diff --check` passed. |
 | 2026-10-23 | P1-3 follow-up                | Added the approved complaint-category, approval-status, and<br>reviewer-decision enums with exact-value tests. P1-3 remains in REVIEW. |
