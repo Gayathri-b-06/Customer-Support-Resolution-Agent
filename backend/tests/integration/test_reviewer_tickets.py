@@ -208,6 +208,7 @@ def test_reviewer_ticket_total_uses_a_separate_count_with_the_same_filters(
             select(func.count())
             .select_from(Ticket)
             .where(Ticket.category == ComplaintCategory.DAMAGED_ITEM.value)
+            .where(Ticket.status == TicketStatus.RECEIVED.value)
         )
     captured_statements: list[str] = []
 
@@ -226,7 +227,7 @@ def test_reviewer_ticket_total_uses_a_separate_count_with_the_same_filters(
         with _client(engine) as client:
             _login(client, Role.REVIEWER)
             response = client.get(
-                "/reviewer/tickets?category=damaged_item&limit=1&offset=0"
+                "/reviewer/tickets?category=damaged_item&status=received&limit=1&offset=0"
             )
     finally:
         event.remove(engine, "before_cursor_execute", capture_statement)
@@ -244,7 +245,9 @@ def test_reviewer_ticket_total_uses_a_separate_count_with_the_same_filters(
     assert len(count_statements) == 1
     assert len(page_statements) == 1
     assert "category" in count_statements[0]
+    assert "status" in count_statements[0]
     assert "category" in page_statements[0]
+    assert "status" in page_statements[0]
 
 
 def test_reviewer_ticket_pages_with_identical_updated_at_do_not_overlap_or_skip(
@@ -265,7 +268,13 @@ def test_reviewer_ticket_pages_with_identical_updated_at_do_not_overlap_or_skip(
             assert page_response.status_code == 200, page_response.text
             pages.extend(page_response.json()["items"])
 
-    expected = sorted(all_items, key=lambda item: (-1, item["display_id"]))
+    expected = sorted(
+        all_items,
+        key=lambda item: (
+            -datetime.fromisoformat(str(item["updated_at"])).timestamp(),
+            str(item["display_id"]),
+        ),
+    )
     assert pages == expected
     display_ids = [item["display_id"] for item in pages]
     assert len(display_ids) == len(set(display_ids))
