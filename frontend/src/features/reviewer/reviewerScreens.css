@@ -73,6 +73,24 @@
 @keyframes reviewer-decision-enter { from { opacity: .75; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 .reviewer-decision-banner h2, .reviewer-decision-banner p { margin: 0 0 .35rem; }
 .reviewer-detail .evidence-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); }
+.reviewer-policies { display: grid; min-width: 0; max-width: 80rem; gap: 1rem; margin-inline: auto; }
+.reviewer-policies > header h1, .reviewer-policies > header p { margin: 0; }
+.reviewer-policies > header p { margin-top: .35rem; color: var(--color-text-secondary); }
+.reviewer-policy-table-wrap { min-width: 0; overflow-x: auto; border: 1px solid var(--color-border); border-radius: .65rem; }
+.reviewer-policy-table { min-width: 56rem; }
+.reviewer-policy-toggle { padding: .25rem; border: 0; background: transparent; color: var(--color-primary-700); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: .15em; cursor: pointer; }
+.reviewer-policy-detail { display: grid; min-width: 0; gap: 1rem; padding: 1rem; border: 1px solid var(--color-border); border-radius: .65rem; background: var(--color-surface); }
+.reviewer-policy-detail h2, .reviewer-policy-detail h3, .reviewer-policy-detail h4 { margin: 0; }
+.reviewer-policy-detail-content { display: grid; min-width: 0; gap: 1.25rem; }
+.reviewer-policy-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .75rem; margin: 0; }
+.reviewer-policy-facts dt, .reviewer-policy-params dt { color: var(--color-text-secondary); font-weight: 600; }
+.reviewer-policy-facts dd, .reviewer-policy-params dd { margin: .2rem 0 0; overflow-wrap: anywhere; }
+.reviewer-policy-params { display: grid; gap: .75rem; margin: .65rem 0 0; }
+.reviewer-policy-params > div { min-width: 0; }
+.reviewer-policy-params pre { max-width: 100%; margin: 0; padding: .6rem; overflow-wrap: anywhere; white-space: pre-wrap; border-radius: .4rem; background: var(--color-page-bg); color: var(--color-text); font-family: var(--font-mono); font-size: .875rem; }
+.reviewer-policy-sections { display: grid; gap: .75rem; margin: .65rem 0 0; padding-left: 1.5rem; }
+.reviewer-policy-sections li { min-width: 0; padding: .75rem; border: 1px solid var(--color-border); border-radius: .5rem; }
+.reviewer-policy-sections p { margin: .45rem 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 
 @media (max-width: 767px) {
   .reviewer-detail-grid { grid-template-columns: minmax(0, 1fr); }
