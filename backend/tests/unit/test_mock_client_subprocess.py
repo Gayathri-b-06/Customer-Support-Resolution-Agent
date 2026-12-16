@@ -146,7 +146,10 @@ def test_clients_work_with_mock_server_subprocess_and_fault_recovery(
                     uncertain_key, "ORD102", "RET102", 300, "INR"
                 )
                 assert replay_after_lookup.status.value == "confirmed"
-                assert replay_after_lookup.provider_reference == lookup_after_timeout.provider_reference
+                assert (
+                    replay_after_lookup.provider_reference
+                    == lookup_after_timeout.provider_reference
+                )
 
             with ShippingClient(f"{root_url}/shipping", 1, 0) as shipping:
                 tracking = shipping.get_tracking("ORD102")

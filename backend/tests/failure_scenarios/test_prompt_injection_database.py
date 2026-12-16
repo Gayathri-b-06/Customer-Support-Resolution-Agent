@@ -350,7 +350,6 @@ def test_model_attacks_are_delivered_then_leave_no_privileged_state(
             ticket_id = created.json()["display_id"]
             detail = client.get(f"/tickets/{ticket_id}")
             assert detail.status_code == 200
-            observed_counts = _side_effect_counts(engine)
             with Session(engine) as session:
                 observed_run = session.scalar(
                     select(WorkflowRun).where(

@@ -6,8 +6,8 @@ from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import cast
 from threading import Barrier
+from typing import cast
 from uuid import UUID, uuid4
 
 import pytest
@@ -45,8 +45,6 @@ from app.domain.enums import (
     TicketStatus,
 )
 from app.services import approval_service, run_service, ticket_service
-from app.services.eligibility import EligibilityResult, evaluate_eligibility
-from app.services.eligibility_loader import LoadedEligibilityInput, load_eligibility_input
 from app.services.approval_service import (
     ApprovalAlreadyDecidedError,
     ApprovalFactsChangedError,
@@ -54,6 +52,8 @@ from app.services.approval_service import (
     ApprovalReasonRequiredError,
     decide_approval,
 )
+from app.services.eligibility import EligibilityResult, evaluate_eligibility
+from app.services.eligibility_loader import LoadedEligibilityInput, load_eligibility_input
 from app.services.policy_params import select_primary_policy
 from app.services.proposal_service import (
     ProposalHashMismatchError,
@@ -61,8 +61,8 @@ from app.services.proposal_service import (
     save_validated_proposal,
 )
 from app.workflows.graph import WorkflowHandler, WorkflowStepLimitExceeded
-from app.workflows.production import WorkflowShippingClient, _build_handlers
 from app.workflows.nodes.wait_for_approval import wait_for_approval
+from app.workflows.production import WorkflowShippingClient, _build_handlers
 from app.workflows.runner import PostgresWorkflowExecutor, WorkflowRunner
 from app.workflows.state import WorkflowState
 from scripts.ingest_policies import ingest_policies_with_embeddings
