@@ -10,7 +10,9 @@ import {
   getEscalation,
   getHealth,
   getOrder,
+  getPolicy,
   login,
+  listPolicies,
   listEvidence,
   listTickets,
   uploadEvidence,
@@ -50,6 +52,28 @@ function stubXhr(body: unknown, status = 201, progressLoaded?: number) {
 }
 
 describe("typed API client", () => {
+  it("requests policy list and detail with encoded path segments and same-origin credentials", async () => {
+    const summary = {
+      document_key: "refund policy",
+      version: "v2",
+      category: "refund_request",
+      effective_from: "2025-01-01T00:00:00+00:00",
+      effective_to: null,
+      rule_params: { return_window_days: 7 },
+    };
+    const detail = { ...summary, sections: [{ section_ref: "1", content: "Synthetic policy text." }] };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse([summary]))
+      .mockResolvedValueOnce(jsonResponse(detail));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await listPolicies();
+    await getPolicy("refund policy", "v2");
+
+    expect(fetchMock).toHaveBeenNthCalledWith(1, "/api/policies", expect.objectContaining({ credentials: "same-origin" }));
+    expect(fetchMock).toHaveBeenNthCalledWith(2, "/api/policies/refund%20policy/v2", expect.objectContaining({ credentials: "same-origin" }));
+  });
+
   it("uses typed reviewer detail, decision and note endpoints with same-origin credentials", async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(jsonResponse({ approval_id: "approval-1" }))

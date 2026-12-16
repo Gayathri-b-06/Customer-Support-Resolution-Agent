@@ -9,6 +9,7 @@ import type {
   ErrorResponse,
   EvidenceListResponse,
   GetOrderData,
+  GetPolicyData,
   GetApprovalData,
   GetEscalationReviewData,
   GetRunData,
@@ -20,11 +21,14 @@ import type {
   ListOrdersData,
   ListRunEventsData,
   ListTicketsData,
+  ListPoliciesResponse,
   LoginData,
   MessageListResponse,
   MessageResponse,
   OrderListResponse,
   OrderResponse,
+  PolicyDocumentDetail,
+  PolicyDocumentSummary,
   ReviewerDecisionResponse,
   ReviewerNoteCreateResponse,
   TicketCreateResponse,
@@ -204,6 +208,21 @@ export function listApprovals(
   return requestJson(`/approvals${queryString(query)}`, {
     signal: options.signal,
   });
+}
+
+export function listPolicies(options: RequestOptions = {}): Promise<ListPoliciesResponse> {
+  return requestJson("/policies", { signal: options.signal });
+}
+
+export function getPolicy(
+  documentKey: GetPolicyData["path"]["document_key"],
+  version: GetPolicyData["path"]["version"],
+  options: RequestOptions = {},
+): Promise<PolicyDocumentDetail> {
+  return requestJson(
+    `/policies/${encodeURIComponent(documentKey)}/${encodeURIComponent(version)}`,
+    { signal: options.signal },
+  );
 }
 
 export function getApproval(

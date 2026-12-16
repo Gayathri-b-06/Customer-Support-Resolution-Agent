@@ -14,10 +14,12 @@ import {
   getApproval,
   getEscalation,
   getOrder,
+  getPolicy,
   getRun,
   getTicket,
   listMessages,
   listEvidence,
+  listPolicies,
   listApprovals,
   listOrders,
   listRunEvents,
@@ -64,6 +66,8 @@ export const queryKeys = {
   messages: (ticketId: string) => ["tickets", ticketId, "messages"] as const,
   evidence: (ticketId: string) => ["tickets", ticketId, "evidence"] as const,
   reviewerQueue: (tab: ReviewerQueueTab, query: Omit<NonNullable<ListApprovalsData["query"]>, "tab">) => ["approvals", tab, query] as const,
+  policies: ["policies"] as const,
+  policyDetail: (documentKey: string, version: string) => ["policies", documentKey, version] as const,
   approval: (approvalId: string) => ["approval-detail", approvalId] as const,
   escalation: (ticketId: string) => ["escalation-detail", ticketId] as const,
   ticketStatusTransition: (ticketId: string) => ["ticket-status-transition", ticketId] as const,
@@ -89,6 +93,21 @@ export function useReviewerQueue(
     queryFn: ({ signal }) => listApprovals({ ...query, tab }, { signal }),
     refetchInterval: visible ? POLL_INTERVAL_MS : false,
     refetchIntervalInBackground: false,
+  });
+}
+
+export function usePolicies() {
+  return useQuery({
+    queryKey: queryKeys.policies,
+    queryFn: ({ signal }) => listPolicies({ signal }),
+  });
+}
+
+export function usePolicyDetail(documentKey: string, version: string) {
+  return useQuery({
+    queryKey: queryKeys.policyDetail(documentKey, version),
+    queryFn: ({ signal }) => getPolicy(documentKey, version, { signal }),
+    enabled: documentKey.length > 0 && version.length > 0,
   });
 }
 

@@ -469,6 +469,82 @@ export type OrderResponse = {
 };
 
 /**
+ * PolicyDocumentDetail
+ */
+export type PolicyDocumentDetail = {
+    category: ComplaintCategory;
+    /**
+     * Document Key
+     */
+    document_key: string;
+    /**
+     * Effective From
+     */
+    effective_from: string;
+    /**
+     * Effective To
+     */
+    effective_to: string | null;
+    /**
+     * Rule Params
+     */
+    rule_params: {
+        [key: string]: unknown;
+    };
+    /**
+     * Sections
+     */
+    sections: Array<PolicySectionResponse>;
+    /**
+     * Version
+     */
+    version: string;
+};
+
+/**
+ * PolicyDocumentSummary
+ */
+export type PolicyDocumentSummary = {
+    category: ComplaintCategory;
+    /**
+     * Document Key
+     */
+    document_key: string;
+    /**
+     * Effective From
+     */
+    effective_from: string;
+    /**
+     * Effective To
+     */
+    effective_to: string | null;
+    /**
+     * Rule Params
+     */
+    rule_params: {
+        [key: string]: unknown;
+    };
+    /**
+     * Version
+     */
+    version: string;
+};
+
+/**
+ * PolicySectionResponse
+ */
+export type PolicySectionResponse = {
+    /**
+     * Content
+     */
+    content: string;
+    /**
+     * Section Ref
+     */
+    section_ref: string;
+};
+
+/**
  * ReasonCode
  */
 export type ReasonCode = 'DELIVERY_DATE_MISSING' | 'RETURN_WINDOW_EXPIRED' | 'DAMAGE_WINDOW_EXPIRED' | 'CONDITION_UNKNOWN' | 'INSPECTION_FAILED' | 'INSPECTION_PENDING' | 'RETURN_IN_TRANSIT' | 'RETURN_NOT_RECEIVED' | 'RETURN_STATUS_UNKNOWN' | 'EVIDENCE_MISSING' | 'FACTS_CONFLICT' | 'AMOUNT_EXCEEDS_BALANCE' | 'DUPLICATE_ACTIVE_REFUND' | 'POLICY_NOT_FOUND' | 'POLICY_CONFLICT' | 'ORDER_NOT_VERIFIED' | 'CONFIG_MISSING' | 'LLM_TIMEOUT' | 'EMBEDDING_UNAVAILABLE' | 'WORKFLOW_EXECUTION_FAILED';
@@ -1313,6 +1389,95 @@ export type GetOrderResponses = {
 };
 
 export type GetOrderResponse = GetOrderResponses[keyof GetOrderResponses];
+
+export type ListPoliciesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/policies';
+};
+
+export type ListPoliciesErrors = {
+    /**
+     * Authentication is required or the supplied credentials are invalid.
+     */
+    401: ErrorResponse;
+    /**
+     * The signed-in role is not allowed to use this route.
+     */
+    403: ErrorResponse;
+    /**
+     * Request validation failed.
+     */
+    422: ErrorResponse;
+    /**
+     * An unexpected server error occurred.
+     */
+    500: ErrorResponse;
+};
+
+export type ListPoliciesError = ListPoliciesErrors[keyof ListPoliciesErrors];
+
+export type ListPoliciesResponses = {
+    /**
+     * Response Listpolicies
+     *
+     * Successful Response
+     */
+    200: Array<PolicyDocumentSummary>;
+};
+
+export type ListPoliciesResponse = ListPoliciesResponses[keyof ListPoliciesResponses];
+
+export type GetPolicyData = {
+    body?: never;
+    path: {
+        /**
+         * Document Key
+         */
+        document_key: string;
+        /**
+         * Version
+         */
+        version: string;
+    };
+    query?: never;
+    url: '/policies/{document_key}/{version}';
+};
+
+export type GetPolicyErrors = {
+    /**
+     * Authentication is required or the supplied credentials are invalid.
+     */
+    401: ErrorResponse;
+    /**
+     * The signed-in role is not allowed to use this route.
+     */
+    403: ErrorResponse;
+    /**
+     * The requested record was not found or is not available to this user.
+     */
+    404: ErrorResponse;
+    /**
+     * Request validation failed.
+     */
+    422: ErrorResponse;
+    /**
+     * An unexpected server error occurred.
+     */
+    500: ErrorResponse;
+};
+
+export type GetPolicyError = GetPolicyErrors[keyof GetPolicyErrors];
+
+export type GetPolicyResponses = {
+    /**
+     * Successful Response
+     */
+    200: PolicyDocumentDetail;
+};
+
+export type GetPolicyResponse = GetPolicyResponses[keyof GetPolicyResponses];
 
 export type GetRunData = {
     body?: never;

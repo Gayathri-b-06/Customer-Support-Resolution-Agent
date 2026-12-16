@@ -2,12 +2,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getRun, listApprovals, listRunEvents } from "./client";
+import { getRun, getPolicy, listApprovals, listPolicies, listRunEvents } from "./client";
 import {
   POLL_INTERVAL_MS,
   runPollingInterval,
   ticketPollingInterval,
   useReviewerQueue,
+  usePolicies,
+  usePolicyDetail,
   useRun,
   useRunEvents,
   useTicket,
@@ -224,6 +226,37 @@ describe("reviewer queue API and query hook", () => {
       announcement: null,
       animationTrigger: 0,
     });
+  });
+});
+
+describe("reviewer policy catalog hooks", () => {
+  it("loads the policy list and selected detail through typed client calls", async () => {
+    const summary = {
+      document_key: "refund-eligibility",
+      version: "v2",
+      category: "refund_request",
+      effective_from: "2025-01-01T00:00:00+00:00",
+      effective_to: null,
+      rule_params: { return_window_days: 7 },
+    };
+    const detail = { ...summary, sections: [{ section_ref: "1", content: "Synthetic policy text." }] };
+    const fetchMock = vi.fn((input: RequestInfo | URL) =>
+      Promise.resolve(jsonResponse(String(input).endsWith("/v2") ? detail : [summary])),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const queryClient = makeQueryClient();
+    const wrapper = makeWrapper(queryClient);
+
+    const list = renderHook(() => usePolicies(), { wrapper });
+    await waitFor(() => expect(list.result.current.data).toEqual([summary]));
+    const selected = renderHook(() => usePolicyDetail("refund-eligibility", "v2"), { wrapper });
+    await waitFor(() => expect(selected.result.current.data).toEqual(detail));
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "/api/policies",
+      "/api/policies/refund-eligibility/v2",
+    ]);
   });
 });
 
