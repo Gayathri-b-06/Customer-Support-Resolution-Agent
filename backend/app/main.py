@@ -23,6 +23,7 @@ from app.api.routers.health import build_health_router
 from app.api.routers.messages import build_messages_router
 from app.api.routers.orders import build_orders_router
 from app.api.routers.policies import build_policies_router
+from app.api.routers.reviewer_tickets import build_reviewer_tickets_router
 from app.api.routers.runs import build_runs_router
 from app.api.routers.tickets import build_tickets_router
 from app.config import get_settings
@@ -79,6 +80,7 @@ def create_app(
     app.include_router(build_runs_router())
     app.include_router(build_approvals_router())
     app.include_router(build_policies_router())
+    app.include_router(build_reviewer_tickets_router())
     return app
 
 
