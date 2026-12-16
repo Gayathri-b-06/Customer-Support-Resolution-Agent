@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getRun, getPolicy, listApprovals, listPolicies, listRunEvents } from "./client";
+import { getRun, listApprovals, listRunEvents } from "./client";
 import {
   POLL_INTERVAL_MS,
   runPollingInterval,
