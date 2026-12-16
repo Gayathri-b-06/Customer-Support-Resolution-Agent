@@ -172,13 +172,14 @@ describe("authenticated app shell and route guards", () => {
     renderAt("/reviewer", reviewer);
     const reviewerNav = screen.getByRole("navigation", { name: "Reviewer navigation" });
     expect(within(reviewerNav).getByRole("link", { name: "Review Queue" })).toBeInTheDocument();
-    for (const label of ["All Tickets", "Policies"]) {
-      const disabledItem = within(reviewerNav).getByRole("button", { name: new RegExp(`${label}.*Unavailable in V1`) });
-      expect(disabledItem).toBeDisabled();
-      expect(disabledItem).toHaveClass("disabled-nav");
-      expect(within(disabledItem).getByText("Unavailable in V1")).toBeVisible();
-      expect(within(reviewerNav).queryByRole("link", { name: label })).not.toBeInTheDocument();
-    }
+    const unavailableTickets = within(reviewerNav).getByRole("button", { name: /All Tickets.*Unavailable in V1/ });
+    expect(unavailableTickets).toBeDisabled();
+    expect(unavailableTickets).toHaveClass("disabled-nav");
+    expect(within(unavailableTickets).getByText("Unavailable in V1")).toBeVisible();
+    expect(within(reviewerNav).queryByRole("link", { name: "All Tickets" })).not.toBeInTheDocument();
+    const policiesLink = within(reviewerNav).getByRole("link", { name: "Policies" });
+    expect(policiesLink).toHaveAttribute("href", "/reviewer/policies");
+    expect(within(policiesLink).queryByText("Unavailable in V1")).not.toBeInTheDocument();
     expect(within(reviewerNav).getByRole("button", { name: "Log Out" })).toBeInTheDocument();
     for (const label of ["Home", "My Orders", "My Complaints", "Create Complaint", "Conversation History"]) {
       expect(within(reviewerNav).queryByText(label)).not.toBeInTheDocument();

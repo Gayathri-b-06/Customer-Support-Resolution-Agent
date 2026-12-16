@@ -40,13 +40,12 @@ export function Sidebar({ user, onSignOut, open, onClose }: { user: AuthUserResp
     {open && <button className="drawer-scrim" aria-label="Dismiss navigation drawer" onClick={onClose} />}
     <nav ref={drawer} aria-label={reviewer ? "Reviewer navigation" : "Customer navigation"} className={`side-navigation${reviewer ? " side-navigation--reviewer" : ""}${open ? " side-navigation--open" : ""}`}>
       <button className="drawer-close" aria-label="Close navigation menu" onClick={onClose}><X aria-hidden="true" /></button>
-      <ul>{links.map(({ to, label, icon: Icon }, index) => <li key={`${to}-${label}`}>
-        {reviewer && index > 0 ? <button className="disabled-nav" disabled title="Coming later"> <Icon aria-hidden="true" /> <span>{label}</span></button> :
-          <Link to={to} title={label === "Conversation History" ? "Same view as My Complaints in V1" : label} aria-current={active(to) ? "page" : undefined} onClick={onClose}><Icon aria-hidden="true" /><span>{label}</span></Link>}
+      <ul>{links.map(({ to, label, icon: Icon }) => <li key={`${to}-${label}`}>
+        <Link to={to} title={label === "Conversation History" ? "Same view as My Complaints in V1" : label} aria-current={active(to) ? "page" : undefined} onClick={onClose}><Icon aria-hidden="true" /><span>{label}</span></Link>
       </li>)}
       {reviewer && <>
         <li><button className="disabled-nav" disabled><FileText aria-hidden="true" /><span>All Tickets</span><span className="nav-unavailable-label">Unavailable in V1</span></button></li>
-        <li><button className="disabled-nav" disabled><FileText aria-hidden="true" /><span>Policies</span><span className="nav-unavailable-label">Unavailable in V1</span></button></li>
+        <li><Link to="/reviewer/policies" title="Policies" aria-current={active("/reviewer/policies") ? "page" : undefined} onClick={onClose}><FileText aria-hidden="true" /><span>Policies</span></Link></li>
       </>}
       <li className="signout-nav"><button onClick={onSignOut} title="Sign out"><LogOut aria-hidden="true" /><span>Log Out</span></button></li>
       </ul>
