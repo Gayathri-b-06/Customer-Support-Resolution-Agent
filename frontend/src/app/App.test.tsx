@@ -6,7 +6,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuthUserResponse } from "../api/generated";
 import { ApiError } from "../api/client";
-import { useApproval, useCreateMessage, useCreateTicket, useDownloadEvidence, useLogin, useLogout, useMe, useMessages, useOrder, useOrders, usePolicies, usePolicyDetail, useReviewerQueue, useTicket, useTickets, useUploadEvidence } from "../api/hooks";
+import { useApproval, useCreateMessage, useCreateTicket, useDownloadEvidence, useLogin, useLogout, useMe, useMessages, useOrder, useOrders, usePolicies, usePolicyDetail, useReviewerQueue, useReviewerTickets, useTicket, useTickets, useUploadEvidence } from "../api/hooks";
 import { safeReturnTarget } from "../features/auth/routeSafety";
 import { AppRoutes } from "./router";
 import { PLACEHOLDER_ROUTES } from "./routes";
@@ -15,6 +15,7 @@ vi.mock("../api/hooks", () => ({
   useCreateMessage: vi.fn(), useCreateTicket: vi.fn(), useDownloadEvidence: vi.fn(), useEvidence: vi.fn(),
   useApproval: vi.fn(), useCreateReviewerNote: vi.fn(), useDecideApproval: vi.fn(), useEscalation: vi.fn(),
   usePolicies: vi.fn(), usePolicyDetail: vi.fn(),
+  useReviewerTickets: vi.fn(),
   useLogin: vi.fn(), useLogout: vi.fn(), useMe: vi.fn(), useMessages: vi.fn(), useReviewerQueue: vi.fn(),
   useOrder: vi.fn(), useOrders: vi.fn(), useTicket: vi.fn(), useTickets: vi.fn(), useUploadEvidence: vi.fn(),
 }));
@@ -55,6 +56,7 @@ beforeEach(() => {
     isPending: false,
     refetch: vi.fn(),
   } as unknown as ReturnType<typeof useReviewerQueue>));
+  vi.mocked(useReviewerTickets).mockReturnValue({ data: { items: [], limit: 25, offset: 0, total: 0 }, error: null, isError: false, isPending: false, refetch: vi.fn() } as unknown as ReturnType<typeof useReviewerTickets>);
   vi.mocked(usePolicies).mockReturnValue({ data: [{ document_key: "refund-eligibility", version: "v2", category: "refund_request", effective_from: "2025-01-01T00:00:00Z", effective_to: null, rule_params: {} }], error: null, isError: false, isPending: false, refetch: vi.fn() } as unknown as ReturnType<typeof usePolicies>);
   vi.mocked(usePolicyDetail).mockReturnValue({ data: undefined, error: null, isError: false, isPending: false, refetch: vi.fn() } as unknown as ReturnType<typeof usePolicyDetail>);
   vi.mocked(useOrder).mockReturnValue({ ...query, data: { currency: "INR", delivered_at: null, display_id: "ORD102", estimated_delivery: null, items: [], paid_amount_minor: 0, shipment_status: "unknown", status: "unknown" } } as unknown as ReturnType<typeof useOrder>);
@@ -157,7 +159,7 @@ describe("authenticated app shell and route guards", () => {
   });
 
   it("blocks customers from reviewer routes and reviewers from customer routes", () => {
-    const customerView = renderAt("/reviewer", customer);
+    const customerView = renderAt("/reviewer/tickets", customer);
     expect(screen.getByRole("heading", { name: "Hello, Ananya!" })).toBeInTheDocument();
     customerView.unmount();
     const reviewerView = renderAt("/orders", reviewer);

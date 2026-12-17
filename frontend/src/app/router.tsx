@@ -20,6 +20,7 @@ import { ReviewerLayout } from "../features/reviewer/ReviewerLayout";
 import { ReviewerQueuePage } from "../features/reviewer/ReviewerQueuePage";
 import { ReviewerDetailPage } from "../features/reviewer/ReviewerDetailPage";
 import { ReviewerPoliciesPage } from "../features/reviewer/ReviewerPoliciesPage";
+import { ReviewerTicketsPage } from "../features/reviewer/ReviewerTicketsPage";
 import { PLACEHOLDER_ROUTES } from "./routes";
 import { RouteContent } from "./RouteContent";
 
@@ -104,7 +105,7 @@ function SessionGate() {
         <Route path="/complaints/:id" element={<TicketDetailPage />} />
         <Route path="/reviewer" element={<ReviewerQueuePage />} />
         <Route path="/reviewer/policies" element={<ReviewerPoliciesPage />} />
-        <Route path="/reviewer/tickets" element={<PagePlaceholder title="All Tickets" />} />
+        <Route path="/reviewer/tickets" element={<ReviewerTicketsPage />} />
         <Route path="/reviewer/:approvalId" element={<ReviewerDetailPage />} />
         {PLACEHOLDER_ROUTES.filter((route) => route.path.startsWith("/reviewer/") && route.path !== "/reviewer/:approvalId").map((route) => (
           <Route key={route.path} path={route.path} element={<PagePlaceholder title={route.label} />} />
