@@ -268,14 +268,56 @@ def test_reviewer_ticket_pages_with_identical_updated_at_do_not_overlap_or_skip(
             assert page_response.status_code == 200, page_response.text
             pages.extend(page_response.json()["items"])
 
-    expected = sorted(
-        all_items,
-        key=lambda item: (
-            -datetime.fromisoformat(str(item["updated_at"])).timestamp(),
-            str(item["display_id"]),
-        ),
-    )
-    assert pages == expected
+    assert pages == all_items
     display_ids = [item["display_id"] for item in pages]
     assert len(display_ids) == len(set(display_ids))
-    assert {f"TKT-P512-{number:03}" for number in range(1, 6)}.issubset(display_ids)
+    expected_test_ids = [f"TKT-P512-{number:03}" for number in range(1, 6)]
+    assert display_ids[:5] == expected_test_ids
+    assert all(
+        datetime.fromisoformat(str(item["updated_at"])) == SAME_UPDATED_AT
+        for item in pages[:5]
+    )
+
+
+def test_reviewer_ticket_order_is_newest_first_with_fixed_timestamps(
+    reviewer_tickets_database: MigrationControl,
+) -> None:
+    fixed_tickets = [
+        ("TKT-P512-SORT-001", datetime(2030, 1, 1, tzinfo=UTC)),
+        ("TKT-P512-SORT-002", datetime(2031, 1, 1, tzinfo=UTC)),
+        ("TKT-P512-SORT-003", datetime(2032, 1, 1, tzinfo=UTC)),
+    ]
+    with Session(reviewer_tickets_database.engine) as session, session.begin():
+        customer = session.scalar(
+            select(Customer)
+            .join(User, User.id == Customer.user_id)
+            .where(User.email == CUSTOMER_EMAIL)
+        )
+        order = session.scalar(select(Order).where(Order.display_id == "ORD102"))
+        assert customer is not None
+        assert order is not None
+        session.add_all(
+            [
+                Ticket(
+                    display_id=display_id,
+                    customer_id=customer.id,
+                    order_id=order.id,
+                    category=ComplaintCategory.ORDER_STATUS.value,
+                    status=TicketStatus.RECEIVED.value,
+                    updated_at=updated_at,
+                )
+                for display_id, updated_at in fixed_tickets
+            ]
+        )
+
+    with _client(reviewer_tickets_database.engine) as client:
+        _login(client, Role.REVIEWER)
+        response = client.get("/reviewer/tickets?category=order_status&limit=100")
+
+    assert response.status_code == 200, response.text
+    actual_ids = [item["display_id"] for item in response.json()["items"]]
+    assert actual_ids[:3] == [
+        "TKT-P512-SORT-003",
+        "TKT-P512-SORT-002",
+        "TKT-P512-SORT-001",
+    ]
