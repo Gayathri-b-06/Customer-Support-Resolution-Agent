@@ -14,6 +14,7 @@ import {
   login,
   listPolicies,
   listEvidence,
+  listReviewerTickets,
   listTickets,
   uploadEvidence,
 } from "./client";
@@ -52,6 +53,28 @@ function stubXhr(body: unknown, status = 201, progressLoaded?: number) {
 }
 
 describe("typed API client", () => {
+  it("requests reviewer tickets with filters and omits All filters from the URL", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ items: [], total: 0, limit: 25, offset: 0 }))
+      .mockResolvedValueOnce(jsonResponse({ items: [], total: 0, limit: 25, offset: 0 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await listReviewerTickets({ status: "received", category: "order_status", limit: 25, offset: 0 });
+    await listReviewerTickets({ limit: 25, offset: 0 });
+
+    const filteredUrl = new URL(String(fetchMock.mock.calls[0]?.[0]), "http://127.0.0.1");
+    expect(filteredUrl.pathname).toBe("/api/reviewer/tickets");
+    expect(filteredUrl.searchParams.get("status")).toBe("received");
+    expect(filteredUrl.searchParams.get("category")).toBe("order_status");
+    expect(filteredUrl.searchParams.get("limit")).toBe("25");
+    expect(filteredUrl.searchParams.get("offset")).toBe("0");
+
+    const allUrl = new URL(String(fetchMock.mock.calls[1]?.[0]), "http://127.0.0.1");
+    expect(allUrl.pathname).toBe("/api/reviewer/tickets");
+    expect(allUrl.searchParams.has("status")).toBe(false);
+    expect(allUrl.searchParams.has("category")).toBe(false);
+  });
+
   it("requests policy list and detail with encoded path segments and same-origin credentials", async () => {
     const summary = {
       document_key: "refund policy",

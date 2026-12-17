@@ -24,6 +24,7 @@ import {
   listOrders,
   listRunEvents,
   listTickets,
+  listReviewerTickets,
   login,
   logout,
   me,
@@ -38,6 +39,7 @@ import type {
   ListOrdersData,
   ListRunEventsData,
   ListTicketsData,
+  ListReviewerTicketsData,
   LoginData,
   UploadEvidenceData,
   ReviewerQueueResponse,
@@ -66,6 +68,7 @@ export const queryKeys = {
   messages: (ticketId: string) => ["tickets", ticketId, "messages"] as const,
   evidence: (ticketId: string) => ["tickets", ticketId, "evidence"] as const,
   reviewerQueue: (tab: ReviewerQueueTab, query: Omit<NonNullable<ListApprovalsData["query"]>, "tab">) => ["approvals", tab, query] as const,
+  reviewerTickets: (query: NonNullable<ListReviewerTicketsData["query"]>) => ["reviewer-tickets", query] as const,
   policies: ["policies"] as const,
   policyDetail: (documentKey: string, version: string) => ["policies", documentKey, version] as const,
   approval: (approvalId: string) => ["approval-detail", approvalId] as const,
@@ -93,6 +96,15 @@ export function useReviewerQueue(
     queryFn: ({ signal }) => listApprovals({ ...query, tab }, { signal }),
     refetchInterval: visible ? POLL_INTERVAL_MS : false,
     refetchIntervalInBackground: false,
+  });
+}
+
+export function useReviewerTickets(
+  query: NonNullable<ListReviewerTicketsData["query"]>,
+) {
+  return useQuery({
+    queryKey: queryKeys.reviewerTickets(query),
+    queryFn: ({ signal }) => listReviewerTickets(query, { signal }),
   });
 }
 

@@ -22,6 +22,7 @@ import type {
   ListRunEventsData,
   ListTicketsData,
   ListPoliciesResponse,
+  ListReviewerTicketsData,
   LoginData,
   MessageListResponse,
   MessageResponse,
@@ -35,6 +36,7 @@ import type {
   TicketListResponse,
   UploadEvidenceData,
   ReviewerQueueResponse,
+  ReviewerTicketListResponse,
   RunEventsResponse,
   RunStatusResponse,
 } from "./generated";
@@ -205,6 +207,17 @@ export function listApprovals(
   options: RequestOptions = {},
 ): Promise<ReviewerQueueResponse> {
   return requestJson(`/approvals${queryString(query)}`, {
+    signal: options.signal,
+  });
+}
+
+type ReviewerTicketsQuery = NonNullable<ListReviewerTicketsData["query"]>;
+
+export function listReviewerTickets(
+  query: ReviewerTicketsQuery,
+  options: RequestOptions = {},
+): Promise<ReviewerTicketListResponse> {
+  return requestJson(`/reviewer/tickets${queryString(query)}`, {
     signal: options.signal,
   });
 }

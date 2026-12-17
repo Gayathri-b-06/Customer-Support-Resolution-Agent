@@ -5,9 +5,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { getRun, listApprovals, listRunEvents } from "./client";
 import {
   POLL_INTERVAL_MS,
+  queryKeys,
   runPollingInterval,
   ticketPollingInterval,
   useReviewerQueue,
+  useReviewerTickets,
   usePolicies,
   usePolicyDetail,
   useRun,
@@ -84,6 +86,49 @@ function setDocumentVisibility(visibility: DocumentVisibilityState) {
 }
 
 describe("reviewer queue API and query hook", () => {
+  it("loads reviewer ticket pages and preserves the server total", async () => {
+    const response = { items: [], total: 73, limit: 25, offset: 50 };
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(response));
+    vi.stubGlobal("fetch", fetchMock);
+    const queryClient = makeQueryClient();
+    const query = { status: "received" as const, category: "order_status" as const, limit: 25, offset: 50 };
+
+    const { result } = renderHook(() => useReviewerTickets(query), {
+      wrapper: makeWrapper(queryClient),
+    });
+
+    await waitFor(() => expect(result.current.data).toEqual(response));
+    expect(result.current.data?.total).toBe(73);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/reviewer/tickets?status=received&category=order_status&limit=25&offset=50",
+      expect.objectContaining({ credentials: "same-origin" }),
+    );
+  });
+
+  it("keys reviewer ticket pages by filters and offset", () => {
+    const firstPage = queryKeys.reviewerTickets({
+      status: "received",
+      category: "order_status",
+      limit: 25,
+      offset: 0,
+    });
+    const nextPage = queryKeys.reviewerTickets({
+      status: "received",
+      category: "order_status",
+      limit: 25,
+      offset: 25,
+    });
+    const otherFilter = queryKeys.reviewerTickets({
+      status: "resolved",
+      category: "order_status",
+      limit: 25,
+      offset: 0,
+    });
+
+    expect(firstPage).not.toEqual(nextPage);
+    expect(firstPage).not.toEqual(otherFilter);
+  });
+
   it.each(["pending", "in_progress", "completed", "rejected"] as const)(
     "requests the %s tab with same-origin credentials",
     async (tab) => {

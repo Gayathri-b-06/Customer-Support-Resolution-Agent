@@ -811,6 +811,52 @@ export type ReviewerQueueResponse = {
 };
 
 /**
+ * ReviewerTicketItem
+ */
+export type ReviewerTicketItem = {
+    category: ComplaintCategory;
+    /**
+     * Customer Name
+     */
+    customer_name: string;
+    /**
+     * Display Id
+     */
+    display_id: string;
+    /**
+     * Order Display Id
+     */
+    order_display_id: string;
+    status: TicketStatus;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * ReviewerTicketListResponse
+ */
+export type ReviewerTicketListResponse = {
+    /**
+     * Items
+     */
+    items: Array<ReviewerTicketItem>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * RunEventItem
  */
 export type RunEventItem = {
@@ -1478,6 +1524,60 @@ export type GetPolicyResponses = {
 };
 
 export type GetPolicyResponse = GetPolicyResponses[keyof GetPolicyResponses];
+
+export type ListReviewerTicketsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Status
+         */
+        status?: TicketStatus | null;
+        /**
+         * Category
+         */
+        category?: ComplaintCategory | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/reviewer/tickets';
+};
+
+export type ListReviewerTicketsErrors = {
+    /**
+     * Authentication is required or the supplied credentials are invalid.
+     */
+    401: ErrorResponse;
+    /**
+     * The signed-in role is not allowed to use this route.
+     */
+    403: ErrorResponse;
+    /**
+     * Request validation failed.
+     */
+    422: ErrorResponse;
+    /**
+     * An unexpected server error occurred.
+     */
+    500: ErrorResponse;
+};
+
+export type ListReviewerTicketsError = ListReviewerTicketsErrors[keyof ListReviewerTicketsErrors];
+
+export type ListReviewerTicketsResponses = {
+    /**
+     * Successful Response
+     */
+    200: ReviewerTicketListResponse;
+};
+
+export type ListReviewerTicketsResponse = ListReviewerTicketsResponses[keyof ListReviewerTicketsResponses];
 
 export type GetRunData = {
     body?: never;
