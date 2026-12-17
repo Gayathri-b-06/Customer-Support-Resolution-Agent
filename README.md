@@ -4,6 +4,10 @@ An in-progress portfolio project for a synthetic online electronics retailer. Th
 
 The project is currently in Phase 0: repository setup. Application code and run commands will be added task by task.
 
+## Limitation
+
+Reviewer All Tickets shows customer names to reviewers by design; no emails, messages, notes or evidence.
+
 ## Local payment mock address
 
 Set `PAYMENT_SERVICE_URL` to `http://127.0.0.1:8100/payments` when using the local mock. The mock binds to IPv4 loopback; on Windows, `localhost` may resolve to IPv6 and fail to reach that listener.

@@ -661,6 +661,7 @@ Reviewer:
 | `GET /approvals/{approval_id}`                                 | Full review detail: proposal, evidence, citations, checklist data,<br>expiry |
 | `POST /approvals/{approval_id}/decision`                       | Approve or reject; body has `decision` and `reason` (required on reject) |
 | `POST /tickets/{ticket_id}/notes`                              | Reviewer note, including marking an escalation handled manually          |
+| `GET /reviewer/tickets`                                         | Reviewer-only paged list of all tickets, including order-status tickets |
 
 System:
 
@@ -710,6 +711,8 @@ Maroon header and sidebar on a cream page, white cards, serif headings with a cl
 | 12  | Reviewer detail | Customer, order, complaint summary, proposed action and amount, evidence<br>with photos, policy citation, expiry, review checklist, Approve and<br>Reject buttons, reason box (required on reject), notes |
 
 Reviewer screens may include All tickets and Policies links in the sidebar as read-only views. Reports and Profile pages are out of scope.
+
+The All Tickets view includes order-status tickets; FR-64 limits only the review queue.
 
 ### 15.4 UI rules
 
