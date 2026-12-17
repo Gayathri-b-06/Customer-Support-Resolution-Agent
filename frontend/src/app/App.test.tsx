@@ -127,6 +127,13 @@ describe("authenticated app shell and route guards", () => {
     expect(useApproval).toHaveBeenCalledWith("APR-102");
   });
 
+  it("renders All Tickets at /reviewer/tickets instead of approval detail", () => {
+    vi.mocked(useApproval).mockReturnValue({ data: undefined, error: null, isPending: true, refetch: vi.fn() } as unknown as ReturnType<typeof useApproval>);
+    renderAt("/reviewer/tickets", reviewer);
+    expect(screen.getByRole("heading", { level: 1, name: "All Tickets" })).toBeInTheDocument();
+    expect(useApproval).not.toHaveBeenCalled();
+  });
+
   it("shows unknown pages inside the current role layout", () => {
     renderAt("/missing", reviewer);
     expect(screen.getByRole("heading", { name: "Page not found" })).toBeInTheDocument();
