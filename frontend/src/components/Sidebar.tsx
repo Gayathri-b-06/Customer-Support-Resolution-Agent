@@ -44,7 +44,7 @@ export function Sidebar({ user, onSignOut, open, onClose }: { user: AuthUserResp
         <Link to={to} title={label === "Conversation History" ? "Same view as My Complaints in V1" : label} aria-current={active(to) ? "page" : undefined} onClick={onClose}><Icon aria-hidden="true" /><span>{label}</span></Link>
       </li>)}
       {reviewer && <>
-        <li><button className="disabled-nav" disabled><FileText aria-hidden="true" /><span>All Tickets</span><span className="nav-unavailable-label">Unavailable in V1</span></button></li>
+        <li><Link to="/reviewer/tickets" title="All Tickets" aria-current={active("/reviewer/tickets") ? "page" : undefined} onClick={onClose}><FileText aria-hidden="true" /><span>All Tickets</span></Link></li>
         <li><Link to="/reviewer/policies" title="Policies" aria-current={active("/reviewer/policies") ? "page" : undefined} onClick={onClose}><FileText aria-hidden="true" /><span>Policies</span></Link></li>
       </>}
       <li className="signout-nav"><button onClick={onSignOut} title="Sign out"><LogOut aria-hidden="true" /><span>Log Out</span></button></li>

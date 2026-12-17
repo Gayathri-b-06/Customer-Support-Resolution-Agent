@@ -167,7 +167,7 @@ describe("authenticated app shell and route guards", () => {
     reviewerView.unmount();
   });
 
-  it("shows role-specific navigation and the disabled reviewer links", () => {
+  it("shows role-specific navigation with only implemented reviewer links enabled", () => {
     const customerView = renderAt("/", customer);
     const customerNav = screen.getByRole("navigation", { name: "Customer navigation" });
     for (const label of ["Home", "My Orders", "My Complaints", "Create Complaint", "Conversation History"]) {
@@ -181,11 +181,9 @@ describe("authenticated app shell and route guards", () => {
     renderAt("/reviewer", reviewer);
     const reviewerNav = screen.getByRole("navigation", { name: "Reviewer navigation" });
     expect(within(reviewerNav).getByRole("link", { name: "Review Queue" })).toBeInTheDocument();
-    const unavailableTickets = within(reviewerNav).getByRole("button", { name: /All Tickets.*Unavailable in V1/ });
-    expect(unavailableTickets).toBeDisabled();
-    expect(unavailableTickets).toHaveClass("disabled-nav");
-    expect(within(unavailableTickets).getByText("Unavailable in V1")).toBeVisible();
-    expect(within(reviewerNav).queryByRole("link", { name: "All Tickets" })).not.toBeInTheDocument();
+    const allTicketsLink = within(reviewerNav).getByRole("link", { name: "All Tickets" });
+    expect(allTicketsLink).toHaveAttribute("href", "/reviewer/tickets");
+    expect(within(reviewerNav).queryByText("Unavailable in V1")).not.toBeInTheDocument();
     const policiesLink = within(reviewerNav).getByRole("link", { name: "Policies" });
     expect(policiesLink).toHaveAttribute("href", "/reviewer/policies");
     expect(within(policiesLink).queryByText("Unavailable in V1")).not.toBeInTheDocument();
