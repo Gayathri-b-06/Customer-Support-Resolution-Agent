@@ -72,6 +72,16 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("authenticated app shell and route guards", () => {
+  it("keeps shell scrolling in main while the header and sidebar fill the viewport", () => {
+    const css = readFileSync(resolve(process.cwd(), "src/app/app.css"), "utf8");
+    expect(css).toMatch(/\.app-shell\s*\{[^}]*height:\s*100dvh;[^}]*overflow:\s*hidden;/u);
+    expect(css).toMatch(/\.app-header\s*\{[^}]*position:\s*sticky;[^}]*top:\s*0;/u);
+    expect(css).toMatch(/\.app-body\s*\{[^}]*min-height:\s*0;[^}]*overflow:\s*hidden;/u);
+    expect(css).toMatch(/\.side-navigation\s*\{[^}]*height:\s*100%;[^}]*overflow-y:\s*auto;/u);
+    expect(css).toMatch(/main\s*\{[^}]*min-height:\s*0;[^}]*overflow-y:\s*auto;/u);
+    expect(css).toMatch(/\.side-navigation \.signout-nav\s*\{[^}]*margin-top:\s*auto;/u);
+  });
+
   it("uses the documented visible focus ring on interactive controls", () => {
     const css = readFileSync(resolve(process.cwd(), "src/styles/base.css"), "utf8");
     expect(css).toMatch(/:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--color-primary-600\);[^}]*outline-offset:\s*2px;/u);
