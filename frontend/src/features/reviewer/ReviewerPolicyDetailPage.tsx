@@ -20,13 +20,15 @@ function formatValue(value: unknown): string {
 
 function matchesRuleParameters(block: PolicySectionBlock, ruleParams: Record<string, unknown>): boolean {
   if (block.type !== "table" || block.headers.length !== 2
-    || block.headers[0].toLocaleLowerCase() !== "name"
-    || block.headers[1].toLocaleLowerCase() !== "value") return false;
+    || block.headers[0]?.toLocaleLowerCase() !== "name"
+    || block.headers[1]?.toLocaleLowerCase() !== "value") return false;
   const entries = Object.entries(ruleParams);
   if (block.rows.length !== entries.length) return false;
-  return block.rows.every(([name, value], index) => {
+  return block.rows.every((row, index) => {
     const expected = entries[index];
-    if (!expected || expected[0] !== name) return false;
+    const name = row[0];
+    const value = row[1];
+    if (!expected || name === undefined || value === undefined || expected[0] !== name) return false;
     try {
       return formatValue(JSON.parse(value) as unknown) === formatValue(expected[1]);
     } catch {
@@ -70,7 +72,6 @@ export function ReviewerPolicyDetailPage() {
     {query.isPending && <Skeleton lines={7} label="Loading policy details" />}
     {!query.isPending && isNeutralPolicyDenial(query.error) && <EmptyState title="We couldn’t find that." detail="This policy may not exist or may not be available to your account." />}
     {!query.isPending && query.error && !isNeutralPolicyDenial(query.error) && <ErrorPanel onRetry={() => { void query.refetch(); }} />}
-    {!query.isPending && !query.error && !query.data && <ErrorPanel onRetry={() => { void query.refetch(); }} />}
     {!query.isPending && !query.error && query.data && <>
       <dl className="reviewer-policy-facts">
         <div><dt>Category</dt><dd>{query.data.category}</dd></div>

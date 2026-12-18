@@ -26,14 +26,19 @@ export function parsePolicySection(content: string): PolicySectionBlock[] {
   };
 
   while (index < lines.length) {
-    const header = cellsFromRow(lines[index]);
-    const separator = index + 1 < lines.length ? cellsFromRow(lines[index + 1]) : null;
+    const currentLine = lines[index];
+    if (currentLine === undefined) break;
+    const header = cellsFromRow(currentLine);
+    const separatorLine = lines[index + 1];
+    const separator = separatorLine === undefined ? null : cellsFromRow(separatorLine);
     if (header && separator && header.length > 0 && header.length === separator.length && isSeparatorRow(separator)) {
       const rows: string[][] = [];
       let end = index + 2;
       let malformed = false;
       while (end < lines.length) {
-        const row = cellsFromRow(lines[end]);
+        const rowLine = lines[end];
+        if (rowLine === undefined) break;
+        const row = cellsFromRow(rowLine);
         if (!row) break;
         if (row.length !== header.length) malformed = true;
         else rows.push(row);
@@ -51,7 +56,7 @@ export function parsePolicySection(content: string): PolicySectionBlock[] {
         continue;
       }
     }
-    textLines.push(lines[index]);
+    textLines.push(currentLine);
     index += 1;
   }
   flushText();
