@@ -234,6 +234,7 @@ Done when: a fresh clone runs by the documented setup and reproduces the eval nu
 | P5-9  | Demo recordings A, B and C                                        | TODO   | P5-5       | Three recordings available                       |
 | P5-10 | Final checklist against prd.md section 20                         | TODO   | all        | Every box checked with evidence                  |
 | P5-12 | Reviewer All Tickets API                                           | Done | P5-11      | Reviewer-only paged ticket list with enum filters, stable ordering, exact response schemas and no private fields; OpenAPI snapshot updated. Backend suite: 1,311 passed, 2 deselected; Ruff and strict mypy passed. Owner review pending. |
+| P5-13 | Customer sidebar and ticket page polish                            | TODO | P5-4       | Ensure only the relevant customer navigation item is active; propose removing the duplicate Conversation History link and relying on the ticket Chat tab (spec wording proposed for owner approval only); show Estimated delivery only when the order is not delivered and a value exists; add focused tests for navigation state and both delivery-row conditions. |
 
 ---
 
