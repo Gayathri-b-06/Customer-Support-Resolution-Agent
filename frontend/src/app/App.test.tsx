@@ -139,6 +139,12 @@ describe("authenticated app shell and route guards", () => {
     expect(useApproval).toHaveBeenCalledWith("APR-102");
   });
 
+  it("renders a policy detail route instead of the approval detail page", () => {
+    renderAt("/reviewer/policies/refund-eligibility/v2", reviewer);
+    expect(screen.getByRole("heading", { level: 1, name: "refund-eligibility v2" })).toBeInTheDocument();
+    expect(useApproval).not.toHaveBeenCalled();
+  });
+
   it("renders All Tickets at /reviewer/tickets instead of approval detail", () => {
     vi.mocked(useApproval).mockReturnValue({ data: undefined, error: null, isPending: true, refetch: vi.fn() } as unknown as ReturnType<typeof useApproval>);
     renderAt("/reviewer/tickets", reviewer);
@@ -256,6 +262,21 @@ describe("authenticated app shell and route guards", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     expect(navigation).not.toHaveClass("side-navigation--open");
     expect(screen.getByRole("button", { name: "Open navigation menu" })).toHaveFocus();
+  });
+
+  it("opens the drawer at 360px and keeps Log Out reachable in its keyboard loop", () => {
+    const originalWidth = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 360 });
+    try {
+      renderAt("/", customer);
+      fireEvent.click(screen.getByRole("button", { name: "Open navigation menu" }));
+      const navigation = screen.getByRole("navigation", { name: "Customer navigation" });
+      expect(navigation).toHaveClass("side-navigation--open");
+      fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+      expect(screen.getByRole("button", { name: "Log Out" })).toHaveFocus();
+    } finally {
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: originalWidth });
+    }
   });
 });
 
